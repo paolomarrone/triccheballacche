@@ -32,7 +32,7 @@ await once(server, "listening");
 let native;
 try {
     for (const mode of ["web", "native"]) {
-        let url = `http://127.0.0.1:${server.address().port}/editor/index.html`;
+        let url = `http://127.0.0.1:${server.address().port}/editor/index.html?score=${entry}`;
         if (mode === "native") {
             native = nativeEditor(entry, {XDG_CONFIG_HOME: directory});
             url = await native.url;
