@@ -57,7 +57,7 @@ $(LIBRARY_GEN)/%/Makefile: $(BRICKWORKS)/examples/%/src/product.json $(BRICKWORK
 .PHONY: $(LIBRARY_JOBS)
 $(LIBRARY_JOBS): library-build-%: $(LIBRARY_GEN)/%/Makefile
 	$(MAKE) -f "$<" -I "$(<D)" OUTPUT="$(BRICKWORKS_PERONE)/$*/build/bw_example_$*.perone" \
-	    COMMON_DIR="$(<D)" DATA_DIR="$(<D)" API_DIR="$(<D)/src" PLUGIN_DIR="$(call bw-plugin-dir,$*)" \
+	    COMMON_DIR="$(<D)" DATA_DIR="$(<D)" API_DIR="$(<D)/src" PLUGIN_DIR="$(BRICKWORKS)/examples/$*/src" \
 	    CPPFLAGS="$(CPPFLAGS) -I$(BRICKWORKS)/include -I$(BRICKWORKS)/examples/common/src" \
 	    CFLAGS="$(CFLAGS)" LDFLAGS="$(LDFLAGS)" PERONE_PLATFORM="$(PERONE_PLATFORM)" $(PERONE_BUILD)
 	rm -rf "$(<D)/ui" "$(BRICKWORKS_PERONE)/$*/build/bw_example_$*.perone/ui"
@@ -65,8 +65,5 @@ $(LIBRARY_JOBS): library-build-%: $(LIBRARY_GEN)/%/Makefile
 	cp $(BW_UI_COMMON) plugins/brickworks/ui/$(BW_UI).js "$(<D)/ui/"
 	$(MAKE) -f "$<" -I "$(<D)" ui-web OUTPUT="$(BRICKWORKS_PERONE)/$*/build/bw_example_$*.perone" \
 	    COMMON_DIR="$(<D)" DATA_DIR="$(<D)" UI_WEB_DIR="$(<D)/ui"
-
-library-build-synth_mono: $(call bw-plugin-dir,synth_mono)/plugin.h
-library-build-synth_poly: $(call bw-plugin-dir,synth_poly)/plugin.h
 
 include plugins/mda/library.mk

@@ -11,10 +11,11 @@ must be trusted, and plugin crashes are not isolated.
 
 Run commands from the repository root. Install a C compiler, GNU Make, git, curl,
 patch, Meson, Ninja and pkg-config. The plugin library also needs C++17, Node.js
-and npm. Make initializes the Brickworks and Tibia submodules in `deps/` as
-needed. The CLI uses only the Brickworks submodule. Other dependencies are
+and npm. Make initializes the pinned `paolomarrone/brickworks` (main) and
+`paolomarrone/tibia` (perone) submodules in `deps/` as needed.
+The CLI uses only the Brickworks submodule. Other dependencies are
 fetched at pinned versions into `.deps/`; Janet and Spork's JSON module are embedded.
-After switching revisions, run `git submodule update` to align initialized submodules.
+After switching revisions, run `git submodule sync && git submodule update --init`.
 
 ```sh
 make -j4 cli library
@@ -325,8 +326,7 @@ hat, crash, high tom, low tom. The optional piano needs Python 3:
 `python3 plugins/piano/fetch.py`, then `make -C plugins/piano` with the same Tibia
 setting. Build A-SID and Tibia's original DSP/UI bundles in their own repositories.
 
-The pinned Brickworks Mono and Poly builds share pitch bend and filter envelope
-fixes from Paolo Marrone's fork. `make test-brickworks` checks both distributed synths.
+`make test-brickworks` checks pitch bend and block-size independence on both Mono and Poly.
 
 ## Examples
 

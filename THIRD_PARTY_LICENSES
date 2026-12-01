@@ -18,8 +18,7 @@ Copyright (C) 2021-2026 Orastron Srl unipersonale.
 Authors: Stefano D'Angelo, Paolo Marrone.
 
 Brickworks supplies the mixer's DSP headers and the canonical plugin library.
-The Mono and Poly builds apply the fixes from commits b10d339 and dbe835b
-of Paolo Marrone's fork to copies of the examples.
+The pinned fork includes Paolo Marrone's fixes to the examples and DSP headers.
 Tibia supplies the Perone ABI and generated plugin wrappers. plugins/tibia_test/
 contains a modified Tibia example; web/perone.js and editor/parameter-ui.js also
 contain code derived from Tibia. Original notices remain in those files.
