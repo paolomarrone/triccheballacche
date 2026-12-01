@@ -7,4 +7,5 @@ void scan_plugins_clear(void);
 char *plugin_settings_path(void);
 // Owned JSON search paths supplied by the host, or NULL for the platform defaults.
 char *plugin_default_paths(void);
+int plugin_binary_available(const char *path);
 #endif

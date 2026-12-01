@@ -83,19 +83,9 @@ export function library(request, open, fail) {
                 error = undefined;
                 fail(null);
                 const result = await request(op, ...(settings ? [settings] : []));
-                const plugins = [...(result.plugins || [])], scores = [];
-                for (const file of result.files) {
-                    if (file.path.endsWith(".perone/product.json")) {
-                        const {product} = JSON.parse(file.text);
-                        const audio = product.buses.filter(bus => bus.type === "audio" && !bus.sidechain);
-                        let kind = "MIDI";
-                        if (audio.some(bus => bus.direction === "output"))
-                            kind = audio.some(bus => bus.direction === "input") ? "Effect" : "Instrument";
-                        plugins.push({format: "perone", path: file.path.slice(0, -"/product.json".length), name: product.name || product.bundleName,
-                            id: product.bundleName, kind});
-                    } else if (file.path.endsWith(".janet") && !file.path.startsWith("examples/sources/")) scores.push(file.path);
-                }
-                data = {...result, plugins: plugins.sort((a, b) => (a.name || a.path).localeCompare(b.name || b.path) || a.path.localeCompare(b.path))};
+                const scores = result.files.map(file => file.path).filter(path => !path.startsWith("examples/sources/"));
+                const plugins = result.plugins.slice().sort((a, b) => (a.name || a.path).localeCompare(b.name || b.path) || a.path.localeCompare(b.path));
+                data = {...result, plugins};
                 examples.length = 1;
                 for (const path of scores.sort()) examples.add(new Option(path.replace(/^examples\//, ""), path));
                 sources(); render();

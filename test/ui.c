@@ -216,11 +216,15 @@ static void test_view(const char *bundle, int tibia) {
 	printf("OK: %s: original UI gestures, audio, stereo copies, automation feedback, resize and close\n", bundle);
 }
 
-int main(void) {
+int main(int argc, char **argv) {
+	if (argc != 4 || !*argv[1] || !*argv[2] || !*argv[3]) {
+		fputs("This test needs the native Tibia C, Tibia C++ and A-SID UI bundles. See `make test-ui`.\n", stderr);
+		return 1;
+	}
 	test_close_callbacks();
 	test_delayed_widget();
-	test_view("deps/tibia/out/perone/c/build/tibia-test.perone", 1);
-	test_view("deps/tibia/out/perone/cxx/build/tibia-test.perone", 1);
-	test_view("../asid/plugin/perone/build/asid.perone", 0);
+	test_view(argv[1], 1);
+	test_view(argv[2], 1);
+	test_view(argv[3], 0);
 	return 0;
 }

@@ -22,12 +22,14 @@ export async function connect() {
     const url = new URL(options.get("project") || "../build/web/project.json", location.href);
     const response = await fetch(url, {cache: "no-store"});
     if (!response.ok) throw Error("Web catalog missing: run make web.");
-    const files = await response.json(), paths = new Set();
+    const files = await response.json();
+    assets.clear();
+    host.pluginBinaries = new Set();
     for (const file of files) {
         const path = host.perone.path(file.path);
-        if (paths.has(path)) throw Error("Duplicate catalog path: " + file.path);
-        paths.add(path);
+        if (assets.has(path)) throw Error("Duplicate catalog path: " + file.path);
         assets.set(path, new URL(file.url, url).href);
+        if (!file.asset && path.endsWith(".wasm")) host.pluginBinaries.add(path);
     }
     // Finish every preload before exposing the runtime, including on failure.
     const loaded = await Promise.allSettled(files.map(async file => {
@@ -36,13 +38,14 @@ export async function connect() {
     }));
     const failed = loaded.find(result => result.status === "rejected");
     if (failed) throw failed.reason;
-    const entries = files.filter(file => file.path.endsWith(".perone/product.json") ||
-        file.path.startsWith("examples/") && file.path.endsWith(".janet")).map(file => ({
-            path: file.path, text: file.path.endsWith(".json") ? host.FS.readFile(host.perone.path(file.path), {encoding: "utf8"}) : undefined
-        }));
-    library = {sources: [{format: "perone", paths: [url.href]}], editable: false, files: entries};
-    host.pluginPaths = {perone: entries.filter(file => file.path.endsWith(".perone/product.json"))
+    host.pluginPaths = {perone: files.filter(file => file.path.endsWith(".perone/product.json"))
         .map(file => file.path.slice(0, -"/product.json".length))};
+    const catalog = host._script_library(0, 0);
+    if (!catalog) throw Error("Cannot read plugin catalog");
+    try { library = JSON.parse(host.UTF8ToString(catalog)); }
+    finally { host._free(catalog); }
+    if (library.error) throw Error(library.error);
+    library.sources = [{format: "perone", paths: [url.href]}];
     transport = host._transport_new();
     if (!transport) throw Error("Out of memory");
 }

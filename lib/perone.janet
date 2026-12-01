@@ -1,5 +1,5 @@
-# Perone bundle metadata; parameter validation belongs to plugin/read.
-(defn- perone/load [path]
+# Read bundle metadata without instantiating the DSP.
+(defn perone/read [path]
   (def product ((freeze (json/decode (slurp (string path "/product.json")) true)) :product))
   (def name (product :bundleName))
   (assert (and (string? name) (peg/match '(sequence (some (choice (range "az" "AZ" "09") "_" "-")) -1) name))
@@ -66,13 +66,3 @@
             :input-slots slots
             :dsp-to-ui-size (or (get-in product [:messaging :dspToUiSize]) 0)
             :ui-to-dsp-size (or (get-in product [:messaging :uiToDspSize]) 0)}})
-
-# One immutable description per bundle in this evaluation. A new Run rereads metadata.
-(def- perone/cache @{})
-(defn perone/read
-  "Read and cache an immutable bundle description, preserving product metadata and original indices."
-  [path]
-  (or (perone/cache path)
-      (let [bundle (freeze (perone/load path))]
-        (put perone/cache path bundle)
-        bundle)))

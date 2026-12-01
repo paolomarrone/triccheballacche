@@ -61,10 +61,6 @@ const char *file_save(const char *path, const char *text) {
 	return result ? "Cannot save file; the previous file is preserved" : NULL;
 }
 
-static const char library_source[] =
-#include "library.inc"
-    ;
-
 static Janet save_settings(int32_t argc, Janet *argv) {
 	janet_fixarity(argc, 1);
 	const char *text = janet_getcstring(argv, 0);
@@ -92,17 +88,7 @@ static Janet save_settings(int32_t argc, Janet *argv) {
 }
 
 char *library_json(const char *settings) {
-	JanetTable *env = script_env(DEFAULT_SAMPLE_RATE);
-	if (!env)
-		return NULL;
-	Janet result;
-	char *json = NULL;
-	janet_def(env, "host/save-settings", janet_wrap_cfunction(save_settings), NULL);
-	janet_def(env, "host/settings-input", settings ? janet_cstringv(settings) : janet_wrap_nil(), NULL);
-	if (!janet_dostring(env, library_source, "lib/library.janet", &result) && janet_checktype(result, JANET_STRING))
-		json = copy_string((const char *)janet_unwrap_string(result));
-	janet_deinit();
-	return json;
+	return script_library(settings, save_settings);
 }
 
 typedef struct {

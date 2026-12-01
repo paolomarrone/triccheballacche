@@ -137,8 +137,7 @@ $(filter-out build/test/score_view$(EXE),$(NATIVE_PROGRAMS) $(NATIVE_TESTS)): pr
 
 build/obj/native/test/%.o: override CFLAGS += -UNDEBUG
 $(addprefix build/obj/native/,score_janet.o script.o trace.o native/files.o native/prepare.o tools/perone-host.o test/dsp.o test/daw.o test/routing.o test/plugins.o test/ui.o): | $(JANET)/Makefile
-build/obj/native/script.o: build/generated/perone.inc build/generated/plugin.inc
-build/obj/native/native/files.o: build/generated/library.inc
+build/obj/native/script.o: build/generated/perone.inc build/generated/plugin.inc build/generated/library.inc
 build/obj/native/score_janet.o: build/generated/daw.inc
 $(addprefix build/obj/native/,audio.o player.o native/cli.o native/export.o native/gui.o tools/perone-host.o test/player.o): $(MINIAUDIO)
 $(addprefix build/obj/native/,native/gui.o native/controls.o native/assets.o test/webview.o): override CPPFLAGS += -I$(WEBUI)/include
@@ -317,8 +316,10 @@ check-plugins:
 test-plugins: check-plugins build/test/plugins$(EXE)
 	./build/test/plugins$(EXE)
 
+tibia-ui = $(firstword $(foreach b,$(1),$(if $(wildcard $(b)/$(PERONE_PLATFORM)/tibia-test-ui$(PERONE_SUFFIX)),$(b))))
 test-ui: build/test/ui$(EXE)
-	./build/test/ui$(EXE)
+	./build/test/ui$(EXE) "$(call tibia-ui,$(TIBIA_PERONE))" \
+	    "$(call tibia-ui,$(addsuffix /cxx/build/tibia-test.perone,$(TIBIA_OUTPUTS)))" "$(ASID_PERONE)"
 
 test-editor: gui test test-code
 	node test/editor.mjs
@@ -344,9 +345,11 @@ $(MIXER_OBJECTS): $(BRICKWORKS)/include/bw_buf.h
 
 # Read-only audit of the bundles; no plugin compilation here.
 BW_BUNDLES = $(wildcard $(BRICKWORKS_PERONE)/*/build/*.perone)
-test-brickworks: build/test/dsp$(EXE)
+BW_SYNTH_BUNDLES = $(filter %/bw_example_synth_mono.perone %/bw_example_synth_poly.perone,$(BW_BUNDLES))
+test-brickworks: build/test/dsp$(EXE) build/test/plugins$(EXE)
 	@test -n "$(BW_BUNDLES)" || { echo "No Perone bundles in $(BRICKWORKS_PERONE)"; exit 1; }
 	./build/test/dsp$(EXE) $(BW_BUNDLES)
+	$(if $(BW_SYNTH_BUNDLES),./build/test/plugins$(EXE) $(BW_SYNTH_BUNDLES))
 
 .PHONY: test-library-build
 test-library-build: library cli build/test/dsp$(EXE) | build/test
@@ -365,12 +368,14 @@ VIEW_EXPORTS = "_score_prepare","_score_describe","_score_pack_web","_score_pack
 SCORE_EXPORTS = "_score_new","_web_score_free","_score_listen","_score_duration","_score_can_seek"
 WEB_EXPORTS = '[$(VIEW_EXPORTS),$(SCORE_EXPORTS),"_score_frames","_score_buffer","_score_render","_score_normalize"]'
 PLAYER_FLAGS = -pthread -sWASM_WORKERS -DMA_ENABLE_AUDIO_WORKLETS -DMA_NO_ENCODING
-PLAYER_EXPORTS = '[$(VIEW_EXPORTS),$(SCORE_EXPORTS),"_score_dsp","_score_state_save","_score_state_load","_player_time","_player_audio_time","_player_active","_player_monitor","_score_player","_transport_update_web","_player_free","_player_start","_player_stop","_player_pause","_player_seek","_player_sync","_player_status","_player_context","_player_node","_player_midi","_player_midi_read","_player_midi_capture","_player_midi_panic"]'
+PLAYER_EXPORTS = '[$(VIEW_EXPORTS),$(SCORE_EXPORTS),"_script_library","_score_dsp","_score_state_save","_score_state_load","_player_time","_player_audio_time","_player_active","_player_monitor","_score_player","_transport_update_web","_player_free","_player_start","_player_stop","_player_pause","_player_seek","_player_sync","_player_status","_player_context","_player_node","_player_midi","_player_midi_read","_player_midi_capture","_player_midi_panic"]'
 # Exclude Brickworks fxpp_* and synthpp_*: they duplicate the C examples.
-TIBIA_PERONE ?= deps/tibia/out/perone/c/build/tibia-test.perone
-WEB_CONTENT ?= lib examples $(wildcard plugins/*/build/*.perone \
-    $(BRICKWORKS_PERONE)/fx_*/build/*.perone $(BRICKWORKS_PERONE)/synth_*/build/*.perone $(MDA_PERONE)/*.perone \
-    ../asid/plugin/perone/build/asid.perone $(TIBIA_PERONE))
+TIBIA_OUTPUTS = deps/tibia/out/perone ../tibia/out/perone
+TIBIA_PERONE ?= $(addsuffix /c/build/tibia-test.perone,$(TIBIA_OUTPUTS))
+ASID_PERONE ?= ../asid/plugin/perone/build/asid.perone
+WEB_CONTENT ?= lib examples $(wildcard $(BRICKWORKS_PERONE)/fx_*/build/*.perone \
+    $(BRICKWORKS_PERONE)/synth_*/build/*.perone $(MDA_PERONE)/*.perone plugins/*/build/*.perone \
+    $(ASID_PERONE) $(TIBIA_PERONE))
 
 .PHONY: web web-offline
 web: build/web/player.mjs
@@ -388,7 +393,7 @@ build/obj/web-player/%.o: %.c Makefile | $(JANET)/Makefile
 
 $(PLAYER_OBJECTS): override WEB_FLAGS += $(PLAYER_FLAGS) -I$(dir $(MINIAUDIO))
 build/obj/web-offline/score_janet.o build/obj/web-player/score_janet.o: build/generated/daw.inc
-build/obj/web-offline/script.o build/obj/web-player/script.o: build/generated/perone.inc build/generated/plugin.inc
+build/obj/web-offline/script.o build/obj/web-player/script.o: build/generated/perone.inc build/generated/plugin.inc build/generated/library.inc
 
 build/obj/web-offline/janet.o build/obj/web-player/janet.o: build/generated/janet.c Makefile
 	mkdir -p $(dir $@)

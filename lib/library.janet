@@ -1,4 +1,4 @@
-# Native catalog and discovery preferences. Inspection runs in the scanner process.
+# The catalog uses the same descriptions as score preparation.
 (def files @[])
 (def plugins @[])
 (def sources @[])
@@ -18,22 +18,15 @@
   (unless (seen resolved)
     (put seen resolved true)
     (try
-      (do
-        (def entries
-          (if (= format :perone)
-            (let [entry (plugin/read path)]
-              (assert (= :file (os/stat (entry :binary) :mode)) "Missing native DSP binary")
-              [entry])
-            (plugin/scan format path)))
-        (each entry entries
-          (array/push plugins {:format (string format) :path (if (= format :perone) path (entry :binary))
-            :id (entry :id) :name (or (get-in entry [:product :name]) path)
-            :error (entry :error) :ui-error (entry :ui-error)
-            :kind (unless (entry :error)
-              (cond
-                (= (get-in entry [:layout :output-channels]) 0) "MIDI"
-                (> (get-in entry [:layout :input-channels]) 0) "Effect"
-                "Instrument"))})))
+      (each entry (plugin/scan format path)
+        (array/push plugins {:format (string format) :path (if (= format :perone) path (entry :binary))
+          :id (entry :id) :name (or (get-in entry [:product :name]) path)
+          :error (entry :error) :ui-error (entry :ui-error)
+          :kind (unless (entry :error)
+            (cond
+              (= (get-in entry [:layout :output-channels]) 0) "MIDI"
+              (> (get-in entry [:layout :input-channels]) 0) "Effect"
+              "Instrument"))}))
       ([err] (array/push plugins {:format (string format) :path path :name path :error (string err)})))))
 
 (defn catalog []
@@ -44,7 +37,7 @@
     (put settings :plugin-paths paths)
     (host/save-settings (string (json/encode settings)))
     (set settings-error nil))
-  (each format [:perone :clap :lv2 :vst3]
+  (each format (if host/plugin-paths (keys plugin/host-paths) plugin/formats)
     (def defaults (plugin/default-paths format))
     (def paths (or (get-in settings [:plugin-paths format]) defaults))
     (def roots @[])

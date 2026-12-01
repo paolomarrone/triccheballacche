@@ -122,7 +122,7 @@ Save as `score.janet` in the repository root after building the library:
 (import ./lib/pattern :as p)
 
 (def bass (daw/plugin :bass
-  "build/library/brickworks/synth_mono/build/bw_example_synth_mono.perone"
+  {:format :perone :id "bw_example_synth_mono"}
   {:vcf_cutoff 900}))
 (daw/output (daw/track bass {:gain 0.3}))
 (daw/tempo 132)
@@ -248,8 +248,8 @@ expression, recording and `.mid` import/export are not implemented.
 
 References without `:path` search the configured plugin locations. Perone uses
 `product.bundleName` as its ID, independent of the bundle's directory name; the
-browser searches its published catalog. Settings lists the IDs. The first match
-wins in search-path order (catalog order in the browser); IDs do not select versions.
+browser searches its published catalog. Settings lists the IDs. The first bundle
+with valid metadata and a DSP for the host wins, in search-path or catalog order.
 
 For any format, add `:path` to select an explicit module or bundle, even outside
 the search paths. Relative paths use the host's working directory; absolute paths
@@ -279,7 +279,7 @@ short messages with sample offsets; SysEx is outside the Perone ABI.
 | `BRICKWORKS_PERONE` | `build/library/brickworks` |
 | `MDA_PERONE` | `build/library/mda` |
 | `ASID_PERONE` | `../asid/plugin/perone/build/asid.perone` |
-| `TIBIA_PERONE` | `deps/tibia/out/perone/c/build/tibia-test.perone` |
+| `TIBIA_PERONE` | `out/perone/c/build/tibia-test.perone` under `deps/tibia`, then `../tibia`. |
 | `CLAP_PATH`, `VST3_PATH` | Colon-separated additions to `~/.<format>`, `/usr/local/lib/<format>`, `/usr/lib/<format>`. |
 | `LV2_PATH` | Replaces the same default locations for LV2 when set. |
 
@@ -325,9 +325,8 @@ hat, crash, high tom, low tom. The optional piano needs Python 3:
 `python3 plugins/piano/fetch.py`, then `make -C plugins/piano` with the same Tibia
 setting. Build A-SID and Tibia's original DSP/UI bundles in their own repositories.
 
-The local `synth_mono` applies two fixes from Paolo Marrone's Brickworks fork
-to a build copy of the pinned source. `make test-plugins` checks that centered
-pitch bend preserves the note and the filter envelope is independent of block size.
+The pinned Brickworks Mono and Poly builds share pitch bend and filter envelope
+fixes from Paolo Marrone's fork. `make test-brickworks` checks both distributed synths.
 
 ## Examples
 

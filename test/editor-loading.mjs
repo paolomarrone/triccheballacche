@@ -16,7 +16,13 @@ const server = serve(0);
 await once(server, "listening");
 try {
     await writeFile(entry, source);
+    const invalid = JSON.parse(await readFile("build/test/fixture.perone/product.json"));
+    invalid.product.parameters[1].defaultValue = 2;
+    await writeFile(`${directory}/invalid.json`, JSON.stringify(invalid));
     await writeFile(catalog, JSON.stringify([
+        {path: "build/test/no-dsp.perone/product.json", url: "/build/test/fixture.perone/product.json"},
+        {path: "build/test/invalid.perone/product.json", url: "/" + directory + "/invalid.json"},
+        {path: "build/test/invalid.perone/wasm32/fixture.wasm", url: "/" + binary},
         ...[entry, "lib/pattern.janet", "lib/trace.janet", "build/test/fixture.perone/product.json", binary]
             .map(path => ({path, url: "/" + path})),
         {path: "build/test/missing.perone/product.json", url: "/build/test/fixture.perone/product.json"},
@@ -33,10 +39,12 @@ try {
         await wait('Number(document.querySelector("#time").value) > 0.1');
         assert.equal(await downloads(binary), 1);
         assert.equal(await downloads(missing), 0);
-        const revision = await evaluate('Number(document.querySelector("#timeline").dataset.revision)');
+        const revision = await wait('Number(document.querySelector("#timeline").dataset.revision)');
         await click("#settings");
         await click("#settings-plugins-tab");
         assert.match(await evaluate('document.querySelector(\'.catalog-item[data-path="build/test/fixture.perone"]\').textContent'), /1 in use/);
+        assert.match(await evaluate('document.querySelector(\'.catalog-item[data-path="build/test/no-dsp.perone"]\').textContent'), /Missing DSP binary/);
+        assert.match(await evaluate('document.querySelector(\'.catalog-item[data-path="build/test/invalid.perone"]\').textContent'), /invalid parameter range\/default/);
         await click('#settings-dialog [data-close]');
         await set("#code", source.replace(':id "fixture"', ':id "unknown"'));
         await click("#apply");
@@ -55,7 +63,7 @@ try {
         await click("#apply");
         await wait('!document.querySelector("#play").disabled');
         assert.equal(await evaluate('document.querySelector("#errors").textContent'), "");
-        assert(await evaluate(`Number(document.querySelector('#timeline').dataset.revision) > ${revision}`));
+        await wait(`Number(document.querySelector('#timeline').dataset.revision) > ${revision}`);
         assert.equal(await downloads(missing), 2, "Failed downloads can be retried");
         await set("#code", source);
         await click("#apply");

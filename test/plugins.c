@@ -25,9 +25,9 @@ static double measure(Plugin *e, int *crossings) {
 	return energy / DEFAULT_SAMPLE_RATE;
 }
 
-static void test_synth(void) {
+static void test_synth(const char *path) {
 	Plugin e = {0};
-	assert(!open_bundle(&e, "plugins/synth_mono/build/plugin.perone", DEFAULT_SAMPLE_RATE));
+	assert(!open_bundle(&e, path, DEFAULT_SAMPLE_RATE));
 	assert(e.config.midi == 0 && !e.config.input);
 	assert(e.config.nparams == 39);
 	assert(e.config.parameters[38].flags & PARAM_OUTPUT);
@@ -63,12 +63,12 @@ static int plugin(Score *score, const char *path) {
 	return id;
 }
 
-static void test_synth_blocks(void) {
+static void test_synth_blocks(const char *path) {
 	const size_t blocks[] = {BLOCK, 1, 43, 44, 45, 257};
 	float reference[DEFAULT_SAMPLE_RATE], out[BLOCK * 2];
 	for (size_t b = 0; b < sizeof(blocks) / sizeof(*blocks); ++b) {
 		Score score = {0};
-		int tone = plugin(&score, "plugins/synth_mono/build/plugin.perone");
+		int tone = plugin(&score, path);
 		const int parameters[] = {26, 28, 29, 30, 31, 32};
 		const float values[] = {300, 80, 100, 200, 20, 80};
 		for (int i = 0; i < 6; ++i)
@@ -192,9 +192,16 @@ static void test_shape(void) {
 	puts("OK: waveshaper, filter state and automation");
 }
 
-int main(void) {
-	test_synth();
-	test_synth_blocks();
+int main(int argc, char **argv) {
+	if (argc > 1) {
+		for (int i = 1; i < argc; ++i) {
+			test_synth(argv[i]);
+			test_synth_blocks(argv[i]);
+		}
+		return 0;
+	}
+	test_synth("plugins/synth_mono/build/plugin.perone");
+	test_synth_blocks("plugins/synth_mono/build/plugin.perone");
 	test_effect();
 	test_brickworks_effect();
 	test_echo_drums();

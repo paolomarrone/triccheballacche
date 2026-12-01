@@ -64,7 +64,26 @@ try {
             await addFile(host, absolute(root, suffix), await readFile(`${root}/${suffix}`));
         }
     }
-    await paths([`${directory}/missing`, bundle, effect]);
+    // A bundle for another platform must not shadow an installed copy of the same ID.
+    const incomplete = `${directory}/incomplete.perone`, invalid = `${directory}/invalid.perone`;
+    const metadata = await readFile(`${bundle}/product.json`);
+    await mkdir(incomplete);
+    await writeFile(`${incomplete}/product.json`, metadata);
+    await cp(`${bundle}/wasm32`, `${incomplete}/wasm32`, {recursive: true});
+    await addFile(host, `${incomplete}/product.json`, metadata);
+    await paths([incomplete]);
+    await run(score(byId), /Missing DSP binary/);
+    await run(score(JSON.stringify(incomplete)), /Missing DSP binary/);
+    const invalidMetadata = JSON.parse(metadata);
+    invalidMetadata.product.parameters[1].defaultValue = 2;
+    const json = JSON.stringify(invalidMetadata);
+    await cp(bundle, invalid, {recursive: true});
+    await writeFile(`${invalid}/product.json`, json);
+    await addFile(host, `${invalid}/product.json`, text(json));
+    await addFile(host, `${invalid}/wasm32/fixture.wasm`, await readFile(`${bundle}/wasm32/fixture.wasm`));
+    await paths([invalid]);
+    await run(score(byId), /invalid parameter range\/default/);
+    await paths([incomplete, invalid, bundle, effect]);
     for (const reference of [JSON.stringify(bundle), JSON.stringify(absolute(bundle)), byId,
         `{:format :perone :path ${JSON.stringify(bundle)}}`,
         `{:format :perone :path ${JSON.stringify(absolute(bundle))} :id "fixture"}`])
@@ -81,6 +100,10 @@ try {
     // Search-path order resolves duplicate IDs; an explicit path always wins.
     await paths([effect, bundle]);
     await run(`(assert (= (get-in (plugin/read ${byId}) [:layout :input-channels]) 1))\n` + score(JSON.stringify(bundle)));
+    await run(`(def ref @{:format :perone :path ${JSON.stringify(bundle)}})
+(assert (= (get-in (plugin/read ref) [:layout :input-channels]) 0))
+(put ref :path ${JSON.stringify(effect)})
+(assert (= (get-in (plugin/read ref) [:layout :input-channels]) 1))\n` + score(JSON.stringify(bundle)));
     await paths([]);
     await run(score(byId), /plugin not found: fixture/);
     await run(score(`{:format :perone :path ${JSON.stringify(bundle)}}`));

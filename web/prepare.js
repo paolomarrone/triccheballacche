@@ -35,7 +35,10 @@ export function prepareBackground(host, path, source, sampleRate) {
             } catch (error) { finish(error); }
             finally { host._free(pointer); }
         };
-        try { worker.postMessage({files, path, source, sampleRate, pluginPaths: host.pluginPaths}, files.map(file => file.bytes.buffer)); }
-        catch (error) { finish(error); }
+        try {
+            const pluginBinaries = host.pluginBinaries ?? new Set(host.perone.modules.keys());
+            worker.postMessage({files, path, source, sampleRate, pluginPaths: host.pluginPaths, pluginBinaries},
+                files.map(file => file.bytes.buffer));
+        } catch (error) { finish(error); }
     });
 }

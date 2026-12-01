@@ -24,6 +24,11 @@ static Janet scan(int32_t argc, Janet *argv) {
 	return value;
 }
 
+static Janet has_binary(int32_t argc, Janet *argv) {
+	janet_fixarity(argc, 1);
+	return janet_wrap_boolean(plugin_binary_available(janet_getcstring(argv, 0)));
+}
+
 JanetTable *script_env(unsigned sample_rate) {
 	janet_init();
 	JanetTable *env = janet_core_env(NULL), *json = janet_table(0);
@@ -41,6 +46,7 @@ JanetTable *script_env(unsigned sample_rate) {
 	janet_def(env, "host/max-inputs", janet_wrap_integer(MAX_INPUTS), NULL);
 	janet_def(env, "host/max-message", janet_wrap_number(dsp_max_message), NULL);
 	janet_def(env, "host/scan", janet_wrap_cfunction(scan), NULL);
+	janet_def(env, "host/has-binary?", janet_wrap_cfunction(has_binary), NULL);
 	char *paths = plugin_default_paths();
 	janet_def(env, "host/plugin-paths", paths ? janet_cstringv(paths) : janet_wrap_nil(), NULL);
 	free(paths);
@@ -53,6 +59,24 @@ JanetTable *script_env(unsigned sample_rate) {
 		return NULL;
 	}
 	return env;
+}
+
+static const char library_source[] =
+#include "library.inc"
+    ;
+
+char *script_library(const char *settings, JanetCFunction save) {
+	JanetTable *env = script_env(DEFAULT_SAMPLE_RATE);
+	if (!env)
+		return NULL;
+	Janet result;
+	char *json = NULL;
+	janet_def(env, "host/save-settings", save ? janet_wrap_cfunction(save) : janet_wrap_nil(), NULL);
+	janet_def(env, "host/settings-input", settings ? janet_cstringv(settings) : janet_wrap_nil(), NULL);
+	if (!janet_dostring(env, library_source, "lib/library.janet", &result) && janet_checktype(result, JANET_STRING))
+		json = copy_string((const char *)janet_unwrap_string(result));
+	janet_deinit();
+	return json;
 }
 
 static int layout_integer(Janet layout, const char *name) {

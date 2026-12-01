@@ -3,12 +3,10 @@
 (import ../lib/pattern :as p)
 (import ../lib/music)
 
-(def tibia (or (os/getenv "TIBIA_PERONE") "deps/tibia/out/perone/c/build/tibia-test.perone"))
-(def asid (or (os/getenv "ASID_PERONE") "../asid/plugin/perone/build/asid.perone"))
-(def synth (daw/plugin "plugins/synth_mono/build/plugin.perone"
+(def synth (daw/plugin {:format :perone :id "bw_example_synth_mono"}
   {:vco1_wave 2 :vcf_cutoff 6000 :vca_attack 4 :vca_release 90}))
-(def test (daw/plugin tibia {:gain -9 :cutoff 12000}))
-(def filter (daw/plugin asid {:cutoff 65 :lfo_amount 30 :lfo_speed 35}))
+(def test (daw/plugin {:format :perone :id "tibia-test"} {:gain -9 :cutoff 12000}))
+(def filter (daw/plugin {:format :perone :id "asid"} {:cutoff 65 :lfo_amount 30 :lfo_speed 35}))
 (daw/output (daw/track synth {:effects [test filter] :gain 0.2}))
 
 (defn phrase [root]

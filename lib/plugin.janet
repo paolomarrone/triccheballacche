@@ -42,17 +42,20 @@
 
 
 (def- plugin/cache @{})
-(def- plugin/host-paths (if host/plugin-paths (json/decode host/plugin-paths true) {}))
+(def plugin/host-paths (if host/plugin-paths (json/decode host/plugin-paths true) {}))
+(def plugin/formats [:perone :clap :lv2 :vst3])
 (def- plugin/windows (or (= (os/which) :windows) (= (os/which) :mingw)))
 
 (defn plugin/default-paths [format]
   (or (plugin/host-paths format)
     (distinct
       (if (= format :perone)
-        ["plugins" (or (os/getenv "BRICKWORKS_PERONE") "build/library/brickworks")
+        [(or (os/getenv "BRICKWORKS_PERONE") "build/library/brickworks")
          (or (os/getenv "MDA_PERONE") "build/library/mda")
+         "plugins"
          (or (os/getenv "ASID_PERONE") "../asid/plugin/perone/build/asid.perone")
-         (or (os/getenv "TIBIA_PERONE") "deps/tibia/out/perone/c/build/tibia-test.perone")]
+         ;(if-let [path (os/getenv "TIBIA_PERONE")] [path]
+            ["deps/tibia/out/perone/c/build/tibia-test.perone" "../tibia/out/perone/c/build/tibia-test.perone"])]
         (do
           (def variable (case format :clap "CLAP_PATH" :lv2 "LV2_PATH" :vst3 "VST3_PATH" (error "unsupported plugin format")))
           (def custom (os/getenv variable))
@@ -72,7 +75,7 @@
 (defn plugin/check-paths [paths]
   (assert (dictionary? paths) "Plugin paths must be an object")
   (eachp [format roots] paths
-    (assert (index-of format [:perone :clap :lv2 :vst3]) "Unknown plugin format")
+    (assert (index-of format plugin/formats) "Unknown plugin format")
     (assert (and (indexed? roots) (<= (length roots) 64)) "Expected at most 64 paths per format")
     (each root roots
       (assert (and (string? root) (< 0 (length root) 4096)
@@ -129,56 +132,58 @@
         (put (p :scalePoints) label (* value host/sample-rate)))))
   description)
 
+(defn- plugin/describe [entry]
+  (if (entry :error) entry
+    (try
+      (let [parameters (plugin/parameters (get-in entry [:product :parameters]))]
+        (freeze (merge entry {:parameters parameters
+          :defaults (map |(if (= ($ :direction) :input) ($ :default) nil) parameters)})))
+      ([err] (merge entry {:error (string err)})))))
+
 (def- plugin/descriptions @{})
 (defn plugin/scan [format path]
-  (if (= format :perone)
-    [(perone/read path)]
-    (or (plugin/descriptions path)
-      (let [entries (json/decode (host/scan path) true)]
-        # Normalize once, before any caller sees or caches the description.
-        (each entry entries (unless (entry :error) (plugin/sample-rate entry)))
-        (put plugin/descriptions path entries)
-        entries))))
+  (def key [format path])
+  (or (plugin/descriptions key)
+    (let [entries
+          (if (= format :perone)
+            (let [entry (perone/read path)]
+              [(if (host/has-binary? (entry :binary)) entry
+                 (merge entry {:error (string "Missing DSP binary: " (entry :binary))}))])
+            (map |(if ($ :error) $ (plugin/sample-rate $)) (json/decode (host/scan path) true)))
+          descriptions (map plugin/describe entries)]
+      (put plugin/descriptions key descriptions)
+      descriptions)))
 
 (defn plugin/find [format id]
   (assert (and (string? id) (> (length id) 0)) "plugin reference needs :id or :path")
   (var found nil)
-  (each root (plugin/paths format)
-    (unless found
-      (each path (plugin/files format root)
-        (unless found
-          (try
-            (set found (find |(= ($ :id) id) (plugin/scan format path)))
-            ([err] (eprint "Plugin: " path ": " err)))))))
-  (or found (error (string "plugin not found: " id "; check Settings or the plugin search path"))))
+  (var unavailable nil)
+  (loop [root :in (plugin/paths format) :until found
+         path :in (plugin/files format root) :until found]
+    (try
+      (when-let [entry (find |(= ($ :id) id) (plugin/scan format path))]
+        (if (entry :error) (set unavailable (or unavailable entry)) (set found entry)))
+      ([err] (eprint "Plugin: " path ": " err))))
+  (or found unavailable (error (string "plugin not found: " id "; check Settings or the plugin search path"))))
 
 (defn plugin/read [reference]
-  (or (plugin/cache reference)
-      (let [description
-            (if (string? reference)
-              (perone/read reference)
-              (do
-                (assert (dictionary? reference) "expected a plugin path or reference")
-                (def format (reference :format))
-                (assert (index-of format [:perone :clap :lv2 :vst3]) "unsupported plugin format")
-                (def path (reference :path))
-                (def id (reference :id))
-                (assert (or (nil? path) (string? path)) "plugin :path must be a string")
-                (assert (or (nil? id) (and (string? id) (> (length id) 0))) "plugin :id must be a nonempty string")
-                (def entry
-                  (if path
-                    (do
-                      (def entries (plugin/scan format path))
-                      (assert (or id (= 1 (length entries))) "bundle has multiple plugins; specify :id")
-                      (or (if id (find |(= ($ :id) id) entries) (entries 0))
-                          (error "plugin ID not found")))
-                    (plugin/find format id)))
-                (assert (not (entry :error)) (string "plugin unavailable: " (entry :id) ": " (entry :error)))
-                (assert (= (string format) (get-in entry [:product :format])) "plugin format does not match reference")
-                entry))
-            parameters (plugin/parameters (get-in description [:product :parameters]))
-            bundle (freeze (merge description
-              {:parameters parameters
-               :defaults (map |(if (= ($ :direction) :input) ($ :default) nil) parameters)}))]
-        (put plugin/cache reference bundle)
-        bundle)))
+  (def ref (if (string? reference) {:format :perone :path reference} reference))
+  (assert (dictionary? ref) "expected a plugin path or reference")
+  (def {:format format :path path :id id} ref)
+  (def key [format path id])
+  (or (plugin/cache key)
+    (do
+      (assert (index-of format plugin/formats) "unsupported plugin format")
+      (assert (or (nil? path) (string? path)) "plugin :path must be a string")
+      (assert (or (nil? id) (and (string? id) (> (length id) 0))) "plugin :id must be a nonempty string")
+      (def entry
+        (if path
+          (let [entries (plugin/scan format path)]
+            (assert (or id (= 1 (length entries))) "bundle has multiple plugins; specify :id")
+            (or (if id (find |(= ($ :id) id) entries) (entries 0))
+                (error "plugin ID not found")))
+          (plugin/find format id)))
+      (assert (not (entry :error)) (string "plugin unavailable: " (entry :id) ": " (entry :error)))
+      (assert (= (string format) (get-in entry [:product :format])) "plugin format does not match reference")
+      (put plugin/cache key entry)
+      entry)))

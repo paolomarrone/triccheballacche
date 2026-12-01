@@ -16,6 +16,9 @@ try {
     await put("examples/score.janet", "(import ./sources/theme)\n");
     await put("examples/sources/theme.janet", "(def theme [60 64 67])\n");
     await put("examples/.hidden.janet", "(error :hidden)\n");
+    await put("plugins/build/obj/ready.perone/wasm32/artifact.wasm", dsp);
+    await put("plugins/no-dsp.perone/product.json", product);
+    await put("plugins/no-dsp.perone/wasm32/fixture.wasm", new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0]));
     for (const name of ["ready", "native-only"]) {
         await put(`plugins/${name}.perone/product.json`, product);
         await put(`plugins/${name}.perone/x86_64-linux/fixture.so`, "native");
@@ -43,6 +46,11 @@ try {
     // Explicit bundle roots (including a trailing slash) obey the same readiness rule.
     execFileSync(process.execPath, [script, output, "plugins/native-only.perone/"], {cwd: directory});
     assert.deepEqual(JSON.parse(await readFile(join(directory, output), "utf8")), []);
+    execFileSync(process.execPath, [script, output, "plugins", "examples"], {cwd: directory});
+    const reordered = JSON.parse(await readFile(join(directory, output), "utf8"));
+    const plugins = files.filter(file => file.path.startsWith("plugins/"));
+    const examples = files.filter(file => file.path.startsWith("examples/"));
+    assert.deepEqual(reordered, [...plugins, ...examples]);
     console.log("OK: web catalog keeps score imports, UI assets and licenses, and publishes only bundles with a Wasm DSP");
 } finally {
     await rm(directory, {recursive: true, force: true});
