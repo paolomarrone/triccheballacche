@@ -341,6 +341,7 @@ setting. Build A-SID and Tibia's original DSP/UI bundles in their own repositori
 | Examples | Requirements / focus |
 | --- | --- |
 | [Groove](examples/groove.janet) | Four-bar electro-funk loop with editable drums, bass and chords. |
+| [Sutura](examples/sutura.janet) | Three-minute avant-techno piece for synthetic voice, bent electric piano and pitched percussion. Uses the standard library. |
 | [patterns](examples/patterns.janet), [controls](examples/controls.janet), [Rame](examples/rame.janet) | Canonical Brickworks library; patterns, automation and plugin UIs. |
 | [mda](examples/mda.janet) | MDA library instruments and effects. |
 | [live](examples/live.janet), [routing](examples/routing.janet), [midi](examples/midi.janet), [Polpo](examples/polpo.janet), [Oculus](examples/oculus.janet) | Local plugins; loops, routing, MIDI and complete pieces. |
