@@ -75,6 +75,19 @@ async function pause() {
     finally { if (player) await player.pause(); }
 }
 
+async function pollPlayer() {
+    if (!player) return;
+    try {
+        const status = player.status;
+        if (status >= 0 && player.context.state !== "closed") {
+            if (status === 1) await player.stop();
+            return;
+        }
+        failure = "Audio error";
+    } catch (error) { failure = String(error); }
+    await pause();
+}
+
 async function start(playing) {
     try {
         await player.monitor();
@@ -153,9 +166,14 @@ export async function command(op, ...args) {
         catch (error) { failure += `; ${error}`; }
     }
     host._transport_collect(transport);
-    const state = query();
     let result = {}, error = "", path = ["range", "origin", "automation", "listen", "seek", "audio", "sample-rate"].includes(op) ? "" : args[0] || entry;
     try {
+        if (op === "status") {
+            await pollPlayer();
+            const status = query("status");
+            return {...status, path, error: failure || status.error || ""};
+        }
+        const state = query();
         if (op === "midi-connect") {
             const [version, id, node] = args;
             if (!player || version !== state.controlRevision) throw Error("Stale MIDI connection");
@@ -250,22 +268,7 @@ export async function command(op, ...args) {
             }
         } else if (op === "stop") { if (player) await player.stop(); }
         else if (op === "score") result = query("score");
-        else if (op === "status") {
-            if (player) {
-                try {
-                    const status = player.status;
-                    if (status < 0 || player.context.state === "closed") {
-                        failure = "Audio error";
-                        await pause();
-                    } else if (status === 1) await player.stop();
-                } catch (error) {
-                    failure = String(error);
-                    await pause();
-                }
-            }
-            error = failure;
-            result = query("status");
-        } else throw Error("Unknown command: " + op);
+        else throw Error("Unknown command: " + op);
     } catch (cause) { error = String(cause.message || cause); }
     return {...query(), ...result, path, error: error || result.error || ""};
 }
