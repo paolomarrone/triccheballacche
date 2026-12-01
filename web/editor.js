@@ -4,12 +4,12 @@ import {download} from "../editor/files.js";
 
 import {createPlayerHost, attachPlayer, closePlayer} from "./player.js";
 import {prepareBackground} from "./prepare.js";
-import {addFile} from "./host.js";
+import {addFile, loadProject, checkedText} from "./host.js";
 
 export const saveLabel = "Download", saveTitle = "Download a copy of the score · Ctrl+S";
 export const canUpload = true;
 const options = new URLSearchParams(location.search);
-const entry = options.get("score") || "examples/patterns.janet";
+let entry;
 const assets = new Map();
 let library;
 let host, player, transport = 0, sampleRate = 48000, failure = "", midiFailed = false, log = [];
@@ -24,27 +24,22 @@ export async function connect() {
     if (!response.ok) throw Error("Web catalog missing: run make web.");
     const files = await response.json();
     assets.clear();
-    host.pluginBinaries = new Set();
+    const hidden = new Set();
     for (const file of files) {
         const path = host.perone.path(file.path);
         if (assets.has(path)) throw Error("Duplicate catalog path: " + file.path);
         assets.set(path, new URL(file.url, url).href);
-        if (!file.asset && path.endsWith(".wasm")) host.pluginBinaries.add(path);
+        if (file.example === false) hidden.add(path);
     }
-    // Finish every preload before exposing the runtime, including on failure.
-    const loaded = await Promise.allSettled(files.map(async file => {
-        if (file.asset || file.path.endsWith(".wasm")) return;
-        await addFile(host, file.path, await fetchFile(file.path));
-    }));
-    const failed = loaded.find(result => result.status === "rejected");
-    if (failed) throw failed.reason;
-    host.pluginPaths = {perone: files.filter(file => file.path.endsWith(".perone/product.json"))
-        .map(file => file.path.slice(0, -"/product.json".length))};
+    await loadProject(host, files, file => fetchFile(file.path));
     const catalog = host._script_library(0, 0);
     if (!catalog) throw Error("Cannot read plugin catalog");
     try { library = JSON.parse(host.UTF8ToString(catalog)); }
     finally { host._free(catalog); }
     if (library.error) throw Error(library.error);
+    library.files = library.files.filter(file => !hidden.has(host.perone.path(file.path)));
+    const scores = library.files.map(file => file.path);
+    entry = options.get("score") || (scores.includes("examples/groove.janet") ? "examples/groove.janet" : scores[0]);
     library.sources = [{format: "perone", paths: [url.href]}];
     transport = host._transport_new();
     if (!transport) throw Error("Out of memory");
@@ -145,12 +140,6 @@ async function run(path, source, state, live, playing) {
     }
 }
 
-function checkedText(text) {
-    if (typeof text !== "string" || text.includes("\0") || new TextEncoder().encode(text).length > 8 * 1024 * 1024)
-        throw Error("Score must be text without NUL bytes, at most 8 MiB");
-    return text;
-}
-
 // The shared controller serializes commands, including asynchronous player cleanup.
 export async function command(op, ...args) {
     if (op === "library") return library;
@@ -218,6 +207,7 @@ export async function command(op, ...args) {
             }
         } else if (op === "range" || op === "origin" || op === "automation") result = query(op, args);
         else if (op === "open") {
+            if (!path) return {...query(), path: "score.janet", text: ""};
             try { result.text = checkedText(host.FS.readFile(host.perone.path(path), {encoding: "utf8"})); }
             catch { throw Error("File missing from the web project: " + path); }
         } else if (op === "save") {

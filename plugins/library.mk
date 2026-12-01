@@ -35,7 +35,14 @@ BW_UI = $(if $(filter synth_mono synth_poly,$*),synth,$(if $(wildcard plugins/br
 BW_UI_COMMON := plugins/ui/panel.js plugins/brickworks/ui/panel.css \
 	plugins/brickworks/ui/plot.js editor/parameters.js
 
-library-build: $(LIBRARY_JOBS)
+# The local bundles use the same standalone build as make -C plugins.
+LOCAL_JOBS := $(addprefix library-local-,drums shape echo)
+.PHONY: $(LOCAL_JOBS)
+local-checkout = $(if $(or $(filter /%,$1),$(findstring :/,$1)),$1,../../$1)
+$(LOCAL_JOBS): library-local-%: $(TIBIA_DEPS)
+	$(MAKE) -C plugins/$* $(foreach v,TIBIA BRICKWORKS,$(if $(filter-out file,$(origin $v)),$v="$(call local-checkout,$($v))"))
+
+library-build: $(LOCAL_JOBS) $(LIBRARY_JOBS)
 	@test -n "$(BW_EXAMPLES)" || { echo "No Brickworks C examples found; run make library first." >&2; exit 1; }
 	@echo "Built $(words $(BW_EXAMPLES)) Brickworks C Perone bundles ($(PERONE_PLATFORM)) in $(BRICKWORKS_PERONE)"
 

@@ -51,6 +51,17 @@ try {
     const plugins = files.filter(file => file.path.startsWith("plugins/"));
     const examples = files.filter(file => file.path.startsWith("examples/"));
     assert.deepEqual(reordered, [...plugins, ...examples]);
+    for (const path of ["lib/pattern.janet", "lib/trace.janet"]) await put(path, await readFile(path));
+    await put("examples/score.janet", `(import ./sources/theme)
+(assert (nil? (os/stat "plugins/ready.perone/wasm32/fixture.wasm")))
+(def synth (daw/plugin {:format :perone :id "fixture"}))
+(daw/output synth)
+(daw/note synth 0 0.1 (theme/theme 0) 100)
+(daw/end 1)`);
+    await put("examples/unavailable.janet", '(daw/output (daw/plugin {:format :perone :id "missing"}))');
+    execFileSync(process.execPath, [script, "--check-examples", output, "lib", "plugins", "examples"], {cwd: directory, stdio: ["ignore", "pipe", "inherit"]});
+    const checked = JSON.parse(await readFile(join(directory, output), "utf8"));
+    assert.deepEqual(checked.filter(file => file.example === false).map(file => file.path), ["examples/unavailable.janet"]);
     console.log("OK: web catalog keeps score imports, UI assets and licenses, and publishes only bundles with a Wasm DSP");
 } finally {
     await rm(directory, {recursive: true, force: true});

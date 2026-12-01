@@ -22,6 +22,8 @@ for (let i = 0; i < names.length; i++) {
     assert.equal(readFileSync(join(bundles[i], "ui/parameters.js"), "utf8"), readFileSync("editor/parameters.js", "utf8"),
         "Bundles carry the shared parameter mappings without runtime host imports");
 }
+for (const name of ["drums", "shape", "echo"])
+    assert(statSync(join("plugins", name, "build/plugin.perone", platform, name + suffix)).size > 0);
 execFileSync("./build/test/dsp", bundles, {stdio: "inherit"});
 
 const log = "build/test/library-build.log";
@@ -69,4 +71,20 @@ execFileSync("./build/cli", ["examples/patterns.janet", "build/test/library-smok
 const wav = readFileSync("build/test/library-smoke.wav");
 assert.equal(wav.toString("ascii", 0, 4), "RIFF");
 assert(wav.length > 48000 * 4, "The score must produce a complete stereo render");
-console.log(`OK: ${names.length} C bundles, DSP loading, offline cache, failure propagation, repair and example render`);
+
+// Render each patch separately so a working instrument can't mask a silent one.
+const patchScore = "build/test/library-sound.janet", patchWav = "build/test/library-sound.wav";
+const rate = 24000;
+for (const name of ["sub", "acid-bass", "soft-keys", "organ-stab", "glass-bell", "slow-pad"]) {
+    writeFileSync(patchScore, `(import ../../lib/sounds :as s)
+(def voice (daw/plugin :voice ;s/${name}))
+(daw/output voice)
+(daw/note voice 0 0.75 60 100)
+(daw/end 1 {:format :pcm16})
+`);
+    execFileSync("./build/cli", [patchScore, patchWav, String(rate)], {env});
+    const pcm = readFileSync(patchWav).subarray(-rate * 2 * 2);
+    assert.equal(pcm.length, rate * 2 * 2);
+    assert(pcm.some(byte => byte !== 0), `Silent patch: ${name}`);
+}
+console.log(`OK: ${names.length} Brickworks bundles, local DSPs, offline cache, failure recovery, score and sound renders`);

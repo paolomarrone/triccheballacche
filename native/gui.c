@@ -483,7 +483,7 @@ int main(int argc, char **argv) {
 		fprintf(stderr, "Usage: %s [--serve] [score.janet]\n", argv[0]);
 		return 1;
 	}
-	Editor editor = {.sample_rate = 48000, .entry = argc > arg ? argv[arg] : "examples/patterns.janet"};
+	Editor editor = {.sample_rate = 48000, .entry = argc > arg ? argv[arg] : "examples/groove.janet"};
 	size_t window = webui_new_window();
 	webui_set_timeout(0);
 	webui_set_config(show_wait_connection, false);

@@ -1,22 +1,27 @@
 import {readdir, readFile, stat, lstat, mkdir, copyFile, writeFile} from "node:fs/promises";
-import {dirname, basename, extname, join, sep} from "node:path";
+import {dirname, basename, extname, join, normalize, sep} from "node:path";
 import {createHash} from "node:crypto";
+import {Worker} from "node:worker_threads";
+import {once} from "node:events";
 
-// Explicit project roots, no parsing/evaluation of scores and no dependency list per example.
-const [output, ...roots] = process.argv.slice(2);
-if (!output || !roots.length) throw Error("Usage: node web/catalog.mjs output.json directory-or-file ...");
+const args = process.argv.slice(2);
+const check = args[0] === "--check-examples";
+const [output, ...roots] = check ? args.slice(1) : args;
+if (!output || !roots.length) throw Error("Usage: node web/catalog.mjs [--check-examples] output.json directory-or-file ...");
 const files = new Set();
 const notice = path => /(^|[-_])(LICENSE|LICENCE|COPYING|NOTICE)([.-]|$)/i.test(basename(path));
-const dspByPath = new Map();
-async function isDsp(path) {
-    if (!dspByPath.has(path)) {
+const modules = new Map();
+async function dspModule(path) {
+    if (!modules.has(path)) {
         const module = new WebAssembly.Module(await readFile(path));
-        dspByPath.set(path, WebAssembly.Module.exports(module).some(e => e.name === "perone_get_api" && e.kind === "function"));
+        const perone = !WebAssembly.Module.imports(module).length &&
+            WebAssembly.Module.exports(module).some(e => e.name === "perone_get_api" && e.kind === "function");
+        modules.set(path, perone ? module : null);
     }
-    return dspByPath.get(path);
+    return modules.get(path);
 }
 async function collect(path, explicit = false) {
-    path = path.split(sep).join("/"); // Manifest paths and bundle URLs are platform-independent.
+    path = normalize(path).split(sep).join("/"); // Manifest paths and bundle URLs are platform-independent.
     if ((await stat(path)).isDirectory()) {
         const names = (await readdir(path, {withFileTypes: true}))
             .filter(entry => !entry.name.startsWith(".") && !entry.isSymbolicLink()).map(entry => entry.name).sort();
@@ -29,7 +34,7 @@ async function collect(path, explicit = false) {
             if (!names.includes("wasm32")) return;
             const binary = join(path, "wasm32", `${product.bundleName}.wasm`).split(sep).join("/");
             try {
-                if (!(await lstat(binary)).isFile() || !await isDsp(binary)) return;
+                if (!(await lstat(binary)).isFile() || !await dspModule(binary)) return;
             } catch (error) {
                 if (error.code !== "ENOENT") throw error;
                 return;
@@ -51,8 +56,26 @@ for (const path of files) {
     await mkdir(dirname(join(dirname(output), url)), {recursive: true});
     await copyFile(path, join(dirname(output), url));
     let asset = bundle && (bundle[2].startsWith("ui/") || notice(path));
-    if (bundle && !asset && extname(path) === ".wasm") asset = !await isDsp(path);
+    if (!asset && extname(path) === ".wasm") asset = !await dspModule(path);
     manifest.push({path, url, ...(asset ? {asset: true} : {})});
+}
+if (check) {
+    const project = manifest.filter(file => !file.asset);
+    for (const file of manifest) {
+        if (!/^examples\/(?!sources\/).*\.janet$/.test(file.path)) continue;
+        const worker = new Worker(new URL("./check-example.mjs", import.meta.url), {
+            workerData: {project, modules, directory: dirname(output), path: file.path}
+        });
+        let reason = "check did not complete";
+        worker.once("message", message => { reason = message; });
+        const timeout = setTimeout(() => { reason = "timed out"; worker.terminate(); }, 60000);
+        try { await once(worker, "exit"); }
+        finally { clearTimeout(timeout); }
+        if (reason) {
+            file.example = false;
+            console.warn(`Skipping ${file.path}: ${reason}`);
+        }
+    }
 }
 await writeFile(output, JSON.stringify(manifest, null, 2) + "\n");
 console.log(`${output}: ${manifest.length} files`);

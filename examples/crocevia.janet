@@ -7,13 +7,13 @@
 
 (def bpm 138)
 (def beat (/ 60 bpm))
-(defn perone [name params] (daw/plugin (string "plugins/" name "/build/plugin.perone") params))
+(defn perone [name params] (daw/plugin {:format :perone :id name} params))
 
 (def kick (perone "drums" {:seed 138001}))
 (def snare (perone "drums" {:seed 138003}))
 (def hats (perone "drums" {:seed 138007}))
 (def metal (perone "drums" {:seed 138011}))
-(def bass (perone "synth_mono"
+(def bass (perone "bw_example_synth_mono"
   {:volume 78 :vco1_wave 2 :vco1_pw 33 :vco2_wave 3 :vco2_level 35
    :portamento 18 :vcf_cutoff 7200 :vcf_resonance 8
    :vca_attack 2 :vca_decay 140 :vca_sustain 30 :vca_release 55}))
@@ -31,7 +31,7 @@
 (def stabs (daw/plugin :stabs {:format :clap :id "org.surge-synth-team.surge-xt"}
   {decay 0.39 sustain 0.18 release 0.31 :2005836581 0.015}))
 
-(def bell (perone "synth_mono"
+(def bell (perone "bw_example_synth_mono"
   {:volume 72 :vco1_wave 3 :vco2_wave 3 :vco2_coarse 1 :vco2_level 32
    :vco2_fine 6 :vcf_cutoff 5400 :vca_attack 2
    :vca_decay 210 :vca_sustain 0 :vca_release 180}))

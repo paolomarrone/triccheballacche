@@ -83,7 +83,7 @@ export function library(request, open, fail) {
                 error = undefined;
                 fail(null);
                 const result = await request(op, ...(settings ? [settings] : []));
-                const scores = result.files.map(file => file.path).filter(path => !path.startsWith("examples/sources/"));
+                const scores = result.files.map(file => file.path);
                 const plugins = result.plugins.slice().sort((a, b) => (a.name || a.path).localeCompare(b.name || b.path) || a.path.localeCompare(b.path));
                 data = {...result, plugins};
                 examples.length = 1;

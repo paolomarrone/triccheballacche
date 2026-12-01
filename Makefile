@@ -379,8 +379,8 @@ WEB_CONTENT ?= lib examples $(wildcard $(BRICKWORKS_PERONE)/fx_*/build/*.perone 
     $(ASID_PERONE) $(TIBIA_PERONE))
 
 .PHONY: web web-offline
-web: build/web/player.mjs
-	node web/catalog.mjs build/web/project.json $(WEB_CONTENT)
+web: build/web/player.mjs build/web/offline.mjs
+	node web/catalog.mjs --check-examples build/web/project.json $(WEB_CONTENT)
 
 web-offline: build/web/offline.mjs
 

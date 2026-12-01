@@ -21,19 +21,19 @@ After switching revisions, run `git submodule sync && git submodule update --ini
 make -j4 cli library
 mkdir -p renders
 ./build/cli examples/patterns.janet renders/patterns.wav 48000
-./build/cli --play examples/patterns.janet 48000
+./build/cli --play examples/groove.janet 48000
 ```
 
 | Target | Output |
 | --- | --- |
 | `make` / `make cli` | `build/cli`: playback and WAV export. |
 | `make gui` | `build/gui`: native editor. |
-| `make library` | `build/library/{brickworks,mda}/`: 40 Brickworks C examples and 39 MDA plugins. |
+| `make library` | `build/library/{brickworks,mda}/`: 40 Brickworks C examples and 39 MDA plugins, plus drums, shape and echo in `plugins/`. |
 | `make web` | `build/web/player.{mjs,wasm}` and a catalog of scripts and prebuilt Wasm bundles. |
 | `make web-offline` | `build/web/offline.{mjs,wasm}`: offline rendering runtime. |
 | `make tools` | `build/tools/{perone-host,plugin-scan}`: plugin diagnostics. |
 
-All library plugins have HTML/CSS/JS UIs shared by native and Wasm. MDA retains
+The Brickworks and MDA plugins have HTML/CSS/JS UIs shared by native and Wasm. MDA retains
 its C++ DSP, normalized 0–1 parameters and factory presets; the host remains C.
 Looplex reserves 200 seconds during preparation; its Reset control applies the
 selected length without reallocating during audio processing. Recorded loops
@@ -44,10 +44,13 @@ GTK 3 and WebKitGTK 4.1 or 4.0 runtime libraries.
 WebUI and PortMidi are fetched automatically.
 
 ```sh
-make gui
-./build/gui examples/patterns.janet
-./build/gui --serve examples/patterns.janet
+make -j4 gui library
+./build/gui
+./build/gui --serve
 ```
+
+Both editors open [Groove](examples/groove.janet) by default. Press Play, change
+a kick or a bass note and press Apply to hear the change on the next bar.
 
 `--serve` uses a browser to control the **native** engine; audio and plugin windows
 remain on the server machine. It survives page reloads and tab closure; Ctrl+C
@@ -62,7 +65,7 @@ make web
 node test/server.mjs
 ```
 
-Open <http://localhost:8000/editor/index.html?score=examples/patterns.janet>.
+Open <http://localhost:8000/editor/index.html>.
 Hosting needs HTTPS or localhost, COOP/COEP headers, AudioWorklet and shared
 memory. The test server supplies the headers. The score view needs WebGL 2;
 editing and audio work without it. Pass absolute `EMCC`/`EMXX` paths if needed.
@@ -73,8 +76,8 @@ editing and audio work without it. Pass absolute `EMCC`/`EMXX` paths if needed.
 `?project=URL` selects another catalog. These are development assets, not a
 complete release package.
 The editor loads scripts and metadata at startup, then downloads and compiles
-only the DSP modules needed by an applied score. Compiled modules are reused
-throughout the session.
+only the DSP modules needed by an applied score and reuses them throughout the
+session. The examples menu lists scores that prepare with the published plugins.
 
 ### Windows x64
 
@@ -86,7 +89,7 @@ pacman -Syu
 pacman -S --needed make git patch diffutils unzip mingw-w64-ucrt-x86_64-{gcc,cmake,meson,pkgconf,nodejs}
 make -j4 cli gui tools library
 make test test-clap test-brickworks
-./build/gui.exe examples/patterns.janet
+./build/gui.exe
 ```
 
 Restart the shell if the MSYS2 update requests it. The same Make targets produce
@@ -121,16 +124,19 @@ Save as `score.janet` in the repository root after building the library:
 
 ```janet
 (import ./lib/pattern :as p)
+(import ./lib/sounds :as s)
 
-(def bass (daw/plugin :bass
-  {:format :perone :id "bw_example_synth_mono"}
-  {:vcf_cutoff 900}))
+(def bass (daw/plugin :bass ;s/acid-bass))
 (daw/output (daw/track bass {:gain 0.3}))
 (daw/tempo 132)
 
 (def notes (p/steps 0.5 [36 nil 43 39]))
 (daw/score (p/loop (p/map |[:note bass $ 100] notes)))
 ```
+
+[lib/sounds.janet](lib/sounds.janet) includes `sub`, `acid-bass`, `soft-keys`, `organ-stab`,
+`glass-bell` and `slow-pad`. Each holds a plugin reference and its initial parameters.
+Janet's `;` passes the pair as two arguments.
 
 Run `./build/cli --play score.janet` or `./build/gui score.janet`. Imports are
 relative to the score; plugin paths are relative to the host's working directory.
@@ -334,7 +340,8 @@ setting. Build A-SID and Tibia's original DSP/UI bundles in their own repositori
 
 | Examples | Requirements / focus |
 | --- | --- |
-| [patterns](examples/patterns.janet), [controls](examples/controls.janet), [Rame](examples/rame.janet) | Canonical Brickworks library; patterns, automation and plugin UIs. Start with patterns. |
+| [Groove](examples/groove.janet) | Four-bar electro-funk loop with editable drums, bass and chords. |
+| [patterns](examples/patterns.janet), [controls](examples/controls.janet), [Rame](examples/rame.janet) | Canonical Brickworks library; patterns, automation and plugin UIs. |
 | [mda](examples/mda.janet) | MDA library instruments and effects. |
 | [live](examples/live.janet), [routing](examples/routing.janet), [midi](examples/midi.janet), [Polpo](examples/polpo.janet), [Oculus](examples/oculus.janet) | Local plugins; loops, routing, MIDI and complete pieces. |
 | [gui](examples/gui.janet) | A-SID and Tibia UIs. |

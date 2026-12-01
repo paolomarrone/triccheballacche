@@ -10,7 +10,7 @@
       (unless (string/has-prefix? "." name)
         (def path (string root "/" name))
         (case (os/lstat path :mode)
-          :directory (examples path)
+          :directory (unless (= path "examples/sources") (examples path))
           :file (when (string/has-suffix? ".janet" name) (array/push files {:path path})))))))
 
 (defn inspect [format path]

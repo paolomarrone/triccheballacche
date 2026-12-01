@@ -6,8 +6,10 @@ import {serve} from "./server.mjs";
 import {withBrowser} from "./chromium.mjs";
 import {nativeEditor} from "./native.mjs";
 
-const entry = "examples/polpo.janet", original = await readFile(entry, "utf8");
-const published = JSON.parse(await readFile("build/web/project.json", "utf8")).map(file => file.path);
+const entry = "examples/groove.janet", original = await readFile(entry, "utf8");
+const manifest = JSON.parse(await readFile("build/web/project.json", "utf8"));
+const published = manifest.map(file => file.path);
+const hidden = new Set(manifest.filter(file => file.example === false).map(file => file.path));
 const expectedPlugins = published.filter(path => path.endsWith(".perone/product.json"))
     .map(path => path.slice(0, -"/product.json".length)).sort();
 const expectedExamples = published.filter(path => path.startsWith("examples/") && path.endsWith(".janet") &&
@@ -19,7 +21,8 @@ for (const id of ["bw_example_synth_mono", "bw_example_fx_svf"]) {
     assert.equal(matches.length, 1, `Publish one bundle for ${id}`);
     assert(matches[0].ui?.web);
 }
-assert(expectedExamples.includes(entry));
+assert(expectedExamples.includes(entry) && !hidden.has(entry));
+assert(hidden.has("examples/denoiser.janet"), "A native VST3 cannot run on the web");
 assert(expectedExamples.includes("examples/patterns.janet"));
 assert(expectedExamples.includes("examples/oculus.janet"));
 assert(expectedExamples.includes("examples/campagnola.janet"));
@@ -38,9 +41,9 @@ await once(server, "listening");
 let native;
 try {
     for (const mode of ["web", "native"]) {
-        let url = `http://127.0.0.1:${server.address().port}/editor/index.html?score=${entry}`;
+        let url = `http://127.0.0.1:${server.address().port}/editor/index.html`;
         if (mode === "native") {
-            native = nativeEditor(entry, {XDG_CONFIG_HOME: directory});
+            native = nativeEditor(null, {XDG_CONFIG_HOME: directory});
             url = await native.url;
         }
         await withBrowser(async ({call, evaluate, wait, click, set, key, diagnostics}) => {
@@ -58,6 +61,7 @@ try {
             await call("Emulation.setDeviceMetricsOverride", {width: 1200, height: 820, deviceScaleFactor: 1, mobile: false});
             await call("Page.navigate", {url});
             await wait('document.querySelector("#examples")?.disabled === false');
+            await wait('document.querySelector("#path").value === "examples/groove.janet"');
             assert(await evaluate('["open", "save", "settings"].every(id => !document.getElementById(id).textContent.trim())'));
             assert(await evaluate('["open", "save"].every(id => document.getElementById(id).parentElement.id === "file-bar")'));
             assert.equal(await evaluate('document.querySelector("#file-tools").lastElementChild.id'), "settings");
@@ -79,16 +83,16 @@ try {
             assert.equal(await evaluate('document.querySelector("#play").getAttribute("aria-label")'), "Stop", "Escape closes Settings without stopping playback");
             assert.equal(await evaluate('document.activeElement.id'), "settings");
             const examples = await evaluate('[...document.querySelector("#examples").options].map(option => option.value).filter(Boolean).sort()');
-            assert.deepEqual(examples, expectedExamples, "The dropdown must contain scores without support modules");
+            assert.deepEqual(examples, expectedExamples.filter(path => mode === "native" || !hidden.has(path)));
             const draft = "# draft\n" + original;
             await set("#code", draft);
             await evaluate('globalThis.confirmations = []; globalThis.confirm = message => { confirmations.push(message); return false; }');
-            await set("#examples", "examples/gui.janet");
+            await set("#examples", "examples/patterns.janet");
             assert.equal(await evaluate('confirmations.length'), 1);
             assert.equal(await evaluate('document.querySelector("#path").value'), entry);
             assert.equal(await evaluate('document.querySelector("#code").textContent'), draft);
             assert.equal(await evaluate('document.querySelector("#examples").value'), "");
-            await wait('Number(document.querySelector("#timeline").dataset.revision) > 0');
+            await wait('Number(document.querySelector("#score-canvas").dataset.notes) > 0');
             const keptRevision = await evaluate('Number(document.querySelector("#timeline").dataset.revision)');
             const keptTime = await evaluate('Number(document.querySelector("#time").value)');
             await wait(`Number(document.querySelector('#time').value) > ${keptTime}`);
@@ -102,14 +106,14 @@ try {
             assert.equal(await evaluate('document.querySelector("#play").getAttribute("aria-label")'), "Stop");
             const failedTime = await evaluate('Number(document.querySelector("#time").value)');
             await wait(`Number(document.querySelector('#time').value) > ${failedTime}`);
-            await set("#examples", "examples/gui.janet");
-            await wait('document.querySelector("#path").value === "examples/gui.janet" && !document.querySelector("#play").disabled');
+            await set("#examples", "examples/patterns.janet");
+            await wait('document.querySelector("#path").value === "examples/patterns.janet" && !document.querySelector("#play").disabled');
             await unloaded();
-            const guiSource = await readFile("examples/gui.janet", "utf8");
-            assert.equal(await evaluate('document.querySelector("#code").textContent'), guiSource);
+            const patternsSource = await readFile("examples/patterns.janet", "utf8");
+            assert.equal(await evaluate('document.querySelector("#code").textContent'), patternsSource);
             await click("#open");
             await wait(fileButton("sources"));
-            assert.equal(await evaluate('document.querySelector("#code").textContent'), guiSource, "Opening the picker does not load anything");
+            assert.equal(await evaluate('document.querySelector("#code").textContent'), patternsSource, "Opening the picker does not load anything");
             await click('#file-list [data-name="sources"]');
             await wait(fileButton("oculus-non-vidit.janet"));
             await click("#file-up");
@@ -117,7 +121,7 @@ try {
             await screenshot("files");
             await click('#file-list [data-name="polpo.janet"]');
             await wait('!document.querySelector("#file-dialog").open && !document.querySelector("#play").disabled');
-            assert.equal(await evaluate('document.querySelector("#code").textContent'), original);
+            assert.equal(await evaluate('document.querySelector("#code").textContent'), await readFile("examples/polpo.janet", "utf8"));
             assert.match(await evaluate('document.querySelector("#path").value'), /\/examples\/polpo\.janet$/);
             await unloaded();
             await click("#play");
@@ -157,7 +161,7 @@ try {
             await click("#apply");
             await wait(`document.querySelector("#errors").textContent.includes(${JSON.stringify(mode === "native" ? "Selected file imports its neighbor" : "Uploaded file imports pattern")})`);
             await set("#examples", entry);
-            await wait('document.querySelector("#path").value === "examples/polpo.janet" && !document.querySelector("#play").disabled');
+            await wait('document.querySelector("#path").value === "examples/groove.janet" && !document.querySelector("#play").disabled');
             await click("#play");
             await wait('Number(document.querySelector("#time").value) > 0');
             await click("#open");
@@ -167,24 +171,21 @@ try {
             await key("Escape", "Escape");
             assert.equal(await evaluate('document.querySelector("#code").textContent'), original);
             assert.equal(await readFile(entry, "utf8"), original, "Opening and browsing must never save files");
-            await click('#play[aria-label="Stop"]');
-            await wait('!document.querySelector("#play").disabled');
-            await set("#examples", "examples/sempiterno.janet");
-            await wait('document.querySelector("#path").value === "examples/sempiterno.janet" && !document.querySelector("#play").disabled');
-            const revision = await evaluate('Number(document.querySelector("#timeline").dataset.revision)');
-            await click("#play");
-            await wait(`Number(document.querySelector("#timeline").dataset.revision) > ${revision}`);
-            await wait('parseFloat(document.querySelector("#time").value) > 0');
-            assert(await evaluate('document.querySelector("#errors").hidden'));
             await wait('Number(document.querySelector("#score-canvas").dataset.notes) > 0');
             await evaluate('(() => { const t = document.querySelector("#time"); t.focus(); t.value = "60"; })()');
             await key("Enter", "Enter");
             await wait('Number(document.querySelector("#time").value) > 60');
             assert(await evaluate('document.querySelector("#errors").hidden'));
+            const playingRevision = await evaluate('Number(document.querySelector("#timeline").dataset.revision)');
+            await set("#code", original.replace("[0 1.75 2.5]", "[0 1.5 2.5]"));
+            await click("#apply");
+            await wait(`Number(document.querySelector("#timeline").dataset.revision) > ${playingRevision}`);
+            assert.equal(await evaluate('document.querySelector("#play").getAttribute("aria-label")'), "Stop");
             await click('#play[aria-label="Stop"]');
+            await set("#code", original);
             assert.deepEqual(diagnostics, []);
             await call("Page.navigate", {url: "about:blank"});
-            console.log(`OK: ${mode} Settings, catalog, examples, Sempiterno playback, discard guard, file picker, paths/imports, uploads and modal shortcuts`);
+            console.log(`OK: ${mode} Settings, catalog, examples, Groove playback, discard guard, file picker, paths/imports, uploads and modal shortcuts`);
         }, {graphics: true});
     }
 } finally {

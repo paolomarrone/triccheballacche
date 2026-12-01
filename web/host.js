@@ -7,12 +7,30 @@ export async function createHost(options = {}, factory) {
     return host;
 }
 
+export function checkedText(text) {
+    if (typeof text !== "string" || text.includes("\0") || new TextEncoder().encode(text).length > 8 * 1024 * 1024)
+        throw Error("Score must be text without NUL bytes, at most 8 MiB");
+    return text;
+}
+
 // Files are supplied by the caller. Janet reads metadata and imports from this filesystem.
 export async function addFile(host, path, bytes) {
     path = host.perone.path(path);
     host.FS.mkdirTree(path.slice(0, path.lastIndexOf("/")) || "/");
     if (path.endsWith(".wasm")) await host.perone.add(path, bytes);
     host.FS.writeFile(path, bytes);
+}
+
+// Janet sees scripts and metadata. DSPs are indexed separately and UI assets stay outside its filesystem.
+export async function loadProject(host, files, read) {
+    host.pluginPaths = {perone: files.filter(file => file.path.endsWith(".perone/product.json"))
+        .map(file => file.path.slice(0, -"/product.json".length))};
+    host.pluginBinaries = new Set(files.filter(file => !file.asset && file.path.endsWith(".wasm"))
+        .map(file => host.perone.path(file.path)));
+    const loaded = await Promise.allSettled(files.filter(file => !file.asset && !file.path.endsWith(".wasm"))
+        .map(async file => addFile(host, file.path, await read(file))));
+    const failed = loaded.find(result => result.status === "rejected");
+    if (failed) throw failed.reason;
 }
 
 export function renderScore(host, path, sampleRate) {
