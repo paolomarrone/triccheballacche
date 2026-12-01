@@ -7,7 +7,7 @@ PLATFORM := $(if $(filter MINGW% MSYS% Windows,$(TARGET_OS)),win32,posix)
 override CPPFLAGS += -I$(PLATFORM) -Ibuild/generated
 MINIAUDIO_VERSION = 0.11.26
 MINIAUDIO ?= .deps/miniaudio-$(MINIAUDIO_VERSION)/miniaudio.h
-JANET_VERSION = 1.42.1
+JANET_VERSION = 1.43.1
 JANET ?= .deps/janet-$(JANET_VERSION)
 JANET_INCLUDES = -I$(JANET)/src/include -I$(JANET)/src/conf
 SPORK_REV = 8a87c5ae1cbbf3a0037eeac7f172bd45da4d9910
@@ -83,8 +83,7 @@ $(JANET)/Makefile:
 $(JANET)/build/c/janet.c: $(JANET)/Makefile
 	$(MAKE) -C $(JANET) HOSTCC="$(CC)" build/c/janet.c
 
-# Janet 1.42.1: keep dynamic bindings alive and avoid NaN-to-integer casts.
-# Use the same corrected runtime for native and Wasm; leave the download untouched.
+# Guard the Janet compiler's NaN-to-integer cast for native and Wasm.
 build/generated/janet.c: $(JANET)/build/c/janet.c patches/janet.patch Makefile
 	mkdir -p $(dir $@)
 	cp $< $@.tmp
