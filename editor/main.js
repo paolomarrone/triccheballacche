@@ -59,6 +59,13 @@ function showError(error) {
     errors.hidden = !errors.textContent;
 }
 
+function showScore({score, listening, nativeAvailable}) {
+    revision = score.revision;
+    projection.score(score, listening);
+    controls.score(score, nativeAvailable);
+    preferences.score(score);
+}
+
 // Serialize editor operations across either backend, including viewport requests and polling.
 function request(op, ...args) {
     const result = queue.then(async () => {
@@ -129,22 +136,16 @@ async function action(op, entry = path.value, file) {
             pending = {source, path: result.path};
         } else if (evaluating) {
             pending = undefined;
-            revision = result.score.revision;
-            projection.score(result.score, result.listening);
             tracedSource = source;
             tracedPath = result.path;
-            controls.score(result.score, result.nativeAvailable);
-            preferences.score(result.score);
+            showScore(result);
         }
         if (opening) {
             // Reading or importing must succeed before releasing the current document.
             const cleared = await request("unload");
-            revision = cleared.score.revision;
             tracedSource = tracedPath = undefined;
             frames = []; partial = false;
-            projection.score(cleared.score);
-            controls.score(cleared.score);
-            preferences.score(cleared.score);
+            showScore(cleared);
             views.checked = false;
             controls.show(false);
             layout.view("code");
@@ -259,13 +260,7 @@ export async function startEditor(adapter) {
         saved = result.text;
         // A served native engine can outlive this page. Its source buffer belongs
         // to the previous page, so restore the view without claiming source tracking.
-        if (prepared) {
-            const current = await request("score");
-            revision = current.score.revision;
-            projection.score(current.score, current.listening);
-            controls.score(current.score, current.nativeAvailable);
-            preferences.score(current.score);
-        }
+        if (prepared) showScore(await request("score"));
         await preferences.load();
     } catch (error) {
         showError(error);
