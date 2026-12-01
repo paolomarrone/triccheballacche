@@ -3,9 +3,9 @@ Third-party licenses and notices
 These components retain their upstream licenses. This file records the host's
 bundled or linked dependencies and the optional example assets. Build tools,
 system libraries and separately supplied plugins retain their own notices too.
-Pinned source revisions are in Makefile, plugins/library.mk, tools/lv2-deps.sh
-and win32/build.mk;
-local dependency changes are in patches/. For a binary release, retain the notices and provide
+Git records the Brickworks and Tibia revisions under deps/. Other pins are in
+Makefile, plugins/deps.mk, plugins/mda/library.mk, tools/lv2-deps.sh and win32/build.mk.
+Local dependency changes are in patches/. For a binary release, retain the notices and provide
 the corresponding sources required by each component's license.
 
 Brickworks and Tibia
@@ -18,7 +18,8 @@ Copyright (C) 2021-2026 Orastron Srl unipersonale.
 Authors: Stefano D'Angelo, Paolo Marrone.
 
 Brickworks supplies the mixer's DSP headers and the canonical plugin library.
-The local test plugins use Paolo Marrone's fork with its synth fixes.
+The local synth_mono applies the fixes from commits b10d339 and dbe835b of
+Paolo Marrone's fork to a build copy of the example.
 Tibia supplies the Perone ABI and generated plugin wrappers. plugins/tibia_test/
 contains a modified Tibia example; web/perone.js and editor/parameter-ui.js also
 contain code derived from Tibia. Original notices remain in those files.

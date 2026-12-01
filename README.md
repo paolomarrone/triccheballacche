@@ -11,9 +11,10 @@ must be trusted, and plugin crashes are not isolated.
 
 Run commands from the repository root. Install a C compiler, GNU Make, git, curl,
 patch, Meson, Ninja and pkg-config. The plugin library also needs C++17, Node.js
-and npm. Dependencies are fetched at pinned versions into `.deps/`; Janet and
-Spork's JSON module are embedded. No Janet installation or sibling checkout is
-needed for the canonical library.
+and npm. Make initializes the Brickworks and Tibia submodules in `deps/` as
+needed. The CLI uses only the Brickworks submodule. Other dependencies are
+fetched at pinned versions into `.deps/`; Janet and Spork's JSON module are embedded.
+After switching revisions, run `git submodule update` to align initialized submodules.
 
 ```sh
 make -j4 cli library
@@ -277,7 +278,7 @@ short messages with sample offsets; SysEx is outside the Perone ABI.
 | `BRICKWORKS_PERONE` | `build/library/brickworks` |
 | `MDA_PERONE` | `build/library/mda` |
 | `ASID_PERONE` | `../asid/plugin/perone/build/asid.perone` |
-| `TIBIA_PERONE` | `../tibia/out/perone/c/build/tibia-test.perone` |
+| `TIBIA_PERONE` | `deps/tibia/out/perone/c/build/tibia-test.perone` |
 | `CLAP_PATH`, `VST3_PATH` | Colon-separated additions to `~/.<format>`, `/usr/local/lib/<format>`, `/usr/lib/<format>`. |
 | `LV2_PATH` | Replaces the same default locations for LV2 when set. |
 
@@ -306,16 +307,16 @@ to the plugin. External files remain references. LV2 `makePath` and non-portable
 state are unsupported. Failed imports can partially change a plugin. Whole-project
 persistence is not implemented.
 
-Local plugin projects use sibling Tibia/Brickworks checkouts by default. Tibia
-needs the Perone templates and its `dot` npm dependency. To use other checkouts,
-including the pinned downloads from `make library-deps`, override their paths:
+Local plugins use the same submodules as the library:
 
 ```sh
-make -C plugins TIBIA=/path/to/tibia BRICKWORKS=/path/to/brickworks
-# Add PERONE_PLATFORM=wasm32 for the browser.
+make -C plugins
+make -C plugins PERONE_PLATFORM=wasm32
 ```
 
-On Windows, use relative paths without spaces, resolved from `plugins/<name>/`.
+Override `TIBIA` and `BRICKWORKS` to use other checkouts. A custom Tibia checkout
+needs the Perone templates and its `dot` npm dependency. On Windows, use relative
+paths without spaces, resolved from `plugins/<name>/`.
 
 This builds `synth_mono`, `fx_svf`, `tibia_test`, `drums`, `shape` and `echo` under
 `plugins/<name>/build/plugin.perone`. Drums uses notes 0–6: kick, snare, hat, open
@@ -323,9 +324,9 @@ hat, crash, high tom, low tom. The optional piano needs Python 3:
 `python3 plugins/piano/fetch.py`, then `make -C plugins/piano` with the same Tibia
 setting. Build A-SID and Tibia's original DSP/UI bundles in their own repositories.
 
-In Brickworks revision `f412e503`, sending a centered pitch bend to `synth_mono`
-lowers the note by an octave. Its filter envelope also produces different samples
-at different processing block sizes. `make test-plugins` checks both behaviors.
+The local `synth_mono` applies two fixes from Paolo Marrone's Brickworks fork
+to a build copy of the pinned source. `make test-plugins` checks that centered
+pitch bend preserves the note and the filter envelope is independent of block size.
 
 ## Examples
 
@@ -374,7 +375,8 @@ Tests/artifacts go in `build/`, exported audio in `renders/`. `make clean` prese
 `.deps/` and local plugin builds; `make -C plugins clean` removes the latter.
 Use one `make -j` invocation for targets sharing a build directory.
 
-Dependency pins live in [Makefile](Makefile), [plugins/library.mk](plugins/library.mk),
+Git pins the Brickworks and Tibia submodules. Other dependency pins live in
+[Makefile](Makefile), [plugins/deps.mk](plugins/deps.mk),
 [plugins/mda/library.mk](plugins/mda/library.mk) and [tools/lv2-deps.sh](tools/lv2-deps.sh).
 Fixes in [patches/](patches/) apply to generated copies, leaving downloads intact.
 

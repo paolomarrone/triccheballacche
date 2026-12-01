@@ -339,8 +339,8 @@ MDA_TEST_FLAGS ?= -O1 -g -fwrapv -Wno-multichar -Wno-write-strings
 
 # The mixer shares the library's pinned headers; the host needs no Tibia/Node build.
 MIXER_OBJECTS = build/obj/native/session.o build/obj/web-offline/session.o build/obj/web-player/session.o
-$(MIXER_OBJECTS): override CPPFLAGS += -I$(BW_SOURCE)/include
-$(MIXER_OBJECTS): $(BW_SOURCE)/.ready
+$(MIXER_OBJECTS): override CPPFLAGS += -I$(BRICKWORKS)/include
+$(MIXER_OBJECTS): $(BRICKWORKS)/include/bw_buf.h
 
 # Read-only audit of the bundles; no plugin compilation here.
 BW_BUNDLES = $(wildcard $(BRICKWORKS_PERONE)/*/build/*.perone)
@@ -350,7 +350,7 @@ test-brickworks: build/test/dsp$(EXE)
 
 .PHONY: test-library-build
 test-library-build: library cli build/test/dsp$(EXE) | build/test
-	$(NODE) test/library-build.mjs "$(BW_SOURCE)" "$(BRICKWORKS_PERONE)" "$(PERONE_PLATFORM)" "$(MAKE)"
+	$(NODE) test/library-build.mjs "$(BRICKWORKS)" "$(BRICKWORKS_PERONE)" "$(PERONE_PLATFORM)" "$(MAKE)" "$(LIBRARY_DEPS)"
 
 # Wasm variants share sources, but keep separate objects for their memory models.
 EMCC ?= emcc
@@ -367,9 +367,10 @@ WEB_EXPORTS = '[$(VIEW_EXPORTS),$(SCORE_EXPORTS),"_score_frames","_score_buffer"
 PLAYER_FLAGS = -pthread -sWASM_WORKERS -DMA_ENABLE_AUDIO_WORKLETS -DMA_NO_ENCODING
 PLAYER_EXPORTS = '[$(VIEW_EXPORTS),$(SCORE_EXPORTS),"_score_dsp","_score_state_save","_score_state_load","_player_time","_player_audio_time","_player_active","_player_monitor","_score_player","_transport_update_web","_player_free","_player_start","_player_stop","_player_pause","_player_seek","_player_sync","_player_status","_player_context","_player_node","_player_midi","_player_midi_read","_player_midi_capture","_player_midi_panic"]'
 # Exclude Brickworks fxpp_* and synthpp_*: they duplicate the C examples.
+TIBIA_PERONE ?= deps/tibia/out/perone/c/build/tibia-test.perone
 WEB_CONTENT ?= lib examples $(wildcard plugins/*/build/*.perone \
     $(BRICKWORKS_PERONE)/fx_*/build/*.perone $(BRICKWORKS_PERONE)/synth_*/build/*.perone $(MDA_PERONE)/*.perone \
-    ../asid/plugin/perone/build/asid.perone ../tibia/out/perone/c/build/tibia-test.perone)
+    ../asid/plugin/perone/build/asid.perone $(TIBIA_PERONE))
 
 .PHONY: web web-offline
 web: build/web/player.mjs
@@ -503,10 +504,10 @@ clean:
 
 # Recheck configuration on each invocation; unchanged files keep their timestamps.
 # Capture global flags here so per-target additions cannot leak through prerequisites.
-build/config/native.compile: private CONFIG := $(CC) | $(CPPFLAGS) | $(CFLAGS) | $(SCRIPT_FLAGS) | $(MINIAUDIO) | $(SPORK) | $(WEBUI) | $(CLAP) | $(VST3) | $(LV2_DEPS) | $(PORTMIDI) | $(BW_SOURCE)
+build/config/native.compile: private CONFIG := $(CC) | $(CPPFLAGS) | $(CFLAGS) | $(SCRIPT_FLAGS) | $(MINIAUDIO) | $(SPORK) | $(WEBUI) | $(CLAP) | $(VST3) | $(LV2_DEPS) | $(PORTMIDI) | $(BRICKWORKS)
 build/config/native.link: private CONFIG := $(CC) | $(CFLAGS) | $(LDFLAGS) | $(NATIVE_LDFLAGS) | $(LDLIBS) | $(TARGET_OS)
-build/config/web-offline.compile: private CONFIG := $(EMCC) | $(CPPFLAGS) | $(CFLAGS) | $(WEB_FLAGS) | $(SPORK) | $(BW_SOURCE)
-build/config/web-player.compile: private CONFIG := $(EMCC) | $(CPPFLAGS) | $(CFLAGS) | $(WEB_FLAGS) | $(PLAYER_FLAGS) | $(MINIAUDIO) | $(SPORK) | $(BW_SOURCE)
+build/config/web-offline.compile: private CONFIG := $(EMCC) | $(CPPFLAGS) | $(CFLAGS) | $(WEB_FLAGS) | $(SPORK) | $(BRICKWORKS)
+build/config/web-player.compile: private CONFIG := $(EMCC) | $(CPPFLAGS) | $(CFLAGS) | $(WEB_FLAGS) | $(PLAYER_FLAGS) | $(MINIAUDIO) | $(SPORK) | $(BRICKWORKS)
 build/config/web-offline.link: private CONFIG := $(EMCC) | $(CFLAGS) | $(LDFLAGS) | $(WEB_LINK) | $(WEB_EXPORTS) | $(WEB_METHODS)
 build/config/web-player.link: private CONFIG := $(EMCC) | $(CFLAGS) | $(LDFLAGS) | $(WEB_LINK) | $(PLAYER_FLAGS) | $(PLAYER_EXPORTS) | $(WEB_METHODS)
 build/config/web-fixtures: private CONFIG := $(EMCC) | $(WEB_FIXTURE_FLAGS)

@@ -31,7 +31,7 @@ try {
     for (const name of readdirSync(root)) {
         if (/\.[ch]$/.test(name) || name === "Makefile")
             copyFileSync(join(root, name), join(work, name));
-        else if (["lib", "host", "native", "posix", "win32", "x11", "web", "tools", "test", "plugins", "patches", ".deps"].includes(name))
+        else if (["lib", "host", "native", "posix", "win32", "x11", "web", "tools", "test", "plugins", "patches", "deps", ".deps"].includes(name))
             symlinkSync(join(root, name), join(work, name), process.platform === "win32" ? "junction" : "dir");
     }
     // An unrelated sibling header must never override the pinned default.

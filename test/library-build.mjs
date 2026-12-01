@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import {execFileSync, spawnSync} from "node:child_process";
 import {existsSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync} from "node:fs";
-import {join, dirname} from "node:path";
+import {join} from "node:path";
 
 // Integration with real upstream sources and binaries, after `make library`.
 // No network is permitted during the incremental/recovery checks.
-const [source, root, platform, make = "make"] = process.argv.slice(2);
+const [source, root, platform, make = "make", deps = ".deps/library"] = process.argv.slice(2);
 assert(source && root && platform && platform !== "wasm32", "Native library build required");
 const names = readdirSync(join(source, "examples")).filter(name => /^(fx_|synth_)/.test(name)).sort();
 assert(names.length > 0);
@@ -33,7 +33,7 @@ function rebuild(extra = [], success = true) {
     delete env.MAKEFLAGS;
     delete env.MFLAGS;
     const result = spawnSync(make, ["--no-print-directory", "-j2", "library", "GIT=false", "NPM=false",
-        `LIBRARY_DEPS=${dirname(source).replaceAll("\\", "/")}`, `BRICKWORKS_PERONE=${root}`, `PERONE_PLATFORM=${platform}`, ...extra],
+        `LIBRARY_DEPS=${deps}`, `BRICKWORKS_PERONE=${root}`, `PERONE_PLATFORM=${platform}`, ...extra],
         {encoding: "utf8", env});
     writeFileSync(log, (result.stdout || "") + (result.stderr || ""), {flag: "a"});
     if (result.error) throw result.error;

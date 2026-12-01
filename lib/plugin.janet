@@ -51,7 +51,7 @@
         ["plugins" (or (os/getenv "BRICKWORKS_PERONE") "build/library/brickworks")
          (or (os/getenv "MDA_PERONE") "build/library/mda")
          (or (os/getenv "ASID_PERONE") "../asid/plugin/perone/build/asid.perone")
-         (or (os/getenv "TIBIA_PERONE") "../tibia/out/perone/c/build/tibia-test.perone")]
+         (or (os/getenv "TIBIA_PERONE") "deps/tibia/out/perone/c/build/tibia-test.perone")]
         (do
           (def variable (case format :clap "CLAP_PATH" :lv2 "LV2_PATH" :vst3 "VST3_PATH" (error "unsupported plugin format")))
           (def custom (os/getenv variable))

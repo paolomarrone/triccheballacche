@@ -3,7 +3,7 @@
 (import ../lib/pattern :as p)
 (import ../lib/music)
 
-(def tibia (or (os/getenv "TIBIA_PERONE") "../tibia/out/perone/c/build/tibia-test.perone"))
+(def tibia (or (os/getenv "TIBIA_PERONE") "deps/tibia/out/perone/c/build/tibia-test.perone"))
 (def asid (or (os/getenv "ASID_PERONE") "../asid/plugin/perone/build/asid.perone"))
 (def synth (daw/plugin "plugins/synth_mono/build/plugin.perone"
   {:vco1_wave 2 :vcf_cutoff 6000 :vca_attack 4 :vca_release 90}))

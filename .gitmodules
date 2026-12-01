@@ -1,0 +1,6 @@
+[submodule "deps/brickworks"]
+	path = deps/brickworks
+	url = https://github.com/Orastron/brickworks.git
+[submodule "deps/tibia"]
+	path = deps/tibia
+	url = https://github.com/paolomarrone/tibia.git

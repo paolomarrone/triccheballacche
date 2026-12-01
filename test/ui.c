@@ -219,8 +219,8 @@ static void test_view(const char *bundle, int tibia) {
 int main(void) {
 	test_close_callbacks();
 	test_delayed_widget();
-	test_view("../tibia/out/perone/c/build/tibia-test.perone", 1);
-	test_view("../tibia/out/perone/cxx/build/tibia-test.perone", 1);
+	test_view("deps/tibia/out/perone/c/build/tibia-test.perone", 1);
+	test_view("deps/tibia/out/perone/cxx/build/tibia-test.perone", 1);
 	test_view("../asid/plugin/perone/build/asid.perone", 0);
 	return 0;
 }
