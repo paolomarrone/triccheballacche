@@ -11,9 +11,6 @@ TEMPLATES = $(wildcard $(TIBIA)/templates/api/* $(TIBIA)/templates/api/src/* \
 include $(dir $(lastword $(MAKEFILE_LIST)))wasm.mk
 .DEFAULT_GOAL := all
 $(TEMPLATES): ;
-ifneq ($(filter $(ROOT)/deps/brickworks/%,$(PLUGIN_DIR)),)
-$(PRODUCT) $(PLUGIN): | $(BRICKWORKS)/include/bw_buf.h ;
-endif
 .PHONY: all clean
 all: build/plugin.perone
 

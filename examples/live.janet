@@ -2,7 +2,7 @@
 # Unchanged Play resumes; Stop keeps the position and instruments and cancels a pending revision.
 (import ../lib/pattern :as p)
 
-(def bass (daw/plugin :bass "plugins/synth_mono/build/plugin.perone"
+(def bass (daw/plugin :bass {:format :perone :id "bw_example_synth_mono"}
   {:volume 35 :vcf_cutoff 1200}))
 (def echo (daw/plugin :echo "plugins/echo/build/plugin.perone"))
 (daw/output (daw/track bass {:effects [echo] :gain 0.4}))

@@ -1,4 +1,4 @@
-(def synth (daw/plugin "plugins/synth_mono/build/plugin.perone" {:vcf_cutoff 500}))
+(def synth (daw/plugin {:format :perone :id "bw_example_synth_mono"} {:vcf_cutoff 500}))
 (def filter (daw/plugin "plugins/tibia_test/build/plugin.perone" {:cutoff 2000}))
 (def cutoff ((daw/info synth) 26))
 (assert (= [(cutoff :name) (cutoff :unit) (cutoff :min) (cutoff :max) (cutoff :default) (cutoff :integer)]

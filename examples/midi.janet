@@ -4,8 +4,7 @@
 (import ../lib/pattern :as p)
 
 (def keys (daw/midi :keys))
-(def root (or (os/getenv "BRICKWORKS_PERONE") "build/library/brickworks"))
-(def synth (daw/plugin :synth (string root "/synth_poly/build/bw_example_synth_poly.perone")))
+(def synth (daw/plugin :synth {:format :perone :id "bw_example_synth_poly"}))
 (daw/midi-through keys synth)
 (daw/output (daw/track synth {:name "Keys" :gain 0.25}))
 (daw/midi-output keys)

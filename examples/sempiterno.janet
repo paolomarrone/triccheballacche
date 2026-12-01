@@ -5,9 +5,8 @@
 
 (def tracks @[])
 
-(def root (or (os/getenv "BRICKWORKS_PERONE") "build/library/brickworks"))
 (defn bw [name &opt params]
-  (daw/plugin (string root "/" name "/build/bw_example_" name ".perone") params))
+  (daw/plugin {:format :perone :id (string "bw_example_" name)} params))
 (defn shape [params] (daw/plugin "plugins/shape/build/plugin.perone" params))
 (defn echo [params] (daw/plugin "plugins/echo/build/plugin.perone" params))
 

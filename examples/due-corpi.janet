@@ -8,9 +8,8 @@
 (def bpm 144)
 (def beat (/ 60 bpm))
 (def pickup 0.2)
-(def bw-root (or (os/getenv "BRICKWORKS_PERONE") "build/library/brickworks"))
 (defn bw [id name params]
-  (daw/plugin id (string bw-root "/" name "/build/bw_example_" name ".perone") params))
+  (daw/plugin id {:format :perone :id (string "bw_example_" name)} params))
 (defn drum [id seed] (daw/plugin id "plugins/drums/build/plugin.perone" {:seed seed}))
 
 # These releases expose normalized float controls and integer enum controls.

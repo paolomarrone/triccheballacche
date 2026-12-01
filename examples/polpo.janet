@@ -30,7 +30,7 @@
       :vcf_decay 105
       :vcf_sustain 15})
   (for i 0 8 (put params (ids i) ((patches tr) i)))
-  (def synth (daw/plugin "plugins/synth_mono/build/plugin.perone" params))
+  (def synth (daw/plugin {:format :perone :id "bw_example_synth_mono"} params))
   (def effects @[])
   (when (= tr 0) (array/push effects (daw/plugin "plugins/shape/build/plugin.perone" {:drive 2 :level 0.7})))
   (when (<= 1 tr 2)

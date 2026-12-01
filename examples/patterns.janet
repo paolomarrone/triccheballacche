@@ -2,14 +2,11 @@
 (import ../lib/music)
 (import ../lib/pattern :as p)
 
-(def root (or (os/getenv "BRICKWORKS_PERONE") "build/library/brickworks"))
-(defn bundle [name] (string root "/" name "/build/bw_example_" name ".perone"))
-
-(def synth (daw/plugin (bundle "synth_poly")
+(def synth (daw/plugin {:format :perone :id "bw_example_synth_poly"}
   {:volume 65 :vco1_wave 2 :vcf_resonance 12 :vca_attack 8 :vca_release 100}))
-(def comp (daw/plugin (bundle "fx_comp"))) # Optional sidechain stays disconnected.
-(def pan (daw/plugin (bundle "fx_pan")))
-(def reverb (daw/plugin (bundle "fx_reverb") {:wet 20}))
+(def comp (daw/plugin {:format :perone :id "bw_example_fx_comp"})) # Optional sidechain stays disconnected.
+(def pan (daw/plugin {:format :perone :id "bw_example_fx_pan"}))
+(def reverb (daw/plugin {:format :perone :id "bw_example_fx_reverb"} {:wet 20}))
 (def track (daw/track synth {:effects [comp pan reverb] :gain 0.3}))
 (daw/output track)
 

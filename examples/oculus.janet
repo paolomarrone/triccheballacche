@@ -9,7 +9,7 @@
 (def beat-ms (/ 60000 bpm))
 (def tracks @[])
 (def layers @[])
-(defn synth [id params] (daw/plugin id "plugins/synth_mono/build/plugin.perone" params))
+(defn synth [id params] (daw/plugin id {:format :perone :id "bw_example_synth_mono"} params))
 (defn shape [params] (daw/plugin "plugins/shape/build/plugin.perone" params))
 (defn echo [params] (daw/plugin "plugins/echo/build/plugin.perone" params))
 (defn track [node name gain pan effects]

@@ -14,14 +14,13 @@ const status = document.querySelector("#status"), score = "examples/polpo.janet"
 try {
     if (!crossOriginIsolated) throw Error("Run node test/server.mjs (COOP/COEP headers required).");
     const host = await createPlayerHost(), reference = await createHost();
-    const files = ["lib/music.janet", "lib/pattern.janet", score];
-    for (const [plugin, binary] of [["synth_mono", "bw_example_synth_mono"], ["shape", "shape"],
-        ["echo", "echo"], ["drums", "drums"]]) {
-        const bundle = `plugins/${plugin}/build/plugin.perone`;
-        files.push(`${bundle}/product.json`, `${bundle}/wasm32/${binary}.wasm`);
-    }
-    for (const path of files) {
-        const response = await fetch("../" + path);
+    const catalog = new URL("../build/test/polpo.json", location.href);
+    const files = await (await fetch(catalog)).json();
+    const bundles = files.filter(f => f.path.endsWith(".perone/product.json"));
+    host.pluginPaths = reference.pluginPaths = {perone: bundles.map(f => f.path.slice(0, -"/product.json".length))};
+    for (const {path, url, asset} of files) {
+        if (asset) continue;
+        const response = await fetch(new URL(url, catalog));
         if (!response.ok) throw Error("Cannot load " + path + "; build the Perone wasm32 plugins separately.");
         const bytes = new Uint8Array(await response.arrayBuffer());
         await addFile(host, path, bytes);

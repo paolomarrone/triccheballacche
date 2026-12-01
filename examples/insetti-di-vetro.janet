@@ -7,9 +7,8 @@
 
 (def bpm 158)
 (def beat-ms (/ 60000 bpm))
-(def bw-root (or (os/getenv "BRICKWORKS_PERONE") "build/library/brickworks"))
 (defn bw [id name params]
-  (daw/plugin id (string bw-root "/" name "/build/bw_example_" name ".perone") params))
+  (daw/plugin id {:format :perone :id (string "bw_example_" name)} params))
 (def tracks @[])
 (defn lane [source name gain pan effects]
   (def node (daw/track source {:name name :gain gain :pan pan :effects effects}))

@@ -24,8 +24,7 @@
 (def echo (local :answer-echo "echo"
   {:time1 (* beat 750) :time2 (* beat 1250) :time3 (* beat 1750)
    :level1 0.27 :level2 0.15 :level3 0.08}))
-(def root (or (os/getenv "BRICKWORKS_PERONE") "build/library/brickworks"))
-(def keys (daw/plugin :keys (string root "/synth_poly/build/bw_example_synth_poly.perone")
+(def keys (daw/plugin :keys {:format :perone :id "bw_example_synth_poly"}
   {:volume 55 :vco1_wave 3 :vco2_wave 3 :vco2_fine 5 :vco2_level 22
    :vcf_cutoff 2600 :vcf_resonance 6 :vca_attack 5 :vca_decay 370
    :vca_sustain 12 :vca_release 150}))

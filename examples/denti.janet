@@ -6,7 +6,7 @@
 (def tracks @[])
 
 (def asid (or (os/getenv "ASID_PERONE") "../asid/plugin/perone/build/asid.perone"))
-(defn synth [params] (daw/plugin "plugins/synth_mono/build/plugin.perone" params))
+(defn synth [params] (daw/plugin {:format :perone :id "bw_example_synth_mono"} params))
 (defn echo [params] (daw/plugin "plugins/echo/build/plugin.perone" params))
 (defn shape [params] (daw/plugin "plugins/shape/build/plugin.perone" params))
 

@@ -2,7 +2,7 @@
 (import ../lib/pattern :as p)
 
 (def kick (daw/plugin "plugins/drums/build/plugin.perone" {:seed 2026}))
-(def bass (daw/plugin "plugins/synth_mono/build/plugin.perone"
+(def bass (daw/plugin {:format :perone :id "bw_example_synth_mono"}
   {:vco1_wave 2 :vcf_cutoff 800 :vcf_resonance 30
    :vca_attack 3 :vca_decay 140 :vca_sustain 20 :vca_release 70}))
 (def drum-track (daw/track kick {:name "Kick" :gain 0.9}))

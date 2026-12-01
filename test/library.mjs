@@ -12,7 +12,13 @@ const expectedPlugins = published.filter(path => path.endsWith(".perone/product.
     .map(path => path.slice(0, -"/product.json".length)).sort();
 const expectedExamples = published.filter(path => path.startsWith("examples/") && path.endsWith(".janet") &&
     !path.startsWith("examples/sources/")).sort();
-assert(expectedPlugins.includes("plugins/synth_mono/build/plugin.perone"));
+const products = await Promise.all(expectedPlugins.map(async path =>
+    JSON.parse(await readFile(path + "/product.json", "utf8")).product));
+for (const id of ["bw_example_synth_mono", "bw_example_fx_svf"]) {
+    const matches = products.filter(product => product.bundleName === id);
+    assert.equal(matches.length, 1, `Publish one bundle for ${id}`);
+    assert(matches[0].ui?.web);
+}
 assert(expectedExamples.includes(entry));
 assert(expectedExamples.includes("examples/patterns.janet"));
 assert(expectedExamples.includes("examples/oculus.janet"));

@@ -306,14 +306,16 @@ test: $(addsuffix $(EXE),$(addprefix build/test/,platform dsp daw player routing
 	./build/test/sequence$(EXE)
 	./build/test/perone_midi$(EXE)
 
-TEST_PLUGINS = $(addsuffix /build/plugin.perone,$(addprefix plugins/,synth_mono fx_svf tibia_test shape echo drums))
+BW_MONO = $(BRICKWORKS_PERONE)/synth_mono/build/bw_example_synth_mono.perone
+BW_SVF = $(BRICKWORKS_PERONE)/fx_svf/build/bw_example_fx_svf.perone
+TEST_PLUGINS = $(BW_MONO) $(BW_SVF) $(addsuffix /build/plugin.perone,$(addprefix plugins/,tibia_test shape echo drums))
 check-plugins:
 	@for plugin in $(TEST_PLUGINS); do \
 		test -f "$$plugin/product.json" || { echo "Missing $$plugin; build plugins separately: make -C plugins" >&2; exit 1; }; \
 	done
 
 test-plugins: check-plugins build/test/plugins$(EXE)
-	./build/test/plugins$(EXE)
+	./build/test/plugins$(EXE) "$(BW_MONO)" "$(BW_SVF)"
 
 tibia-ui = $(firstword $(foreach b,$(1),$(if $(wildcard $(b)/$(PERONE_PLATFORM)/tibia-test-ui$(PERONE_SUFFIX)),$(b))))
 test-ui: build/test/ui$(EXE)
@@ -348,7 +350,7 @@ BW_SYNTH_BUNDLES = $(filter %/bw_example_synth_mono.perone %/bw_example_synth_po
 test-brickworks: build/test/dsp$(EXE) build/test/plugins$(EXE)
 	@test -n "$(BW_BUNDLES)" || { echo "No Perone bundles in $(BRICKWORKS_PERONE)"; exit 1; }
 	./build/test/dsp$(EXE) $(BW_BUNDLES)
-	$(if $(BW_SYNTH_BUNDLES),./build/test/plugins$(EXE) $(BW_SYNTH_BUNDLES))
+	$(if $(BW_SYNTH_BUNDLES),./build/test/plugins$(EXE) --synths $(BW_SYNTH_BUNDLES))
 
 .PHONY: test-library-build
 test-library-build: library cli build/test/dsp$(EXE) | build/test
@@ -456,7 +458,8 @@ test-live: gui test-web
 	node test/live-editor.mjs
 
 # Production bundles must already contain their separately compiled wasm32 binaries.
-test-polpo-web: build/web/offline.mjs build/web/player.mjs
+test-polpo-web: build/web/offline.mjs build/web/player.mjs | build/test
+	node web/catalog.mjs build/test/polpo.json lib examples/polpo.janet "$(BW_MONO)" $(addsuffix /build/plugin.perone,$(addprefix plugins/,shape echo drums))
 	node test/browser.mjs test/polpo.html
 
 test-trace: test-web

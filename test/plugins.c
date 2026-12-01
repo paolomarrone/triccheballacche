@@ -112,10 +112,10 @@ static void test_effect(void) {
 	puts("OK: effect memory, audio input, bypass, delay bounds");
 }
 
-static void test_brickworks_effect(void) {
+static void test_brickworks_effect(const char *path) {
 	Plugin e = {0};
 	float in[512] = {1}, out[512];
-	assert(!open_bundle(&e, "plugins/fx_svf/build/plugin.perone", DEFAULT_SAMPLE_RATE));
+	assert(!open_bundle(&e, path, DEFAULT_SAMPLE_RATE));
 	assert(e.config.input == 1 && e.config.midi == -1);
 	render_plugin(&e, out, in, 512, NULL, NULL);
 	double energy = 0;
@@ -193,17 +193,18 @@ static void test_shape(void) {
 }
 
 int main(int argc, char **argv) {
-	if (argc > 1) {
-		for (int i = 1; i < argc; ++i) {
+	if (argc > 1 && !strcmp(argv[1], "--synths")) {
+		for (int i = 2; i < argc; ++i) {
 			test_synth(argv[i]);
 			test_synth_blocks(argv[i]);
 		}
 		return 0;
 	}
-	test_synth("plugins/synth_mono/build/plugin.perone");
-	test_synth_blocks("plugins/synth_mono/build/plugin.perone");
+	assert(argc == 3);
+	test_synth(argv[1]);
+	test_synth_blocks(argv[1]);
 	test_effect();
-	test_brickworks_effect();
+	test_brickworks_effect(argv[2]);
 	test_echo_drums();
 	test_shape();
 	Session s = {0};

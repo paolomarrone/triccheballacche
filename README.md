@@ -318,10 +318,12 @@ make -C plugins PERONE_PLATFORM=wasm32
 
 Override `TIBIA` and `BRICKWORKS` to use other checkouts. A custom Tibia checkout
 needs the Perone templates and its `dot` npm dependency. On Windows, use relative
-paths without spaces, resolved from `plugins/<name>/`.
+paths without spaces, resolved from `plugins/<name>/` (`plugins/brickworks/` for the pair).
 
-This builds `synth_mono`, `fx_svf`, `tibia_test`, `drums`, `shape` and `echo` under
-`plugins/<name>/build/plugin.perone`. Drums uses notes 0–6: kick, snare, hat, open
+This builds the canonical `synth_mono` and `fx_svf` bundles in `build/library/brickworks/`,
+and `tibia_test`, `drums`, `shape` and `echo` in `plugins/<name>/build/plugin.perone`.
+On an existing checkout, remove any old `plugins/{synth_mono,fx_svf}/build/` copies from the catalog.
+Drums uses notes 0–6: kick, snare, hat, open
 hat, crash, high tom, low tom. The optional piano needs Python 3:
 `python3 plugins/piano/fetch.py`, then `make -C plugins/piano` with the same Tibia
 setting. Build A-SID and Tibia's original DSP/UI bundles in their own repositories.

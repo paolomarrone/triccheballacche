@@ -2,9 +2,8 @@
 # Stop the timeline to adjust parameters without automation taking over.
 (import ../lib/pattern :as p)
 
-(def root (or (os/getenv "BRICKWORKS_PERONE") "build/library/brickworks"))
 (defn bw [name params]
-  (daw/plugin (string root "/" name "/build/bw_example_" name ".perone") params))
+  (daw/plugin {:format :perone :id (string "bw_example_" name)} params))
 
 (def synth (bw "synth_mono"
   {:volume 45 :vco1_wave 2 :vco1_pw 35 :vco2_level 30 :vco2_fine 7
