@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {execFileSync} from "node:child_process";
-import {mkdtemp, mkdir, readFile, writeFile, rm, symlink} from "node:fs/promises";
+import {copyFile, mkdtemp, mkdir, readFile, writeFile, rm, symlink} from "node:fs/promises";
 import {resolve} from "node:path";
 import {once} from "node:events";
 import {nativeEditor} from "./native.mjs";
@@ -8,17 +8,19 @@ import {withBrowser} from "./chromium.mjs";
 import {serve} from "./server.mjs";
 
 const directory = await mkdtemp("build/test/settings-"), entry = `${directory}/score.janet`;
+const windows = process.platform === "win32";
 const config = resolve(directory, "config"), preferences = `${config}/triccheballacche/settings.json`;
-const folder = resolve(directory, "plugins"), missing = `${directory}/missing`;
+const folder = resolve(directory, "plugins").replaceAll("\\", "/"), missing = `${directory}/missing`;
 const initial = {perone: ["build/test/fixture.perone", "build/test/midi.perone", folder], clap: [], lv2: [`${folder}/.lv2`], vst3: [`${folder}/.vst3`]};
-const env = {XDG_CONFIG_HOME: config, CLAP_PATH: `${folder}:${folder}`};
+const env = {[windows ? "APPDATA" : "XDG_CONFIG_HOME"]: config, CLAP_PATH: [folder, folder].join(windows ? ";" : ":")};
 const source = '(def p (daw/plugin "build/test/fixture.perone" {:gain 0.01})) (daw/output (daw/track p)) (daw/end (/ host/sample-rate 800))';
 await mkdir(`${config}/triccheballacche`, {recursive: true});
 await mkdir(folder);
 await mkdir(`${folder}/.lv2`);
 await mkdir(`${folder}/.vst3`);
 await mkdir(`${folder}/objects.perone`); // Build artifacts without product.json are not bundles.
-await symlink(resolve("build/test/fixture.clap"), `${folder}/fixture.clap`);
+if (windows) await copyFile("build/test/fixture.clap", `${folder}/fixture.clap`);
+else await symlink(resolve("build/test/fixture.clap"), `${folder}/fixture.clap`);
 await writeFile(preferences, JSON.stringify({"plugin-paths": initial}));
 await writeFile(entry, source);
 const catalog = `${directory}/project.json`;

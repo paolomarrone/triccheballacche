@@ -43,6 +43,7 @@
 
 (def- plugin/cache @{})
 (def- plugin/host-paths (if host/plugin-paths (json/decode host/plugin-paths true) {}))
+(def- plugin/windows (or (= (os/which) :windows) (= (os/which) :mingw)))
 
 (defn plugin/default-paths [format]
   (or (plugin/host-paths format)
@@ -56,9 +57,8 @@
           (def variable (case format :clap "CLAP_PATH" :lv2 "LV2_PATH" :vst3 "VST3_PATH" (error "unsupported plugin format")))
           (def custom (os/getenv variable))
           (def suffix (string format))
-          (def windows (= (os/which) :windows))
-          (def separator (if windows ";" ":"))
-          (def defaults (if windows
+          (def separator (if plugin/windows ";" ":"))
+          (def defaults (if plugin/windows
             [(if (= format :lv2) (string (or (os/getenv "APPDATA") "") "/LV2")
                (string (or (os/getenv "LOCALAPPDATA") "") "/Programs/Common/" (string/ascii-upper suffix)))
              (string (or (os/getenv "COMMONPROGRAMFILES") "C:/Program Files/Common Files") "/" (string/ascii-upper suffix))]
@@ -92,10 +92,9 @@
   (or (plugin/search-paths format) (plugin/default-paths format)))
 
 (defn plugin/expand-path [path]
-  (def windows (= (os/which) :windows))
-  (def normalized (if windows (string/replace-all "\\" "/" path) path))
+  (def normalized (if plugin/windows (string/replace-all "\\" "/" path) path))
   (if (or (= normalized "~") (string/has-prefix? "~/" normalized))
-    (string (or (when windows (os/getenv "USERPROFILE")) (os/getenv "HOME")
+    (string (or (when plugin/windows (os/getenv "USERPROFILE")) (os/getenv "HOME")
                 (error "Home directory is not set")) (string/slice normalized 1)) normalized))
 
 (defn plugin/files [format path &opt depth]

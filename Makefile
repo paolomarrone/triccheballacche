@@ -541,8 +541,12 @@ $(MDA_TESTS): build/test/mda/%$(EXE): test/mda.cpp plugins/mda/plugin_cxx.h plug
 	$(HOST_CXX) -std=c++17 $(MDA_TEST_FLAGS) $(MDA_INCLUDES) -I$(MDA_GEN)/$* -I$(MDA_GEN)/$*/src \
 	    $(if $(filter mdaSpecMeter,$*),-DMDA_METER) -MMD -MP -MF "$@.d" $< -o "$@"
 
+.PHONY: test-mda-build
+test-mda-build: $(MDA_SOURCE)/.ready | build/test
+	$(NODE) test/mda-build.mjs "$(MDA_SOURCE)"
+
 .PHONY: test-mda
-test-mda: $(MDA_TESTS) cli gui build/test/dsp$(EXE) build/web/offline.mjs build/web/player.mjs | build/test
+test-mda: test-mda-build $(MDA_TESTS) cli gui build/test/dsp$(EXE) build/web/offline.mjs build/web/player.mjs | build/test
 	@for test in $(MDA_TESTS); do "$$test" || exit $$?; done
 	$(NODE) test/mda.mjs
 	$(NODE) test/mda-ui.mjs

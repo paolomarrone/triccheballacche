@@ -4,7 +4,8 @@ import {withBrowser} from "./chromium.mjs";
 import {nativeEditor} from "./native.mjs";
 
 const directory = await mkdtemp("build/test/editor-test-");
-const path = `${directory}/score "音".janet`;
+const windows = process.platform === "win32";
+const path = `${directory}/${windows ? "score '音'.janet" : 'score "音".janet'}`;
 const source = `# Unicode, "quotes", backslash \\ and <html> stay plain text.
 (import ./helper)
 (import ../../../lib/pattern :as p)
@@ -26,7 +27,7 @@ await writeFile(`${directory}/helper.janet`, `(def duration 3)
   (array/push items [0 2 [:note node 60 100]]))
 `);
 await writeFile(path, source);
-await chmod(path, 0o640);
+if (!windows) await chmod(path, 0o640);
 const app = nativeEditor(path);
 try {
     const url = await app.url;
@@ -147,7 +148,7 @@ try {
         await click("#save");
         await wait('!document.querySelector("#modified").textContent');
         assert.equal(await readFile(path, "utf8"), changed);
-        assert.equal((await stat(path)).mode & 0o777, 0o640);
+        if (!windows) assert.equal((await stat(path)).mode & 0o777, 0o640);
         await set("#path", `${directory}/missing/file.janet`);
         await click("#save");
         await wait('!document.querySelector("#errors").hidden');

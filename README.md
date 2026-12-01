@@ -100,10 +100,11 @@ loader DLL. For Wasm, install `mingw-w64-ucrt-x86_64-emscripten` and reopen UCRT
 The build sets `BINARYEN_CORES=1` on MSYS2 to avoid a Binaryen 133 worker-pool hang;
 `make -j` still builds independent targets concurrently.
 
-Windows validation covers core tests, Brickworks DSPs, WAV export, editor
-playback, WebView2 and CLAP audio/state/windows. MDA, LV2/VST3 with real plugins
-and MIDI hardware still need Windows validation. Native Perone UI ABI v1 only
-defines X11 and web; use web UIs or shared parameter controls on Windows.
+Windows validation covers core tests, the 79 Brickworks/MDA DSPs and their web
+UIs, native/Wasm rendering, editor playback/settings, WebView2 and CLAP
+audio/state/windows. LV2/VST3 with real plugins and MIDI hardware still need
+Windows validation. Native Perone UI ABI v1 only defines X11 and web; use web
+UIs or shared parameter controls on Windows.
 Run `node test/windows.mjs` for the editor smoke test (`CHROMIUM` may point to
 Edge), `make test-webview` and `make test-clap-ui` for native windows.
 LV2/VST3 fixtures and Unix fault-injection tests remain Linux-only.
@@ -367,6 +368,7 @@ make test-mda test-brickworks-ui   # Also requires the production plugin library
 ```
 
 Prebuild the library for both native and Wasm before `test-mda`.
+`make test-mda-build` checks port preparation with LF/CRLF checkouts without Wasm or a browser.
 `make test` uses local fixtures without an audio device or sibling checkout.
 On Linux, format tests need X11 headers/library, but no display; `test-<format>-ui` needs
 X11 and `test-<format>-editor` also needs Chromium/audio. Focused checks live in

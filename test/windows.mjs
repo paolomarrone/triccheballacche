@@ -11,11 +11,27 @@ const plugin = `${directory}/test synth.clap`, entry = `${directory}/score.janet
 let app;
 try {
     await copyFile("build/test/fixture.clap", plugin);
-    await writeFile(entry, (await readFile("examples/patterns.janet", "utf8")).replaceAll("../lib/", "../../../lib/"));
+    const discovery = `
+(each format [:clap :lv2 :vst3]
+  (def paths (plugin/default-paths format))
+  (assert (= (paths 0) "C:/plugins one"))
+  (assert (= (paths 1) "D:/plugins two"))
+  (assert (= (length (filter |(= $ "C:/plugins one") paths)) 1)))
+(assert (= (plugin/expand-path "~") (os/getenv "USERPROFILE")))
+(assert (= (plugin/expand-path "~\\\\music") (string (os/getenv "USERPROFILE") "/music")))
+(assert (= (plugin/expand-path "C:\\\\plugins one\\\\test.clap") "C:/plugins one/test.clap"))
+`;
+    const source = (await readFile("examples/patterns.janet", "utf8")).replaceAll("../lib/", "../../../lib/");
+    await writeFile(entry, discovery + source);
     const scanned = JSON.parse(execFileSync("./build/tools/plugin-scan.exe", [plugin], {encoding: "utf8"}));
     assert.equal(scanned.length, 2);
     assert(scanned.every(p => !p.error));
-    execFileSync("./build/cli.exe", [entry, `${directory}/render.wav`, "48000"], {stdio: "inherit"});
+    const paths = "C:/plugins one;D:/plugins two;C:/plugins one";
+    execFileSync("./build/cli.exe", [entry, `${directory}/render.wav`, "48000"], {stdio: "inherit", env: {
+        ...process.env, CLAP_PATH: paths, LV2_PATH: paths, VST3_PATH: paths,
+        USERPROFILE: resolve(directory).replaceAll("\\", "/"), HOME: resolve(directory, "other-home")
+    }});
+    await writeFile(entry, source);
     app = nativeEditor(entry, {APPDATA: resolve(directory)});
     const url = await app.url;
     await withBrowser(async ({call, evaluate, wait, click, diagnostics}) => {

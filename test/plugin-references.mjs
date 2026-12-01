@@ -8,7 +8,8 @@ const directory = await mkdtemp("build/test/plugin-references-");
 const bundle = `${directory}/renamed 音.perone`, effect = "build/test/effect.perone";
 const config = resolve(directory, "config"), preferences = `${config}/triccheballacche/settings.json`;
 const entry = `${directory}/score.janet`, wave = `${directory}/score.wav`;
-const env = {...process.env, XDG_CONFIG_HOME: config};
+const env = {...process.env, [process.platform === "win32" ? "APPDATA" : "XDG_CONFIG_HOME"]: config};
+const absolute = (...parts) => resolve(...parts).replaceAll("\\", "/");
 const log = [], host = await createHost({printErr: text => log.push(text)});
 const text = value => new TextEncoder().encode(value);
 const score = reference => `(def p (daw/plugin :keys ${reference} {:gain 0.25}))
@@ -60,13 +61,13 @@ try {
     for (const root of [bundle, effect]) {
         for (const suffix of ["product.json", "wasm32/fixture.wasm"]) {
             await addFile(host, `${root}/${suffix}`, await readFile(`${root}/${suffix}`));
-            await addFile(host, resolve(root, suffix), await readFile(`${root}/${suffix}`));
+            await addFile(host, absolute(root, suffix), await readFile(`${root}/${suffix}`));
         }
     }
     await paths([`${directory}/missing`, bundle, effect]);
-    for (const reference of [JSON.stringify(bundle), JSON.stringify(resolve(bundle)), byId,
+    for (const reference of [JSON.stringify(bundle), JSON.stringify(absolute(bundle)), byId,
         `{:format :perone :path ${JSON.stringify(bundle)}}`,
-        `{:format :perone :path ${JSON.stringify(resolve(bundle))} :id "fixture"}`])
+        `{:format :perone :path ${JSON.stringify(absolute(bundle))} :id "fixture"}`])
         await run(score(reference));
     for (const [reference, error] of [
         ['{:format :perone :id "missing"}', /plugin not found: missing/],

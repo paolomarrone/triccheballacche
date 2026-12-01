@@ -101,6 +101,8 @@ export async function withBrowser(run, {graphics = false, timeout = 60000} = {})
         };
         await call("Runtime.enable");
         await call("Page.enable");
+        // Headless browser defaults vary by OS; individual layout tests override this.
+        await call("Emulation.setDeviceMetricsOverride", {width: 1280, height: 900, deviceScaleFactor: 1, mobile: false});
         // Numeric label assertions use English formatting regardless of the desktop locale.
         await call("Emulation.setLocaleOverride", {locale: "en-US"});
         return await run({call, evaluate, wait, click, set, selectText, key, diagnostics});
