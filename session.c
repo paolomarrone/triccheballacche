@@ -327,8 +327,6 @@ static int process(
 		bw_balance_set_sample_rate(&balance, s->sample_rate);
 		bw_balance_set_balance(&balance, state->values[1]);
 		bw_balance_reset_coeffs(&balance);
-		float left, right;
-		bw_balance_process1(&balance, 1, 1, &left, &right);
 		bw_buf_fill(0, out, 2 * frames);
 		// The scheduler has already split at every control change.
 		for (int j = 0; j < node->ninputs; ++j) {
@@ -343,10 +341,8 @@ static int process(
 					bw_pan_process1(&panner, x, input + 2 * k, input + 2 * k + 1);
 				}
 			} else {
-				for (size_t k = 0; k < frames; ++k) {
-					input[2 * k] *= left;
-					input[2 * k + 1] *= right;
-				}
+				for (float *frame = input; frame < input + 2 * frames; frame += 2)
+					bw_balance_process1(&balance, frame[0], frame[1], frame, frame + 1);
 			}
 			bw_buf_mix(out, input, out, 2 * frames);
 		}
@@ -404,9 +400,8 @@ static int render_audio(Session *s, const Score *score, const bw_slew_lim_coeffs
 				track->level = target;
 			fade(slew, &track->level, target, audio, 2, frames);
 		}
-		for (size_t j = 0; j < frames * node->channels; ++j)
-			if (!isfinite(audio[j]))
-				return fail(s, "non-finite audio");
+		if (!bw_has_only_finite(audio, frames * node->channels))
+			return fail(s, "non-finite audio");
 	}
 	if (!s->offline) {
 		unsigned cursors[MAX_NODES] = {0};
