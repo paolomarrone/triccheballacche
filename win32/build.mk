@@ -28,7 +28,7 @@ $(WEBVIEW2)/package.zip:
 	mv $@.tmp $@
 
 $(WEBVIEW2)/build/native/x64/WebView2Loader.dll: $(WEBVIEW2)/package.zip
-	unzip -qo $< -d $(WEBVIEW2)
+	cd "$(WEBVIEW2)" && cmake -E tar xf package.zip build/native/x64/WebView2Loader.dll
 	touch $@
 
 $(GUI_RUNTIME) $(TEST_RUNTIME): $(WEBVIEW2)/build/native/x64/WebView2Loader.dll

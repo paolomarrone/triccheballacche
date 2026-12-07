@@ -10,7 +10,7 @@ must be trusted, and plugin crashes are not isolated.
 ## Build and run
 
 Run commands from the repository root. Install a C compiler, GNU Make, git, curl,
-patch, Meson, Ninja and pkg-config. The plugin library also needs C++17, Node.js
+Meson, Ninja and pkg-config. The plugin library also needs C++17, Node.js
 and npm. Make initializes the pinned `paolomarrone/brickworks` (main) and
 `paolomarrone/tibia` (perone) submodules in `deps/` as needed.
 The CLI uses only the Brickworks submodule. Other dependencies are
@@ -88,7 +88,7 @@ open **MSYS2 UCRT64**, then:
 
 ```sh
 pacman -Syu
-pacman -S --needed make git patch diffutils unzip mingw-w64-ucrt-x86_64-{gcc,cmake,meson,pkgconf,nodejs}
+pacman -S --needed make git diffutils mingw-w64-ucrt-x86_64-{gcc,cmake,meson,pkgconf,nodejs}
 make -j4 cli gui tools library
 make test test-clap test-brickworks
 ./build/gui.exe

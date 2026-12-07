@@ -85,10 +85,10 @@ $(JANET)/build/c/janet.c: $(JANET)/Makefile
 
 # Guard the Janet compiler's NaN-to-integer cast for native and Wasm.
 build/generated/janet.c: $(JANET)/build/c/janet.c patches/janet.patch Makefile
-	mkdir -p $(dir $@)
-	cp $< $@.tmp
-	patch --silent $@.tmp patches/janet.patch
-	mv $@.tmp $@
+	mkdir -p "$(@D)/janet"
+	cp "$<" "$(@D)/janet/janet.c"
+	$(GIT) apply --no-index --ignore-space-change --directory="$(@D)/janet" patches/janet.patch
+	mv "$(@D)/janet/janet.c" "$@"
 
 $(SPORK)/src/json.c:
 	mkdir -p $(dir $@)
