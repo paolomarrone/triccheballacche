@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {spawnSync} from "node:child_process";
 import {createHost, addFile} from "../web/host.js";
+import {viewQuery} from "./trace-host.mjs";
 
 const host = await createHost({printErr: () => {}});
 for (const path of ["lib/pattern.janet", "lib/trace.janet", "test/view-score.janet", "test/trace-helper.janet",
@@ -36,14 +37,8 @@ for (const rate of [44100, 48000]) {
         host._web_score_free(score);
         assert.equal(host.perone.instances.size, 0);
         try {
-            const actual = queries.map(([op, ...values]) => {
-                const args = Array.from({length: 6}, (_, i) => values[i] ?? 0);
-                const pointer = host.ccall("score_view_json", "number",
-                    ["number", "number", "string", ...args.map(() => "number")], [view, 7, op, ...args]);
-                assert(pointer);
-                try { return JSON.parse(host.UTF8ToString(pointer)); }
-                finally { host._free(pointer); }
-            });
+            const query = viewQuery(host, view, 7);
+            const actual = queries.map(args => query(...args));
             assert.deepEqual(actual, expected, `Native/Wasm query mismatch at ${rate}`);
             assert.equal(actual[0].score.tracks[0][0], 0, "Serial effects retain the original note source");
             assert.deepEqual(actual[0].score.nodes[1].inputs, [0]);

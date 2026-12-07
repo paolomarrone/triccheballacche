@@ -39,29 +39,37 @@ int midi_valid(const uint8_t *data, size_t size) {
 	return 1;
 }
 void midi_clear(MidiBuffer *b) {
-	b->count = b->used = b->failed = 0;
+	b->count = b->used = b->restored = b->failed = 0;
 }
-int midi_add(MidiBuffer *b, uint32_t frame, const uint8_t *data, size_t size) {
+static int add(MidiBuffer *b, uint32_t frame, const uint8_t *data, size_t size, int restored) {
 	if (b->failed || !midi_valid(data, size) || b->count == MIDI_EVENTS || size > MIDI_BYTES - b->used) {
 		b->failed = 1;
 		return -1;
 	}
-	unsigned i = b->count++;
-	while (i && b->events[i - 1].frame > frame) {
-		b->events[i] = b->events[i - 1];
-		--i;
-	}
+	unsigned i = b->count;
+	if (restored)
+		i = b->restored++;
+	else
+		while (i && b->events[i - 1].frame > frame)
+			--i;
+	if (i < b->count)
+		memmove(b->events + i + 1, b->events + i, (b->count - i) * sizeof(*b->events));
+	++b->count;
 	b->events[i] = (MidiEvent){frame, b->used, size};
 	memcpy(b->data + b->used, data, size);
 	b->used += size;
 	return 0;
+}
+int midi_add(MidiBuffer *b, uint32_t frame, const uint8_t *data, size_t size) {
+	return add(b, frame, data, size, 0);
 }
 int midi_merge(MidiBuffer *to, const MidiBuffer *from, uint32_t offset) {
 	if (from->failed)
 		return to->failed = 1, -1;
 	for (unsigned i = 0; i < from->count; ++i) {
 		const MidiEvent *e = from->events + i;
-		if (e->frame > UINT32_MAX - offset || midi_add(to, e->frame + offset, from->data + e->offset, e->size))
+		if (e->frame > UINT32_MAX - offset ||
+		    add(to, e->frame + offset, from->data + e->offset, e->size, !offset && i < from->restored))
 			return to->failed = 1, -1;
 	}
 	return 0;

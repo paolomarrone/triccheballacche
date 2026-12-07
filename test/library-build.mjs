@@ -28,13 +28,13 @@ execFileSync("./build/test/dsp", bundles, {stdio: "inherit"});
 
 const log = "build/test/library-build.log";
 writeFileSync(log, "");
-function rebuild(extra = [], success = true) {
+function rebuild(extra = [], success = true, target = "library") {
     // MAKEFLAGS' jobserver descriptors are not inherited by Node child processes.
     // Explicit jobs avoid those stale descriptors while preserving variable overrides.
     const env = {...process.env};
     delete env.MAKEFLAGS;
     delete env.MFLAGS;
-    const result = spawnSync(make, ["--no-print-directory", "-j2", "library", "GIT=false", "NPM=false",
+    const result = spawnSync(make, ["--no-print-directory", "-j2", target, "GIT=false", "NPM=false",
         `LIBRARY_DEPS=${deps}`, `BRICKWORKS_PERONE=${root}`, `PERONE_PLATFORM=${platform}`, ...extra],
         {encoding: "utf8", env});
     writeFileSync(log, (result.stdout || "") + (result.stderr || ""), {flag: "a"});
@@ -44,15 +44,30 @@ function rebuild(extra = [], success = true) {
 }
 const mtimes = () => binaries.map(path => statSync(path, {bigint: true}).mtimeNs);
 const before = mtimes();
-rebuild(["CC=false"]);
+rebuild();
 assert.deepEqual(mtimes(), before, "A cached build must not recompile any binary");
+
+// A changed compiler option rebuilds the DSP once, without rebuilding its wrappers or siblings.
+const target = "library-build-" + names[0];
+const wrapper = join("build/generated/library", names[0], "Makefile");
+const wrapperTime = statSync(wrapper, {bigint: true}).mtimeNs;
+const changedFlags = [`CFLAGS=${process.env.CFLAGS || ""} -O0 -g -DBUILD_FLAG_REBUILD_TEST`];
+try {
+    rebuild(changedFlags, true, target);
+    const changed = mtimes();
+    assert.notEqual(changed[0], before[0], "Changing the flags must rebuild the selected DSP");
+    rebuild(changedFlags, true, target);
+    assert.deepEqual(mtimes(), changed);
+    assert.deepEqual(changed.slice(1), before.slice(1));
+    assert.equal(statSync(wrapper, {bigint: true}).mtimeNs, wrapperTime);
+} finally { rebuild([], true, target); }
 
 // Simulate an interrupted build without discarding the working binary.
 const missing = binaries[0], saved = missing + ".test-backup";
 assert(!existsSync(saved));
 renameSync(missing, saved);
 try {
-    rebuild(["CC=false"], false);
+    rebuild(["CC=false"], false, target);
     rebuild();
     assert(existsSync(missing));
     assert.deepEqual(mtimes().slice(1), before.slice(1), "Repair must leave other binaries untouched");

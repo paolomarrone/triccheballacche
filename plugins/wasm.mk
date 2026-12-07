@@ -16,3 +16,7 @@ else ifneq ($(filter %-windows,$(PERONE_PLATFORM)),)
 # The pinned upstream Make template defaults to .so; keep its compilation rules.
 PERONE_BUILD += 'BINARY=$$(BUILD_BIN_DIR)/$$(BUNDLE_NAME).dll' TARGET_FLAGS= TARGET_LDFLAGS="-shared -static"
 endif
+
+# Add prerequisites to the DSP binary without regenerating the wrappers.
+PERONE_BINARY_MK := $(dir $(lastword $(MAKEFILE_LIST)))binary.mk
+PERONE_BUILD += -f "$(PERONE_BINARY_MK)"

@@ -9,8 +9,10 @@ export function createPlayerHost(options = {}) {
 }
 
 // Also permits retrying cleanup after a preparation failure returned no player.
-export function closePlayer(host) {
-    return active.get(host)?.() || Promise.resolve();
+export async function closePlayer(host, keep) {
+    const closing = [...(active.get(host) || [])].filter(close => close !== keep?.close);
+    for (const result of await Promise.allSettled(closing.map(close => close())))
+        if (result.status === "rejected") throw result.reason;
 }
 
 // Preparation owns descriptions only. The worklet creates the DSPs once, when attaching audio.
@@ -30,8 +32,9 @@ export async function preparePlayer(host, path, sampleRate, source) {
 }
 
 // Takes ownership of score, including on failure.
-export async function attachPlayer(host, score) {
-    if (active.has(host)) {
+export async function attachPlayer(host, score, previous) {
+    const players = active.get(host) || new Set();
+    if (players.size && !(players.size === 1 && players.has(previous?.close))) {
         host._web_score_free(score);
         throw Error("Close the current player before attaching another score");
     }
@@ -64,7 +67,8 @@ export async function attachPlayer(host, score) {
         try { if (player) host._player_free(player); } catch (error) { errors.push(error); }
         try { if (score) host._web_score_free(score); } catch (error) { errors.push(error); }
         released = true;
-        active.delete(host);
+        players.delete(close);
+        if (!players.size) active.delete(host);
         if (errors.length) throw new AggregateError(errors, "Player cleanup failed: " + errors.map(String).join("; "));
     };
     const close = () => {
@@ -74,7 +78,8 @@ export async function attachPlayer(host, score) {
             throw error;
         });
     };
-    active.set(host, close);
+    players.add(close);
+    active.set(host, players);
     try {
         player = await host.ccall("score_player", "number", ["number"], [score], {async: true});
         if (!player) throw Error("Miniaudio initialization failed; see diagnostics");

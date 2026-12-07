@@ -101,7 +101,7 @@ async function run(path, source, state, live, playing) {
     if (live && !(state.playing && state.live)) throw Error("Live updates require a playing live score");
     failure = "";
     log = [];
-    let nextScore = 0, replacing = false;
+    let nextScore = 0, prepared;
     try {
         nextScore = await prepareBackground(host, path, source, sampleRate);
         if (live) {
@@ -110,19 +110,19 @@ async function run(path, source, state, live, playing) {
             nextScore = 0;
             return {};
         }
+        await closePlayer(host, player); // Retry any incomplete cleanup from a previous failure.
         host.perone.deferred = true;
         try {
             if (host._web_score_activate(nextScore)) throw Error("Cannot activate plugin graph");
         } finally { host.perone.deferred = false; }
         await host.perone.loadPrepared(fetchFile);
-        await pause();
-        await midi.detach();
-        replacing = true;
-        player = undefined;
-        await closePlayer(host);
         const owned = nextScore;
         nextScore = 0;
-        const prepared = await attachPlayer(host, owned);
+        prepared = await attachPlayer(host, owned, player);
+        await midi.detach();
+        const previous = player;
+        player = undefined;
+        await previous?.close();
         player = prepared;
         prepared.publish(transport);
         await start(playing);
@@ -131,9 +131,9 @@ async function run(path, source, state, live, playing) {
         if (nextScore) host._web_score_free(nextScore);
         const diagnostics = log.join("\n");
         try {
-            if (replacing) {
-                player = undefined;
-                await closePlayer(host);
+            if (prepared) {
+                if (player === prepared) player = undefined;
+                await prepared.close();
             }
         } catch (cleanup) { throw new AggregateError([error, cleanup], `${error}\n${cleanup}`); }
         throw Error(diagnostics || String(error));
@@ -244,9 +244,10 @@ export async function command(op, ...args) {
             if (!player) throw Error("Prepare a score before seeking");
             if (!player.canSeek(seconds)) throw Error("Position outside score");
             await pause();
-            await player.seek(seconds);
-            failure = "";
-            if (state.audio) await start(state.playing);
+            try {
+                await player.seek(seconds);
+                failure = "";
+            } finally { if (state.audio) await start(state.playing); }
         } else if (op === "play") {
             if (!player) throw Error("Prepare a score before playing");
             if (!state.playing) {

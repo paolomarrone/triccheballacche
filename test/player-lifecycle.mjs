@@ -1,4 +1,4 @@
-import {preparePlayer, closePlayer} from "../web/player.js";
+import {preparePlayer, prepareScore, attachPlayer, closePlayer} from "../web/player.js";
 
 const check = (ok, message) => { if (!ok) throw Error(message); };
 async function rejects(promise, pattern) {
@@ -186,6 +186,20 @@ export async function testPlayerLifecycle(host) {
             await closePlayer(host);
             host._transport_free_web(transport);
         }
+
+        // Closing the editor releases the candidate even when the previous context needs a retry.
+        player = await open();
+        await attachPlayer(host, prepareScore(host, "test/playback.janet", 48000), player);
+        const closePrevious = player.context.close.bind(player.context);
+        player.context.close = () => Promise.reject(Error("injected context close failure"));
+        try {
+            await rejects(closePlayer(host), /resources retained/);
+            check(players === 12 && scores === 12, "Candidate leaked after the previous player failed to close");
+        } finally {
+            player.context.close = closePrevious;
+            await closePlayer(host);
+        }
+        clean(13);
     } finally {
         fault = null;
         try { await closePlayer(host); } finally {

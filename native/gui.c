@@ -130,16 +130,17 @@ static const char *seek_editor(Editor *editor, double seconds) {
 	int playing = editor->transport.playing;
 	int active = editor->player && player_active(editor->player);
 	const char *error = pause_editor(editor);
-	if (!error && (editor->player ? player_seek(editor->player, seconds) : session_seek(s, frame)))
+	if (error)
+		return error;
+	if (editor->player ? player_seek(editor->player, seconds) : session_seek(s, frame))
 		error = s->error;
-	if (!error) {
+	else {
 		transport_seeked(&editor->transport);
 		free(editor->error);
 		editor->error = NULL;
-		if (active)
-			error = start_editor(editor, playing);
 	}
-	return error;
+	const char *restart = active ? start_editor(editor, playing) : NULL;
+	return restart ? restart : error;
 }
 
 static void finish(Editor *editor) {
@@ -391,9 +392,10 @@ static void command(Editor *editor, webui_event_t *event) {
 			if (transport_update(&editor->transport, next, &score, player_position(editor->player)))
 				error = next->error;
 		} else if (!error) {
-			error = pause_editor(editor);
-			if (!error && session_activate(&prepared, next))
+			if (session_activate(&prepared, next))
 				error = prepared.error;
+			else
+				error = pause_editor(editor);
 		}
 		if (!error && !live) {
 			midi_devices_detach(editor->midi);

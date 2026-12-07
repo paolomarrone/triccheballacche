@@ -63,8 +63,12 @@ static void test_shared(void) {
 	Score score = {0};
 	int source = plugin(&score, 0, .25f);
 	assert(score_output(&score, mix(&score, source, source)) >= 0);
-	assert(!start_score(&a, &score, 1) && !session_render(&a, whole, 1));
+	assert(!score_note(&score, source, 1, 3, 60, 100));
+	assert(!start_score(&a, &score, 3) && !session_render(&a, whole, 2));
 	assert(whole[0] == .5f && whole[1] == -.5f);
+	// A rewind with a sounding note must reproduce the initial DSP state from the first sample.
+	assert(!session_seek(&a, 0) && !session_render(&a, split, 2));
+	assert(!memcmp(whole, split, 4 * sizeof(*whole)));
 	session_free(&a);
 	puts("OK: shared DSP rendered once, parallel state, sample-accurate crossfade, block invariance and rewind");
 }

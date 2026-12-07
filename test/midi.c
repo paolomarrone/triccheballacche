@@ -169,6 +169,36 @@ static void resume_order(void) {
 	}
 	session_free(&s);
 }
+static void seek_after_releases(void) {
+	Session s = {.sample_rate = 48000};
+	Output output;
+	const char *source = "(def k (daw/midi)) (def held (daw/midi)) (def out (daw/midi))"
+	                     "(daw/midi-through held out) (daw/midi-through k out) (daw/midi-output out)"
+	                     "(daw/note held 1.5 1 64 100) (daw/midi-event k 0 [0xb0 123 0])"
+	                     "(for i 0 257 (daw/note k (* i 0.004) 0.001 (% i 128) 90 (math/floor (/ i 128))))"
+	                     "(daw/note k 2.01 0.1 69 70)"
+	                     "(for i 0 257 (daw/midi-event k (+ 2.2 (* i 0.001))"
+	                     " [(+ 160 (math/floor (/ i 128))) (% i 128) 80])) (daw/end 3)";
+	assert(!prepare_session(&s, &output, "test/seek.janet", source, NULL, NULL));
+	atomic_store(&s.midi_capture[2], 1);
+	assert(!session_seek(&s, 96000));
+	float audio[BLOCK * 2];
+	MidiPacket packet;
+	assert(!session_render(&s, audio, 1));
+	for (int ch = 0; ch < 3; ++ch)
+		assert(midi_pop(s.midi_out, &packet) && packet.data[0] == (0xb0 | ch) && packet.data[1] == 123);
+	// The other route resumes its note after all restored channel releases.
+	assert(midi_pop(s.midi_out, &packet) && packet.data[0] == 0x90 && packet.data[1] == 64);
+	assert(!midi_pop(s.midi_out, &packet));
+	// A genuinely oversized controller state leaves the current cursor and transport usable.
+	assert(session_seek(&s, 144000) && s.time == 96001 && s.playing);
+	assert(strstr(s.error, "MIDI history exceeds"));
+	while (s.time <= 96480)
+		assert(!session_render(&s, audio, BLOCK));
+	assert(midi_pop(s.midi_out, &packet) && packet.frame == 480 && packet.data[0] == 0x90 && packet.data[1] == 69);
+	session_free(&s);
+}
+
 static void formats(unsigned chunk) {
 	Session s = {.sample_rate = 48000};
 	Output output;
@@ -275,6 +305,7 @@ int main(void) {
 	buffers();
 	monitoring();
 	resume_order();
+	seek_after_releases();
 	streams();
 	rejection();
 	messages();

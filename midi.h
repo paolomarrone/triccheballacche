@@ -13,6 +13,7 @@ typedef struct {
 	MidiEvent events[MIDI_EVENTS];
 	uint8_t data[MIDI_BYTES];
 	unsigned count, used;
+	unsigned restored; // Leading frame-zero messages that establish controller state after a seek.
 	int failed;
 } MidiBuffer;
 size_t midi_size(uint8_t status); // Zero for SysEx or an invalid status.

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {execFileSync} from "node:child_process";
 import {once} from "node:events";
-import {mkdtemp, writeFile, rm} from "node:fs/promises";
+import {cp, mkdtemp, readFile, writeFile, rm} from "node:fs/promises";
 import {serve} from "./server.mjs";
 import {withBrowser} from "./chromium.mjs";
 import {nativeEditor} from "./native.mjs";
@@ -19,13 +19,20 @@ const finiteSource = `(def a (daw/plugin "build/test/fixture.perone" {:gain 0.02
 (daw/output (daw/mix [(daw/track a) (daw/track b)]))
 (daw/note a 0 3 60)
 (daw/note b 0 3 67)
-(daw/end 4.00001)
+(for i 0 257 (daw/note a (* i 0.004) 0.001 (% i 128) 70 (math/floor (/ i 128))))
+(daw/end 120.00001)
 `;
 let app, server;
 try {
     await writeFile(entry, source);
     await writeFile(finite, finiteSource);
     await writeFile(invalid, '(error "new score error")');
+    // This ABI 2 DSP can be described successfully, but its binary cannot supply MIDI output.
+    const badPlugin = directory + "/bad.perone";
+    await cp("build/test/fixture.perone", badPlugin, {recursive: true});
+    const manifest = JSON.parse(await readFile(badPlugin + "/product.json", "utf8"));
+    manifest.product.buses.push({id: "events", type: "midi", direction: "output"});
+    await writeFile(badPlugin + "/product.json", JSON.stringify(manifest));
     const catalog = `${directory}/project.json`;
     execFileSync("node", ["web/catalog.mjs", catalog, "lib", directory, "build/test/fixture.perone"]);
     server = serve(0);
@@ -146,16 +153,29 @@ try {
             assert.equal(await evaluate('document.querySelector("#code").textContent'), finiteSource);
             assert(!await evaluate('window.savedUI === document.querySelector(".plugin-body > div")'), "A new score creates its own plugin UI");
             assert.equal(await evaluate('document.querySelector("#play").getAttribute("aria-label")'), "Play", "Apply prepares the new document without starting it");
+            await click("#views");
+            await wait('document.querySelector(".plugin-body > div")?.shadowRoot?.querySelector("input")');
+            await evaluate('window.finiteUI = document.querySelector(".plugin-body > div")');
             // The finite session retains endpoint restart and invalid-position rejection.
             await seek(2);
             await wait('Number(document.querySelector("#time").value) === 2');
-            await seek(10);
+            await seek(121);
             await wait('!document.querySelector("#errors").hidden');
             assert.equal(await evaluate('Number(document.querySelector("#time").value)'), 2);
-            await seek(4.00001);
-            await wait('Number(document.querySelector("#time").value) === 4');
+            await seek(120.00001);
+            await wait('Number(document.querySelector("#time").value) === 120');
             await click("#play");
             await wait('Number(document.querySelector("#time").value) > .1 && Number(document.querySelector("#time").value) < 2');
+            const current = await evaluate('Number(document.querySelector("#timeline").dataset.revision)');
+            await set("#code", `(daw/midi-output (daw/plugin "${badPlugin}")) (daw/end 4)`);
+            await click("#apply");
+            await wait('!document.querySelector("#play").disabled && !document.querySelector("#errors").hidden');
+            assert.match(await evaluate('document.querySelector("#errors").textContent'), /cannot open plugin|Unsupported Perone ABI/i);
+            assert.equal(await evaluate('Number(document.querySelector("#timeline").dataset.revision)'), current);
+            assert(await evaluate('window.finiteUI.isConnected'), "DSP activation failure retains the plugin controls");
+            const afterFailure = await evaluate('Number(document.querySelector("#time").value)');
+            await wait(`Number(document.querySelector('#time').value) > ${afterFailure + .1}`);
+            await set("#code", finiteSource);
             await click('#play[aria-label="Stop"]');
             const finiteRevision = await evaluate('Number(document.querySelector("#timeline").dataset.revision)');
             await set("#path", `${directory}/renamed.janet`);
@@ -176,6 +196,18 @@ try {
             await wait('document.querySelectorAll("#track-list .track").length === 2');
             assert(!await evaluate('document.querySelector("#state").textContent.includes("queued")'));
             assert.equal(await evaluate('document.querySelector("#play").getAttribute("aria-label")'), "Play");
+            const controllers = `(for i 0 257 (daw/midi-event a (+ 60 (* i 0.001))
+                [(+ 160 (math/floor (/ i 128))) (% i 128) 80]))`;
+            await set("#code", finiteSource.replace("(daw/end", controllers + "\n(daw/end"));
+            await click("#play");
+            await wait('Number(document.querySelector("#time").value) > .1');
+            await seek(90);
+            await wait('!document.querySelector("#errors").hidden');
+            assert.match(await evaluate('document.querySelector("#errors").textContent'), /MIDI history exceeds|Cannot seek score/);
+            const beforeResume = await evaluate('Number(document.querySelector("#time").value)');
+            assert(beforeResume < 60, "Failed seek retains the original position");
+            await wait(`Number(document.querySelector('#time').value) > ${beforeResume + .1}`);
+            await set("#code", finiteSource);
             if (mode === "native") {
                 await open(entry);
                 const slow = source.replace("(daw/tempo 120)", "(daw/tempo 60)");

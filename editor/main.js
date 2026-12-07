@@ -128,7 +128,6 @@ async function action(op, entry = path.value, file) {
         const updating = evaluating && live && playing && entry === tracedPath;
         if ((opening || ["save", "run", "prepare"].includes(op)) && !entry.trim()) throw Error("Enter a score path.");
         if (["run", "prepare", "play", "seek"].includes(op)) frames = [];
-        if (evaluating && !updating) controls.dispose();
         if (file?.size > 8 * 1024 * 1024) throw Error("Score too large (at most 8 MiB)");
         const source = file ? await file.text() : ["save", "run", "prepare"].includes(op) ? code.value : "";
         const result = await request(updating ? "update" : op, entry, source);

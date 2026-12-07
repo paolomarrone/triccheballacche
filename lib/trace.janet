@@ -106,9 +106,8 @@
     (def binding (env name))
     (put env name (table/setproto @{:value (wrap (binding :value))} binding)))
 
-  # Both entry points emit sources in the same order; the report records their
-  # absolute template times. The audio score owns repetition and sample rounding.
-  (defn scheduled [f args pattern start bpm]
+  # The projection joins annotations to the score by node and insertion order.
+  (defn scheduled [f args pattern]
     (def source (origin))
     (def sources (streams pattern))
     (def traces (provenance pattern source))
@@ -118,52 +117,32 @@
         (def node (command 1))
         (unless (orders node) (put orders node (native/event-count node)))))
     (def result (f ;args))
-    (def unit (/ 60 bpm))
     (eachp [si stream] sources
-      (eachp [ei [a b command]] (stream :events)
+      (eachp [ei [_ _ command]] (stream :events)
         (def node (command 1))
         (def order (orders node))
-        (array/push emitted
-          [(+ start (* unit (+ (stream :offset) a)))
-           (+ start (* unit (+ (stream :offset) b)))
-           ((traces si) ei) (command 0) node order])
+        (array/push emitted [node order ((traces si) ei)])
         (put orders node (+ order 1))))
     result)
 
   (replace 'daw/schedule
     (fn [schedule]
       (fn [start bpm pattern]
-        (scheduled schedule [start bpm pattern] pattern start bpm))))
+        (scheduled schedule [start bpm pattern] pattern))))
   (replace 'daw/score
     (fn [score]
       (fn [pattern &opt options]
-        (scheduled score [pattern options] pattern 0 (get-in env ['daw/bpm :ref 0])))))
+        (scheduled score [pattern options] pattern))))
 
-  # schedule was compiled before these replacements, so scheduled notes are not recorded twice.
-  (replace 'daw/note
-    (fn [note]
-      (fn [node time duration pitch &opt velocity channel]
-        (def source (origin))
-        (def order (native/event-count node))
-        (def result (note node time duration pitch (or velocity 100) (or channel 0)))
-        (array/push emitted [time (+ time duration) [source] :note node order])
-        result)))
-  (replace 'daw/midi-event
-    (fn [send]
-      (fn [node time data]
-        (def source (origin))
-        (def order (native/event-count node))
-        (def result (send node time data))
-        (array/push emitted [time time [source] :midi node order])
-        result)))
-  (replace 'daw/param
-    (fn [param]
-      (fn [node time key value]
-        (def source (origin))
-        (def order (native/event-count node))
-        (def result (param node time key value))
-        (array/push emitted [time time [source] :param node order])
-        result)))
+  (each name '[daw/note daw/midi-event daw/param]
+    (replace name
+      (fn [emit]
+        (fn [node & args]
+          (def source (origin))
+          (def order (native/event-count node))
+          (def result (emit node ;args))
+          (array/push emitted [node order [source]])
+          result))))
 
   (fn []
     {:locations locations :events emitted

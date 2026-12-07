@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import {createHost, addFile, renderScore} from "../web/host.js";
-import {traceScore, readTrace, activeLines} from "./trace-host.mjs";
+import {traceScore, readTrace, withProjection} from "./trace-host.mjs";
 
 const diagnostics = [];
 const host = await createHost({printErr: message => diagnostics.push(String(message))});
@@ -50,13 +50,19 @@ for (const rate of [44100, 48000]) {
     assert.deepEqual(first, second);
     assert.deepEqual(trace.events[4][2], first, "Reverse must retain the possible origins");
     assert.deepEqual(trace.events[5][2], first);
-    assert.equal(trace.events[6][0], 1.125); // Serial + stretch + conversion at 120 BPM.
-    assert.equal(trace.events[6][1], 1.625);
-    assert.equal(trace.events[7][1], 1.875);
-    assert(activeLines(trace, path, 0.01).has(line("first origin")));
-    assert(!activeLines(trace, path, 0.2).has(line("first origin"))); // A rest stays unhighlighted.
-    assert(activeLines(trace, path, 2.1).has(line("direct parameter")));
-    assert(!activeLines(trace, path, 2.3).has(line("direct parameter")));
+    withProjection(host, path, source, rate, query => {
+        const {notes} = query("range", 1, 0, 3.1, 0, 1, 100).lanes[0];
+        const at = (order, index, seconds) =>
+            Math.abs(notes.find(note => note[0] === order)[index] - seconds) <= .51 / rate;
+        assert(at(6, 1, 1.125) && at(6, 2, 1.625) && at(7, 2, 1.875)); // Serial, stretch and tempo.
+        const active = (seconds, label) => query("status", seconds, 1).frames
+            .some(([file, row]) => file === path && row === line(label));
+        assert(active(.01, "first origin"));
+        assert(!active(.2, "first origin")); // A rest stays unhighlighted.
+        assert(active(2.1, "direct parameter"));
+        assert(!active(2.3, "direct parameter"));
+        assert(active(2.65, "# event producer"), "Short notes need a visible pulse");
+    });
     for (const [index, call] of [[14, "first producer call"], [15, "second producer call"]]) {
         const stack = frames[index];
         assert(stack.some(frame => frame.line === line("# event producer")), "Lost the producing function's tail call");
@@ -65,7 +71,6 @@ for (const rate of [44100, 48000]) {
     }
     assert(frames[16].some(frame => frame.file === "test/trace-helper.janet" && frame.line === 3));
     assert(frames[16].some(frame => frame.line === line("imported producer call")));
-    assert(activeLines(trace, path, 2.65).has(line("# event producer")), "Short notes need a visible pulse");
     const stable = {locations: trace.locations, events: trace.events};
     if (reference) assert.deepEqual(stable, reference, "Locations changed on the next preparation");
     reference = stable;
@@ -96,8 +101,11 @@ const loopPath = "test/trace-loop.janet", loopSource = `
 const looping = await traceScore(host, loopPath, loopSource);
 assert.deepEqual(renderScore(host, looping, 48000), renderScore(host, loopPath, 48000));
 const loopTrace = readTrace(host);
-assert.deepEqual(loopTrace.events.map(event => [event[0], event[1], event[3], event[5]]),
-    [[2.25, 2.75, "note", 0], [1.75, 1.75, "param", 1], [1, 1, "param", 2]]);
+assert.deepEqual(loopTrace.events.map(([node, order]) => [node, order]), [[0, 0], [0, 1], [0, 2]]);
+withProjection(host, loopPath, loopSource, 48000, query => {
+    assert.deepEqual(query("range", 1, 0, 3, 0, 1, 64).lanes[0].notes, [[0, 2.25, 2.75, 60, 100]]);
+    assert.deepEqual(query("automation", 1, 0, 1, 0, 3, 64).points.slice(1), [[1, .25, 2], [1.75, .5, 1]]);
+});
 for (const [event, label] of [[0, "# note origin"], [1, "# control origin"]]) {
     const line = loopSource.split("\n").findIndex(row => row.includes(label)) + 1;
     assert.equal(loopTrace.events[event][2].length, 1);

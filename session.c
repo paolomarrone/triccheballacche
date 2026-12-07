@@ -75,31 +75,19 @@ uint64_t session_frame(const Session *s, double seconds) {
 	return frame <= s->frames ? frame : UINT64_MAX;
 }
 
-typedef struct {
-	size_t order;
-	int pitch, velocity; // Pitch + 1; zero means untouched since reset.
-} HeldNote;
-
-static int remember(MidiBuffer *b, const Cue *c) {
-	int type = c->midi[0] & 0xf0;
+static void remember(MidiBuffer *b, const uint8_t *message, size_t size) {
+	int type = message[0] & 0xf0;
 	for (unsigned i = 0; i < b->count; ++i) {
 		uint8_t *data = b->data + b->events[i].offset;
-		if (data[0] == c->midi[0] && ((type != 0xa0 && type != 0xb0) || data[1] == c->midi[1])) {
-			memcpy(data, c->midi, c->midi_size);
+		if (data[0] == message[0] && ((type != 0xa0 && type != 0xb0) || data[1] == message[1])) {
+			memcpy(data, message, size);
 			MidiEvent event = b->events[i];
 			memmove(b->events + i, b->events + i + 1, (b->count - i - 1) * sizeof(MidiEvent));
 			b->events[b->count - 1] = event;
-			return 0;
+			return;
 		}
 	}
-	return midi_add(b, 0, c->midi, c->midi_size);
-}
-
-static int note_order(const void *aa, const void *bb) {
-	const HeldNote *a = aa, *b = bb;
-	if (!!a->velocity != !!b->velocity)
-		return a->velocity ? 1 : -1;
-	return (a->order > b->order) - (a->order < b->order);
+	midi_add(b, 0, message, size);
 }
 
 // Equalize arrival times at graph merges. Single-input chains need no host delay.
@@ -137,29 +125,73 @@ static int prepare_latency(Session *s, const Score *score) {
 	return 0;
 }
 
+static void clear_device_queues(Session *s) {
+	atomic_store(&s->midi_in->read, atomic_load(&s->midi_in->write));
+	atomic_store(&s->midi_out->read, atomic_load(&s->midi_out->write));
+	atomic_store(&s->midi_in->failed, 0);
+	atomic_store(&s->midi_out->failed, 0);
+}
+
 int session_seek(Session *s, uint64_t from) {
 	if (!s->audio)
 		return fail(s, "seek requires a prepared session");
 	if (from > s->frames || from >= (UINT64_C(1) << 53))
 		return fail(s, "position outside score");
-	HeldNote(*notes)[16 * 128] = from ? calloc(s->nnodes, sizeof(*notes)) : NULL;
-	if (from && !notes)
-		return fail(s, "out of memory");
 	Revision *r = s->active;
 	const Score *score = &r->score;
 	size_t total = 0;
 	for (int i = 0; i < s->nnodes; ++i)
 		total += score->nodes[i].config.nparams;
 	double *storage = total ? malloc(total * sizeof(double)) : NULL, *values[MAX_NODES];
-	if (total && !storage) {
-		free(notes);
+	if (total && !storage)
 		return fail(s, "out of memory");
-	}
+	MidiInput *restored[MAX_NODES] = {0};
+	unsigned silenced[MAX_NODES] = {0};
+	const char *error = "out of memory";
 	size_t offset = 0;
 	Sequencer *cursor = &r->cursor;
+	for (int i = 0; i < s->nnodes; ++i) {
+		const Node *n = score->nodes + i;
+		values[i] = storage ? storage + offset : NULL;
+		offset += n->config.nparams;
+		for (int j = 0; j < n->config.nparams; ++j)
+			values[i][j] = n->config.parameters[j].value;
+		if (n->config.midi >= 0 && !(restored[i] = calloc(1, sizeof(MidiInput))))
+			goto fail;
+	}
+	sequencer_history(cursor, from);
+	while (cursor->used) {
+		uint64_t end;
+		const Cue *cue = sequencer_peek(cursor, &end);
+		MidiInput *input = restored[cue->node];
+		if (cue->parameter == -2) {
+			if ((cue->midi[0] & 0xf0) == 0xb0 && cue->midi[1] == 64)
+				input->sustain[cue->midi[0] & 15] = cue->midi[2];
+			else
+				remember(&input->messages, cue->midi, cue->midi_size);
+		} else if (cue->parameter >= 0)
+			values[cue->node][cue->parameter] = cue->value;
+		else {
+			// A reset DSP may generate sound by default. Establish silence once per channel,
+			// then replay only the notes spanning the destination when Play resumes.
+			unsigned channel = 1u << cue->channel;
+			if (end <= from && !(silenced[cue->node] & channel)) {
+				remember(&input->messages, (uint8_t[]){0xb0 | cue->channel, 123, 0}, 3);
+				silenced[cue->node] |= channel;
+			}
+			held_note(input, cue->channel * 128 + cue->pitch, end > from ? end : 0, cue->velocity);
+		}
+		if (input && input->messages.failed) {
+			sequencer_seek(cursor, s->time);
+			error = "MIDI history exceeds event limit";
+			goto fail;
+		}
+		sequencer_shift(cursor);
+	}
+	sequencer_seek(cursor, from);
 	session_cancel(s);
 	r->at = 0;
-	session_midi_panic(s);
+	clear_device_queues(s);
 	s->next_off = UINT64_MAX;
 	unsigned solo = 0;
 	for (int i = 0; i < s->ntracks; ++i) {
@@ -170,81 +202,44 @@ int session_seek(Session *s, uint64_t from) {
 	}
 	for (int i = 0; i < s->nnodes; ++i) {
 		const Node *n = score->nodes + i;
-		values[i] = storage ? storage + offset : NULL;
-		offset += n->config.nparams;
-		if (s->nodes[i].midi_in)
-			memset(s->nodes[i].midi_in, 0, sizeof(MidiInput));
-		if (s->nodes[i].midi_out)
-			midi_clear(s->nodes[i].midi_out);
-		for (int j = 0; j < n->config.nparams; ++j)
-			values[i][j] = n->config.parameters[j].value;
+		NodeState *state = s->nodes + i;
+		free(state->midi_in);
+		state->midi_in = restored[i];
+		if (state->midi_out)
+			midi_clear(state->midi_out);
 		for (int j = 0; j < n->ninputs; ++j) {
-			InputState *input = s->nodes[i].inputs + j;
+			InputState *input = state->inputs + j;
 			input->level = !solo || ((score->nodes[n->inputs[j]].upstream | n->downstream) & solo);
 			input->position = 0;
 			if (input->length)
 				memset(input->delay, 0, input->length * sizeof(float));
 		}
-	}
-	sequencer_history(cursor, from);
-	for (size_t order = 0; cursor->used; ++order) {
-		uint64_t end;
-		const Cue *cue = sequencer_peek(cursor, &end);
-		if (cue->parameter == -2) {
-			if ((cue->midi[0] & 0xf0) == 0xb0 && cue->midi[1] == 64) {
-				s->nodes[cue->node].midi_in->sustain[cue->midi[0] & 15] = cue->midi[2];
-				sequencer_shift(cursor);
-				continue; // Restore the score's pedal only when playback resumes.
-			}
-			if (remember(&s->nodes[cue->node].midi_in->messages, cue)) {
-				free(notes);
-				free(storage);
-				return fail(s, "MIDI history exceeds event limit");
-			}
-		} else if (cue->parameter >= 0)
-			values[cue->node][cue->parameter] = cue->value;
-		else {
-			int active = end > from;
-			notes[cue->node][cue->channel * 128 + cue->pitch] =
-			    (HeldNote){order, cue->channel * 128 + cue->pitch + 1, active ? cue->velocity : 0};
-			held_note(s->nodes[cue->node].midi_in, cue->channel * 128 + cue->pitch, active ? end : 0, cue->velocity);
-		}
-		sequencer_shift(cursor);
-	}
-	sequencer_seek(cursor, from);
-	for (int i = 0; i < s->nnodes; ++i) {
-		const Node *n = score->nodes + i;
-		NodeState *state = s->nodes + i;
-		if (state->midi_in)
-			for (int pitch = 0; pitch < 16 * 128; ++pitch) {
-				uint64_t end = state->midi_in->notes[pitch].end;
-				if (end && end < s->next_off)
+		MidiInput *input = state->midi_in;
+		if (input) {
+			input->messages.restored = input->messages.count;
+			for (unsigned j = 0; j < input->nnotes; ++j) {
+				uint64_t end = input->notes[input->order[j]].end;
+				if (end < s->next_off)
 					s->next_off = end;
 			}
+		}
 		for (int j = 0; j < n->config.nparams; ++j)
 			if (!(n->config.parameters[j].flags & PARAM_OUTPUT))
 				set_control(s, i, j, values[i][j]);
 		// Reset after restoring parameters; history and queued UI gestures belong to the old position.
 		for (int c = 0; c < 2 && state->dsp[c].dsp; ++c)
 			reset_dsp(state->dsp[c].dsp);
-		if (notes && n->config.midi >= 0) {
-			qsort(notes[i], 16 * 128, sizeof(HeldNote), note_order);
-			for (int j = 0; j < 16 * 128; ++j)
-				if (notes[i][j].pitch && !notes[i][j].velocity)
-					note_message(state, notes[i][j].pitch - 1, 0);
-		}
-		if (state->midi_in && state->midi_in->messages.failed) {
-			free(notes);
-			free(storage);
-			return fail(s, "MIDI history exceeds event limit");
-		}
 	}
-	free(notes);
 	free(storage);
 	s->time = from;
 	s->playing = 0; // Reconstructed notes begin only when the transport resumes.
 	s->error = NULL;
 	return 0;
+fail:
+	for (int i = 0; i < s->nnodes; ++i)
+		free(restored[i]);
+	free(storage);
+	return fail(s, error);
 }
 
 static void sync_controls(Session *s) {
@@ -480,8 +475,6 @@ int session_activate(Session *s, Score *score) {
 	for (int i = 0; i < score->nnodes; ++i) {
 		const Node *n = score->nodes + i;
 		NodeState *state = next.nodes + i;
-		if (n->config.midi >= 0 && !(state->midi_in = calloc(1, sizeof(MidiInput))))
-			goto fail;
 		if (n->config.midi_output && !(state->midi_out = calloc(1, sizeof(MidiBuffer))))
 			goto fail;
 		if (n->ninputs && !(state->inputs = calloc(n->ninputs, sizeof(InputState))))
@@ -833,10 +826,7 @@ int session_midi(Session *s, int node, const uint8_t *data, size_t size) {
 void session_midi_panic(Session *s) {
 	if (!s->midi_in)
 		return;
-	atomic_store(&s->midi_in->read, atomic_load(&s->midi_in->write));
-	atomic_store(&s->midi_out->read, atomic_load(&s->midi_out->write));
-	atomic_store(&s->midi_in->failed, 0);
-	atomic_store(&s->midi_out->failed, 0);
+	clear_device_queues(s);
 	for (int i = 0; i < s->nnodes; ++i) {
 		MidiInput *input = s->nodes[i].midi_in;
 		if (!input || !input->external_channels)

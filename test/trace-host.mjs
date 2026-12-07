@@ -23,14 +23,24 @@ export function readTrace(host) {
     return JSON.parse(host.FS.readFile(output, {encoding: "utf8"}));
 }
 
-// A short visual pulse also makes millisecond percussion notes visible between display frames.
-export function activeLines(trace, path, seconds) {
-    const lines = new Set();
-    for (const [start, end, locations] of trace.events) {
-        if (seconds < start || seconds >= Math.max(end, start + 0.08)) continue;
-        for (const location of locations)
-            for (const frame of trace.locations[location])
-                if (frame.file.replace(/^\//, "") === path.replace(/^\//, "")) lines.add(frame.line);
-    }
-    return lines;
+// Query the same score projection that supplies notes and highlights to the editor.
+export function withProjection(host, path, source, rate, inspect) {
+    const score = host.ccall("score_describe", "number", ["string", "string", "number"], [path, source, rate]);
+    if (!score) throw Error("Cannot describe " + path);
+    const view = host._score_take_view(score);
+    host._web_score_free(score);
+    if (!view) throw Error("Missing projection for " + path);
+    try { inspect(viewQuery(host, view, 1)); }
+    finally { host._view_free(view); }
+}
+
+export function viewQuery(host, view, revision) {
+    return (op, ...values) => {
+        const args = Array.from({length: 6}, (_, i) => values[i] ?? 0);
+        const pointer = host.ccall("score_view_json", "number",
+            ["number", "number", "string", ...args.map(() => "number")], [view, revision, op, ...args]);
+        if (!pointer) throw Error("Cannot query " + op);
+        try { return JSON.parse(host.UTF8ToString(pointer)); }
+        finally { host._free(pointer); }
+    };
 }

@@ -100,11 +100,9 @@
     (string (or (when plugin/windows (os/getenv "USERPROFILE")) (os/getenv "HOME")
                 (error "Home directory is not set")) (string/slice normalized 1)) normalized))
 
-(defn plugin/files [format path &opt depth]
-  (default depth 0)
+(defn- plugin/collect-files [files format path depth]
   (def expanded (plugin/expand-path path))
   (def root (if (= expanded "/") expanded (string/trimr expanded "/")))
-  (def files @[])
   (def kind (os/stat root :mode))
   (def name (last (string/split "/" root)))
   (cond
@@ -120,8 +118,20 @@
         (when (or (not (= :directory (os/stat path :mode)))
                   (= :directory (os/lstat path :mode))
                   (string/has-suffix? (string "." format) name))
-          (array/concat files (plugin/files format path (+ depth 1)))))))
+          (plugin/collect-files files format path (+ depth 1))))))
   files)
+
+(defn plugin/files [format path &opt depth]
+  (plugin/collect-files @[] format path (or depth 0)))
+
+# Resolve distinct IDs against the same directory listing within a score evaluation.
+(def- plugin/roots @{})
+(defn- plugin/root-files [format path]
+  (def key [format path])
+  (or (plugin/roots key)
+      (let [files (plugin/files format path)]
+        (put plugin/roots key files)
+        files)))
 
 (defn plugin/sample-rate [description]
   (each p (get-in description [:product :parameters])
@@ -159,7 +169,7 @@
   (var found nil)
   (var unavailable nil)
   (loop [root :in (plugin/paths format) :until found
-         path :in (plugin/files format root) :until found]
+         path :in (plugin/root-files format root) :until found]
     (try
       (when-let [entry (find |(= ($ :id) id) (plugin/scan format path))]
         (if (entry :error) (set unavailable (or unavailable entry)) (set found entry)))

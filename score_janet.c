@@ -278,8 +278,8 @@ static Janet project(int32_t argc, Janet *argv) {
 	for (int i = 0; i < emitted.len; ++i) {
 		Janet record = emitted.items[i], ids = janet_getindex(record, 2);
 		JanetView refs = janet_getindexed(&ids, 0);
-		int id = handle(janet_getindex(record, 4));
-		double order = number(janet_getindex(record, 5), 0, view->nodes[id].count);
+		int id = handle(janet_getindex(record, 0));
+		double order = number(janet_getindex(record, 1), 0, view->nodes[id].count);
 		if (order >= view->nodes[id].count || order != floor(order))
 			janet_panic("Invalid source event order");
 		ScoreEvent *event = view->nodes[id].events + (size_t)order;
