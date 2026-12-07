@@ -256,9 +256,9 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
-Emscripten 6.0.12 runtime
+Emscripten 7.0.3 runtime
 ------------------------
-https://github.com/emscripten-core/emscripten/tree/6.0.12
+https://github.com/emscripten-core/emscripten/tree/6503d1c639b451875dddf2391902505bc7a1f3ce
 
 The generated browser runtime uses the MIT option of Emscripten's dual license.
 

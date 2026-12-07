@@ -57,7 +57,9 @@ remain on the server machine. It survives page reloads and tab closure; Ctrl+C
 stops it. Reopening restores the running score, but reloads the startup file from
 disk; unsaved text belongs to the previous page.
 
-For audio running **in the browser**, install Emscripten **6.0.12** and Node.js:
+For audio running **in the browser**, install Emscripten **7.0.3** and Node.js.
+The build uses `emcc` and `em++` from your `PATH`. If you installed the SDK
+in `.deps/emsdk`, run `. .deps/emsdk/emsdk_env.sh` in the current shell first.
 
 ```sh
 make -j4 library PERONE_PLATFORM=wasm32
