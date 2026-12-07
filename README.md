@@ -10,8 +10,8 @@ must be trusted, and plugin crashes are not isolated.
 ## Build and run
 
 Run commands from the repository root. Install a C compiler, GNU Make, git, curl,
-Meson, Ninja and pkg-config. The plugin library also needs C++17, Node.js
-and npm. Make initializes the pinned `paolomarrone/brickworks` (main) and
+Meson, Ninja and pkg-config. The plugin library also needs C++17 and Node.js.
+Make initializes the pinned `paolomarrone/brickworks` (main) and
 `paolomarrone/tibia` (perone) submodules in `deps/` as needed.
 The CLI uses only the Brickworks submodule. Other dependencies are
 fetched at pinned versions into `.deps/`; Janet and Spork's JSON module are embedded.
@@ -325,7 +325,7 @@ make -C plugins PERONE_PLATFORM=wasm32
 ```
 
 Override `TIBIA` and `BRICKWORKS` to use other checkouts. A custom Tibia checkout
-needs the Perone templates and its `dot` npm dependency. On Windows, use relative
+needs the Perone templates. On Windows, use relative
 paths without spaces, resolved from `plugins/<name>/` (`plugins/brickworks/` for the pair).
 
 This builds the canonical `synth_mono` and `fx_svf` bundles in `build/library/brickworks/`,

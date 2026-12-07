@@ -34,7 +34,7 @@ function rebuild(extra = [], success = true, target = "library") {
     const env = {...process.env};
     delete env.MAKEFLAGS;
     delete env.MFLAGS;
-    const result = spawnSync(make, ["--no-print-directory", "-j2", target, "GIT=false", "NPM=false",
+    const result = spawnSync(make, ["--no-print-directory", "-j2", target, "GIT=false",
         `LIBRARY_DEPS=${deps}`, `BRICKWORKS_PERONE=${root}`, `PERONE_PLATFORM=${platform}`, ...extra],
         {encoding: "utf8", env});
     writeFileSync(log, (result.stdout || "") + (result.stderr || ""), {flag: "a"});

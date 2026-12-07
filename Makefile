@@ -20,8 +20,6 @@ PORTMIDI ?= .deps/portmidi-$(PORTMIDI_VERSION)
 VST3_REV = 93a116f7c6c52a317ec3aaee9b13789068b5234e
 VST3 ?= .deps/vst3-c-api-$(VST3_REV)
 LV2_DEPS ?= .deps/lv2
-LV2_INCLUDES = -I$(LV2_DEPS)/include -I$(LV2_DEPS)/include/lilv-0 -I$(LV2_DEPS)/include/sratom-0 -I$(LV2_DEPS)/include/serd-0 -I$(LV2_DEPS)/include/sord-0
-LV2_LIBS = $(addprefix $(LV2_DEPS)/lib/,liblilv-0.a libsratom-0.a libsord-0.a libserd-0.a libzix-0.a)
 WEBUI ?= .deps/webui-$(WEBUI_REV)
 include $(PLATFORM)/build.mk
 PERONE_SUFFIX ?= .so
@@ -128,11 +126,14 @@ $(VST3_OBJECTS): $(VST3)/vst3_c_api.h $(VST3)/LICENSE.txt
 $(LV2_DEPS)/.ready: tools/lv2-deps.sh
 	CC="$(CC)" sh tools/lv2-deps.sh "$(LV2_DEPS)"
 
+$(LV2_DEPS)/%.rsp: $(LV2_DEPS)/.ready
+	PKG_CONFIG_PATH="$(LV2_DEPS)/lib/pkgconfig" pkg-config --static --$* lilv-0 sratom-0 > "$@"
+
 LV2_OBJECTS = $(addprefix build/obj/native/,host/lv2.o host/lv2_info.o host/lv2_state.o native/lv2.o host/lv2_ui.o $(WINDOW_SYSTEM)/info.o tools/plugin-scan.o test/lv2.o)
-$(LV2_OBJECTS): override CPPFLAGS += $(LV2_INCLUDES) -DLILV_STATIC -DSERD_STATIC -DSRATOM_STATIC
-$(LV2_OBJECTS): $(LV2_DEPS)/.ready
-$(filter-out build/test/score_view$(EXE),$(NATIVE_PROGRAMS) $(NATIVE_TESTS)): $(LV2_DEPS)/.ready
-$(filter-out build/test/score_view$(EXE),$(NATIVE_PROGRAMS) $(NATIVE_TESTS)): private LDLIBS += $(LV2_LIBS)
+$(LV2_OBJECTS) build/test/fixture.lv2/fixture.so: private override CPPFLAGS += @"$(LV2_DEPS)/cflags.rsp"
+$(LV2_OBJECTS) build/test/fixture.lv2/fixture.so: $(LV2_DEPS)/cflags.rsp
+$(filter-out build/test/score_view$(EXE),$(NATIVE_PROGRAMS) $(NATIVE_TESTS)): $(LV2_DEPS)/libs.rsp
+$(filter-out build/test/score_view$(EXE),$(NATIVE_PROGRAMS) $(NATIVE_TESTS)): private LDLIBS += @"$(LV2_DEPS)/libs.rsp"
 
 build/obj/native/test/%.o: override CFLAGS += -UNDEBUG
 $(addprefix build/obj/native/,score_janet.o script.o trace.o native/files.o native/prepare.o tools/perone-host.o test/dsp.o test/daw.o test/routing.o test/plugins.o test/ui.o): | $(JANET)/Makefile
@@ -251,9 +252,9 @@ build/test/clap$(EXE): $(SCORE_OBJECTS) $(UI_OBJECTS) $(addprefix build/obj/nati
 test-clap-editor: gui build/test/fixture.clap
 	node test/plugin-editor.mjs clap
 
-build/test/fixture.lv2/fixture.so: test/lv2/plugin.c Makefile $(LV2_DEPS)/.ready
+build/test/fixture.lv2/fixture.so: test/lv2/plugin.c Makefile
 	mkdir -p $(@D)
-	$(CC) $(CPPFLAGS) $(CFLAGS) -UNDEBUG $(LV2_INCLUDES) -fPIC -shared $< -lX11 -o $@
+	$(CC) $(CPPFLAGS) $(CFLAGS) -UNDEBUG -fPIC -shared $< -lX11 -o $@
 build/test/fixture.lv2/%.ttl: test/lv2/%.ttl
 	mkdir -p $(@D)
 	cp $< $@
@@ -325,11 +326,11 @@ test-ui: build/test/ui$(EXE)
 test-editor: gui test test-code
 	node test/editor.mjs
 
-polpo: check-plugins cli
+polpo: cli
 	mkdir -p renders
 	./build/cli$(EXE) examples/polpo.janet renders/il_polpo_a_sette_gomiti.wav
 
-test-polpo: check-plugins cli | build/test
+test-polpo: cli | build/test
 	./build/cli$(EXE) examples/polpo.janet build/test/polpo.wav
 	./build/cli$(EXE) examples/polpo.janet build/test/polpo-repeat.wav
 	cmp build/test/polpo-repeat.wav build/test/polpo.wav
