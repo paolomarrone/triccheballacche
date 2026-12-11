@@ -48,7 +48,33 @@ try {
     assert.equal(input.closes, 1);
     assert((await devices.list()).devices.every(p => p.node === -1));
     assert.deepEqual(failures, []);
-    console.log("OK: Web MIDI connection rollback, shared outputs, stopped input and failed device cleanup");
+
+    input.failOpen = second.failClose = false;
+    await devices.connect("input:keyboard", 0);
+    await devices.connect("output:first", 0);
+    await devices.connect("output:second", 0);
+    devices.start();
+    function unplug(port) {
+        access[port.type + "s"].delete(port.id);
+        port.state = "disconnected";
+        access.onstatechange({port});
+    }
+    unplug(input);
+    assert.equal(input.onmidimessage, null);
+    assert.equal(input.closes, 2);
+    const replacement = port("input", input.id);
+    access.inputs.set(input.id, replacement);
+    assert.equal((await devices.list()).devices.find(p => p.input).node, -1, "A replacement device has no route");
+    unplug(first);
+    assert(captured.has(0));
+    unplug(second);
+    assert.equal(captured.size, 0);
+    assert.equal(failures.length, 3);
+    await devices.connect("input:keyboard", 1);
+    devices.start();
+    replacement.onmidimessage({data: [0x90, 62, 100]});
+    assert.equal(messages.at(-1).node, 1, "The new keyboard works without any output routes");
+    console.log("OK: Web MIDI connection rollback, shared outputs, stopped input, unplug and failed device cleanup");
 } finally {
     second.failClose = false;
     await devices.detach();

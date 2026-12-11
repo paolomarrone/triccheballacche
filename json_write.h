@@ -8,7 +8,9 @@ typedef struct {
 	int failed;
 } Json;
 
-// Zero-initialize, append, check failed, then free data. Strings are escaped; printf is for JSON syntax/numbers.
+// Zero-initialize, then append escaped strings or formatted syntax and numbers.
 void json_print(Json *json, const char *format, ...);
 void json_string(Json *json, const char *value);
+// Reset the writer and transfer ownership of the string. Discard partial output on failure.
+char *json_take(Json *json);
 #endif

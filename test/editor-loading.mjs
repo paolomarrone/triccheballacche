@@ -16,21 +16,38 @@ const server = serve(0);
 await once(server, "listening");
 try {
     await writeFile(entry, source);
+    await writeFile(`${directory}/broken.janet`, "(daw/end 2)\0truncated");
+    await writeFile(`${directory}/invalid.janet`, new Uint8Array([0xc3, 0x28]));
     const invalid = JSON.parse(await readFile("build/test/fixture.perone/product.json"));
     invalid.product.parameters[1].defaultValue = 2;
     await writeFile(`${directory}/invalid.json`, JSON.stringify(invalid));
     await writeFile(catalog, JSON.stringify([
+        {path: "examples/test.janet", url: "/" + entry},
+        {path: "broken.janet", url: "/" + directory + "/broken.janet"},
+        {path: "invalid.janet", url: "/" + directory + "/invalid.janet"},
         {path: "build/test/no-dsp.perone/product.json", url: "/build/test/fixture.perone/product.json"},
         {path: "build/test/invalid.perone/product.json", url: "/" + directory + "/invalid.json"},
         {path: "build/test/invalid.perone/wasm32/fixture.wasm", url: "/" + binary},
-        ...[entry, "lib/pattern.janet", "lib/trace.janet", "build/test/fixture.perone/product.json", binary]
+        ...["lib/pattern.janet", "lib/trace.janet", "build/test/fixture.perone/product.json", binary]
             .map(path => ({path, url: "/" + path})),
         {path: "build/test/missing.perone/product.json", url: "/build/test/fixture.perone/product.json"},
         {path: "build/test/missing.perone/wasm32/fixture.wasm", url: "/" + missing}
     ]));
     await withBrowser(async ({call, evaluate, wait, click, set, key, diagnostics}) => {
-        await call("Page.navigate", {url: `http://127.0.0.1:${server.address().port}/editor/index.html?score=${entry}&project=../${catalog}`});
+        await call("Page.navigate", {url: `http://127.0.0.1:${server.address().port}/editor/index.html?score=missing.janet&project=../${catalog}`});
         await wait('document.querySelector("#play")?.disabled === false');
+        assert.match(await evaluate('document.querySelector("#errors").textContent'), /missing\.janet/);
+        assert.equal(await evaluate('document.querySelector("#examples").disabled'), false);
+        await set("#examples", "examples/test.janet");
+        await wait('document.querySelector("#path").value === "examples/test.janet" && !document.querySelector("#play").disabled');
+        for (const [file, error] of [["broken.janet", "NUL"], ["invalid.janet", "UTF-8"]]) {
+            await set("#path", file);
+            await evaluate('document.querySelector("#path").focus()');
+            await key("Enter", "Enter");
+            await wait(`document.querySelector("#errors").textContent.includes("${error}")`);
+            assert.equal(await evaluate('document.querySelector("#code").textContent'), source);
+        }
+        await set("#path", "examples/test.janet");
         const downloads = path => evaluate(`performance.getEntriesByType('resource')
             .filter(entry => new URL(entry.name).pathname === ${JSON.stringify("/" + path)}).length`);
         assert.equal(await downloads(binary), 0);

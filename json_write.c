@@ -5,16 +5,18 @@
 #include <stdint.h>
 
 void json_print(Json *text, const char *format, ...) {
-	if (text->failed)
-		return;
-	va_list args, copy;
-	va_start(args, format);
-	va_copy(copy, args);
-	int n = vsnprintf(NULL, 0, format, copy);
-	va_end(copy);
-	if (n < 0 || (size_t)n > SIZE_MAX - text->length - 1) {
-		text->failed = 1;
-	} else if (text->length + n + 1 > text->capacity) {
+	while (!text->failed) {
+		size_t available = text->capacity - text->length;
+		va_list args;
+		va_start(args, format);
+		int n = vsnprintf(available ? text->data + text->length : NULL, available, format, args);
+		va_end(args);
+		if (n < 0 || (size_t)n > SIZE_MAX - text->length - 1)
+			break;
+		if ((size_t)n < available) {
+			text->length += n;
+			return;
+		}
 		size_t capacity = text->length + n + 1;
 		if (capacity < text->capacity * 2)
 			capacity = text->capacity * 2;
@@ -22,17 +24,21 @@ void json_print(Json *text, const char *format, ...) {
 			capacity = 1024;
 		char *data = realloc(text->data, capacity);
 		if (!data)
-			text->failed = 1;
-		else {
-			text->data = data;
-			text->capacity = capacity;
-		}
+			break;
+		text->data = data;
+		text->capacity = capacity;
 	}
-	if (!text->failed) {
-		vsnprintf(text->data + text->length, text->capacity - text->length, format, args);
-		text->length += n;
+	text->failed = 1;
+}
+
+char *json_take(Json *text) {
+	char *data = text->data;
+	if (text->failed) {
+		free(data);
+		data = NULL;
 	}
-	va_end(args);
+	*text = (Json){0};
+	return data;
 }
 
 void json_string(Json *text, const char *value) {

@@ -7,10 +7,20 @@ export async function createHost(options = {}, factory) {
     return host;
 }
 
-export function checkedText(text) {
-    if (typeof text !== "string" || text.includes("\0") || new TextEncoder().encode(text).length > 8 * 1024 * 1024)
+export function checkedText(source) {
+    const bytes = typeof source === "string" ? new TextEncoder().encode(source) : source;
+    if (!(bytes instanceof Uint8Array) || bytes.length > 8 * 1024 * 1024 || bytes.includes(0))
         throw Error("Score must be text without NUL bytes, at most 8 MiB");
-    return text;
+    if (typeof source === "string") return source;
+    try { return new TextDecoder("utf-8", {fatal: true}).decode(bytes); }
+    catch { throw Error("Score must be valid UTF-8"); }
+}
+
+export function readScore(host, path) {
+    let bytes;
+    try { bytes = host.FS.readFile(host.perone.path(path)); }
+    catch { throw Error("File missing from the web project: " + path); }
+    return checkedText(bytes);
 }
 
 // Files are supplied by the caller. Janet reads metadata and imports from this filesystem.

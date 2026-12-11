@@ -1,4 +1,5 @@
 #include "host.h"
+#include "score_view_json.h"
 #include "snapshot.h"
 #include <math.h>
 #include <stdio.h>
@@ -134,10 +135,18 @@ int transport_attach_web(Transport *t, WebScore *score) {
 	return 0;
 }
 
+char *score_view_json(const ScoreView *view, unsigned revision, const char *op, double a, double b, double c, double d,
+    double e, double f) {
+	Json json = {0};
+	score_view_write(&json, view, revision, op, (double[]){a, b, c, d, e, f});
+	return json_take(&json);
+}
+
 char *transport_json_web(
     Transport *t, const char *op, double time, double a, double b, double c, double d, double e, double f) {
-	const double args[] = {a, b, c, d, e, f};
-	return transport_json(t, op, time, args);
+	Json json = {0};
+	transport_write(&json, t, op, time, (double[]){a, b, c, d, e, f});
+	return json_take(&json);
 }
 
 void *score_state_save(WebScore *score, int node, size_t *length) {

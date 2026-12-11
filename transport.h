@@ -31,7 +31,4 @@ void transport_detach(Transport *t);
 // Discard the document after stopping audio. Revisions remain monotonic.
 void transport_clear(Transport *t);
 void transport_free(Transport *t);
-// Common reply state and optional score/range/origin/automation/status projection.
-// position is the musical position in seconds; a stopped transport uses its saved time.
-char *transport_json(const Transport *t, const char *op, double position, const double args[6]);
 #endif

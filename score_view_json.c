@@ -1,7 +1,5 @@
 #include "score_view_json.h"
-#include "json_write.h"
 #include <math.h>
-#include <stdlib.h>
 #include <string.h>
 
 static int integer(double value, double lo, double hi) {
@@ -164,45 +162,59 @@ static const char *automation(
 	return NULL;
 }
 
-char *score_view_json(const ScoreView *view, unsigned revision, const char *op, double a, double b, double c, double d,
-    double e, double f) {
+int score_view_needs_revision(const char *op) {
+	return !strcmp(op, "range") || !strcmp(op, "origin") || !strcmp(op, "automation");
+}
+
+void score_view_write(Json *json, const ScoreView *view, unsigned revision, const char *op, const double args[6]) {
 	static const ScoreView empty;
 	if (!view)
 		view = &empty;
-	Json json = {0};
 	const char *error = NULL;
-	json_print(&json, "{\"revision\":%u", revision);
-	if ((!strcmp(op, "range") || !strcmp(op, "origin") || !strcmp(op, "automation")) && a != revision) {
-		json_print(&json, ",\"stale\":true");
+	json_print(json, "{\"revision\":%u", revision);
+	if (score_view_needs_revision(op) && args[0] != revision) {
+		json_print(json, ",\"stale\":true");
 	} else if (!strcmp(op, "score")) {
-		metadata(&json, view, revision);
+		metadata(json, view, revision);
 	} else if (!strcmp(op, "range")) {
-		error = range(&json, view, b, c, d, e, f);
+		error = range(json, view, args[1], args[2], args[3], args[4], args[5]);
 	} else if (!strcmp(op, "automation")) {
-		error = automation(&json, view, b, c, d, e, f);
+		error = automation(json, view, args[1], args[2], args[3], args[4], args[5]);
 	} else if (!strcmp(op, "origin")) {
-		const ScoreEvent *event =
-		    integer(b, 0, view->nnodes - 1) && integer(c, 0, 0x1p53 - 1) && c < view->nodes[(int)b].count
-		    ? score_view_find(view, (int)b, (uint64_t)c)
-		    : NULL;
+		double node = args[1], order = args[2];
 		Frames frames = {.view = view};
-		if (event)
-			collect_frames(event, &frames);
-		write_frames(&json, &frames);
+		if (integer(node, 0, view->nnodes - 1) && integer(order, 0, 0x1p53 - 1) &&
+		    order < view->nodes[(int)node].count) {
+			const ScoreEvent *event = score_view_find(view, (int)node, (uint64_t)order);
+			if (event)
+				collect_frames(event, &frames);
+		}
+		write_frames(json, &frames);
 	} else if (!strcmp(op, "status")) {
 		Frames frames = {.view = view};
-		for (int i = 0; b && !frames.truncated && i < view->nnodes; ++i)
-			score_view_visit(view, i, a, nextafter(a, INFINITY), 0, collect_frames, &frames);
-		write_frames(&json, &frames);
+		double time = args[0];
+		for (int i = 0; args[1] && !frames.truncated && i < view->nnodes; ++i)
+			score_view_visit(view, i, time, nextafter(time, INFINITY), 0, collect_frames, &frames);
+		write_frames(json, &frames);
 	} else {
 		error = "Unknown query";
 	}
-	json_print(&json, ",\"error\":");
-	json_string(&json, error);
-	json_print(&json, "}");
-	if (json.failed) {
-		free(json.data);
-		return NULL;
-	}
-	return json.data;
+	json_print(json, ",\"error\":");
+	json_string(json, error);
+	json_print(json, "}");
+}
+
+void transport_write(Json *json, const Transport *t, const char *op, double position, const double args[6]) {
+	double time = t->playing ? position : t->time;
+	json_print(json, "{\"prepared\":%s,\"playing\":%s,\"time\":%.17g,\"revision\":%u,\"controlRevision\":%u,",
+	    t->session ? "true" : "false", t->playing ? "true" : "false", time, t->revision, t->control_revision);
+	json_print(json, "\"queued\":%s,\"live\":%s,\"monitorOnly\":%s,\"view\":", t->queued.nnodes ? "true" : "false",
+	    transport_live(t) ? "true" : "false", t->session && !t->session->frames ? "true" : "false");
+	if (score_view_needs_revision(op))
+		score_view_write(json, &t->view, t->revision, op, args);
+	else if (!strcmp(op, "score") || !strcmp(op, "status"))
+		score_view_write(json, &t->view, t->revision, op, (double[6]){time, t->playing});
+	else
+		json_print(json, "null");
+	json_print(json, "}");
 }

@@ -1,11 +1,14 @@
 #ifndef SCORE_VIEW_JSON_H
 #define SCORE_VIEW_JSON_H
-#include "score_view.h"
+#include "json_write.h"
+#include "transport.h"
 
-// Shared editor protocol, independent of its transport. Caller frees the returned JSON; NULL means OOM.
+// Shared editor protocol. The revision is the first argument of viewport queries.
+int score_view_needs_revision(const char *op);
 // score: no arguments; status: time, playing; origin: revision, node, order;
 // automation: revision, node, parameter, from, to, bin count;
-// range: revision, from, to, first lane, lane count, bin count. Unused arguments are zero.
-char *score_view_json(const ScoreView *view, unsigned revision, const char *op, double a, double b, double c, double d,
-    double e, double f);
+// range: revision, from, to, first lane, lane count, bin count.
+void score_view_write(Json *json, const ScoreView *view, unsigned revision, const char *op, const double args[6]);
+// Append transport state and the requested view. A stopped transport uses its saved time.
+void transport_write(Json *json, const Transport *t, const char *op, double position, const double args[6]);
 #endif

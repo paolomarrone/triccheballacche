@@ -1,8 +1,4 @@
 #include "transport.h"
-#include "score_view_json.h"
-#include "json_write.h"
-#include <stdlib.h>
-#include <string.h>
 
 void transport_attach(Transport *t, Session *session, ScoreView *view) {
 	score_view_free(&t->view);
@@ -90,27 +86,4 @@ void transport_free(Transport *t) {
 	score_view_free(&t->view);
 	score_view_free(&t->queued);
 	*t = (Transport){0};
-}
-
-char *transport_json(const Transport *t, const char *op, double position, const double args[6]) {
-	double time = t->playing ? position : t->time;
-	char *view = NULL;
-	int query = !strcmp(op, "range") || !strcmp(op, "origin") || !strcmp(op, "automation");
-	if (query)
-		view = score_view_json(&t->view, t->revision, op, args[0], args[1], args[2], args[3], args[4], args[5]);
-	else if (!strcmp(op, "score") || !strcmp(op, "status"))
-		view = score_view_json(&t->view, t->revision, op, time, t->playing, 0, 0, 0, 0);
-	if (!view && (query || !strcmp(op, "score") || !strcmp(op, "status")))
-		return NULL;
-	Json json = {0};
-	json_print(&json, "{\"prepared\":%s,\"playing\":%s,\"time\":%.17g,\"revision\":%u,\"controlRevision\":%u,",
-	    t->session ? "true" : "false", t->playing ? "true" : "false", time, t->revision, t->control_revision);
-	json_print(&json, "\"queued\":%s,\"live\":%s,\"monitorOnly\":%s,\"view\":%s}", t->queued.nnodes ? "true" : "false",
-	    transport_live(t) ? "true" : "false", t->session && !t->session->frames ? "true" : "false", view ? view : "null");
-	free(view);
-	if (json.failed) {
-		free(json.data);
-		return NULL;
-	}
-	return json.data;
 }

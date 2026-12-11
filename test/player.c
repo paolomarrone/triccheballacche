@@ -1,6 +1,6 @@
 #include "player.h"
 #include "host/dsp_internal.h"
-#include "transport.h"
+#include "score_view_json.h"
 #include "platform.h"
 #include "host/platform.h"
 #include <assert.h>
@@ -340,20 +340,24 @@ static void test_live_clock(void) {
 		assert(!player_seek(p, .25));
 		transport_seeked(&transport);
 		assert(transport.time == .25 && transport.view.active_from == 0);
-		char *state = transport_json(&transport, "status", 123, NULL);
+		Json json = {0};
+		transport_write(&json, &transport, "status", 123, NULL);
+		char *state = json_take(&json);
 		assert(state && strstr(state, "\"time\":0.25") && strstr(state, "\"playing\":false"));
 		free(state);
 		player_free(p);
 		transport_detach(&transport);
 		session_free(&s);
 		assert(!transport.session && !transport.playing && transport.view.nnodes);
-		state = transport_json(&transport, "score", 0, NULL);
+		transport_write(&json, &transport, "score", 0, NULL);
+		state = json_take(&json);
 		assert(state && strstr(state, "\"prepared\":false") && strstr(state, "\"revision\":3"));
 		free(state);
 		transport_clear(&transport);
 		assert(!transport.session && !transport.view.nnodes && !transport.queued.nnodes && transport.time == 0);
 		assert(transport.revision == 4 && transport.control_revision == 4);
-		state = transport_json(&transport, "score", 0, NULL);
+		transport_write(&json, &transport, "score", 0, NULL);
+		state = json_take(&json);
 		assert(state && strstr(state, "\"nodes\":[]") && strstr(state, "\"tracks\":[]"));
 		free(state);
 		// A fresh session advances both revisions, even though its audio counter starts at zero.

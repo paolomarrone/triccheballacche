@@ -140,6 +140,40 @@ static void monitoring(void) {
 	session_free(&s);
 	puts("OK: stopped graph, live MIDI and parameters, score-note release/resume, sustain and independent audio clock");
 }
+static void shared_key(void) {
+	Session s = {.sample_rate = 48000};
+	Output output;
+	const char *source = "(def keys (daw/midi)) (daw/midi-output keys)"
+	                     "(daw/note keys 0 0.002 60 80) (daw/end 1)";
+	assert(!prepare_session(&s, &output, "test/monitor.janet", source, NULL, NULL));
+	atomic_store(&s.midi_capture[0], 1);
+	float audio[256];
+	MidiPacket p;
+	for (int keyboard_first = 0; keyboard_first <= 1; ++keyboard_first) {
+		assert(!session_seek(&s, 0));
+		if (!keyboard_first)
+			assert(!session_render(&s, audio, 1));
+		assert(!session_midi(&s, 0, (uint8_t[]){0x90, 60, 100}, 3));
+		assert(!session_render(&s, audio, 1));
+		// A second attack retriggers the same key without stacking voices.
+		assert(midi_pop(s.midi_out, &p) && p.data[0] == 0x90 && p.data[2] == (keyboard_first ? 100 : 80));
+		assert(midi_pop(s.midi_out, &p) && p.data[0] == 0x80);
+		assert(midi_pop(s.midi_out, &p) && p.data[0] == 0x90 && p.data[2] == (keyboard_first ? 80 : 100));
+		if (keyboard_first)
+			assert(!session_render(&s, audio, 96));
+		else {
+			assert(!session_midi(&s, 0, (uint8_t[]){0x90, 60, 0}, 3));
+			assert(!session_render(&s, audio, 1));
+		}
+		assert(!midi_pop(s.midi_out, &p)); // Only the last release ends the note.
+		if (keyboard_first)
+			assert(!session_midi(&s, 0, (uint8_t[]){0x80, 60, 0}, 3));
+		assert(!session_render(&s, audio, 96));
+		assert(midi_pop(s.midi_out, &p) && p.data[0] == 0x80);
+		assert(!midi_pop(s.midi_out, &p));
+	}
+	session_free(&s);
+}
 static void resume_order(void) {
 	Session s = {.sample_rate = 48000};
 	Output output;
@@ -304,6 +338,7 @@ static void branches(void) {
 int main(void) {
 	buffers();
 	monitoring();
+	shared_key();
 	resume_order();
 	seek_after_releases();
 	streams();

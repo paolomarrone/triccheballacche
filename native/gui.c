@@ -3,8 +3,7 @@
 #include "controls.h"
 #include "assets.h"
 #include "util.h"
-#include "json_write.h"
-#include "transport.h"
+#include "score_view_json.h"
 #include "files.h"
 #include "prepare.h"
 #include "midi.h"
@@ -166,12 +165,10 @@ static void reply(
 	const char *op = webui_get_string_at(event, 0);
 	const Score *active = session_score(&editor->session);
 	double time = editor->transport.playing ? player_time(editor->player) : editor->transport.time;
-	double args[6];
-	for (int i = 0; i < 6; ++i)
-		args[i] = decimal(event, i + 1);
-	char *state = transport_json(&editor->transport, score ? "score" : op, time, args);
-	if (!state)
-		error = "Out of memory";
+	double args[6] = {0};
+	if (score_view_needs_revision(op))
+		for (int i = 0; i < 6; ++i)
+			args[i] = decimal(event, i + 1);
 	Json json = {0};
 	json_print(&json, "{\"audio\":%s,\"text\":", editor->player && player_active(editor->player) ? "true" : "false");
 	json_string(&json, text);
@@ -193,12 +190,13 @@ static void reply(
 				json_print(&json, "%s%d", count++ ? "," : "", i);
 		json_print(&json, "]");
 	}
-	json_print(&json, ",\"state\":%s,\"error\":", state ? state : "null");
+	json_print(&json, ",\"state\":");
+	transport_write(&json, &editor->transport, score ? "score" : op, time, args);
+	json_print(&json, ",\"error\":");
 	json_string(&json, error);
 	json_print(&json, "}");
 	webui_return_string(event, json.failed ? "{\"error\":\"Out of memory\"}" : json.data);
 	free(json.data);
-	free(state);
 }
 
 static void command(Editor *editor, webui_event_t *event) {
@@ -352,7 +350,7 @@ static void command(Editor *editor, webui_event_t *event) {
 		reply(event, editor, NULL, NULL, "", 1);
 		return;
 	}
-	if (!strcmp(op, "range") || !strcmp(op, "origin") || !strcmp(op, "automation")) {
+	if (score_view_needs_revision(op)) {
 		reply(event, editor, NULL, NULL, "", 0);
 		return;
 	}

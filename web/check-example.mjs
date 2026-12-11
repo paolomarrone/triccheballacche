@@ -1,7 +1,7 @@
 import {readFile} from "node:fs/promises";
 import {join} from "node:path";
 import {parentPort, workerData} from "node:worker_threads";
-import {createHost, loadProject, checkedText} from "./host.js";
+import {createHost, loadProject, readScore} from "./host.js";
 
 // Each example gets a fresh editor filesystem and DSP instances. Compiled Wasm is shared.
 const {project, modules, directory, path} = workerData;
@@ -13,7 +13,7 @@ for (const [binary, module] of modules)
 
 let reason = "", score = 0;
 try {
-    const source = checkedText(host.FS.readFile(path, {encoding: "utf8"}));
+    const source = readScore(host, path);
     score = host.ccall("score_prepare", "number", ["string", "string", "number"], [path, source, 48000]);
     if (!score || host._score_render(score) < 0) reason = diagnostic || "Score render failed";
 } catch (error) { reason = error.message || String(error); }

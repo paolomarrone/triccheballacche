@@ -115,8 +115,7 @@ function request(op, ...args) {
             frames = response.revision === revision ? response.frames || [] : [];
             partial = response.truncated;
         }
-        // Plugin feedback carries no transport state on native. Updating the whole
-        // editor here would repaint it once for every control exchange.
+        // Plugin feedback carries no transport state and needs no editor repaint.
         if (typeof response.playing === "boolean") {
             projection.position(seconds, playing, op === "seek" && !response.error);
             update();
@@ -141,10 +140,10 @@ async function action(op, entry = path.value, file) {
         if (op === "play" && needsEvaluation()) op = "run";
         const evaluating = op === "run" || op === "prepare";
         const updating = evaluating && live && playing && entry === tracedPath;
-        if ((opening || ["save", "run", "prepare"].includes(op)) && !entry.trim()) throw Error("Enter a score path.");
-        if (["run", "prepare", "play", "seek"].includes(op)) frames = [];
+        if ((opening || evaluating || op === "save") && !entry.trim()) throw Error("Enter a score path.");
+        if (evaluating || op === "play" || op === "seek") frames = [];
         if (file?.size > 8 * 1024 * 1024) throw Error("Score too large (at most 8 MiB)");
-        const source = file ? await file.text() : ["save", "run", "prepare"].includes(op) ? code.value : "";
+        const source = file ? new Uint8Array(await file.arrayBuffer()) : evaluating || op === "save" ? code.value : "";
         const result = op === "stop" && monitorOnly
             ? await request("audio", 0)
             : await request(updating ? "update" : op, entry, source);
@@ -272,10 +271,12 @@ export async function startEditor(adapter) {
         await backend.connect();
         window.onbeforeunload = beforeUnload;
         ready = true;
-        const result = await request("open");
-        path.value = savedPath = result.path;
-        code.load(result.text);
-        saved = result.text;
+        const result = await request("open").catch(showError);
+        if (result) {
+            path.value = savedPath = result.path;
+            code.load(result.text);
+            saved = code.value;
+        }
         // A served native engine can outlive this page. Its source buffer belongs
         // to the previous page, so restore the view without claiming source tracking.
         if (prepared) showScore(await request("score"));

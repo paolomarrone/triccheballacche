@@ -49,9 +49,30 @@ static void set_control(Session *s, int id, int parameter, double value) {
 			set_dsp(n->dsp[c].dsp, parameter, value);
 }
 
-static void note_message(NodeState *n, int pitch, int velocity) {
-	uint8_t message[] = {(velocity ? 0x90 : 0x80) | (pitch / 128), pitch % 128, velocity};
-	midi_add(&n->midi_in->messages, 0, message, sizeof(message));
+static void note_message(MidiInput *input, int key, int velocity) {
+	uint8_t message[] = {(velocity ? 0x90 : 0x80) | (key / 128), key % 128, velocity};
+	midi_add(&input->messages, 0, message, sizeof(message));
+}
+
+static int device_message(MidiInput *input, const MidiPacket *packet, int playing) {
+	const uint8_t *data = packet->data;
+	int type = data[0] & 0xf0, ch = data[0] & 15;
+	if (type < 0xf0)
+		input->external_channels |= 1u << ch;
+	if (type == 0x90 || type == 0x80) {
+		int key = ch * 128 + data[1];
+		input->external_notes[key] = type == 0x90 ? data[2] : 0;
+		// The keyboard and score share one voice per key. Retrigger on attack,
+		// but release only when neither source holds it.
+		if (playing && input->notes[key].end) {
+			if (!input->external_notes[key])
+				return 0;
+			note_message(input, key, 0);
+		}
+	}
+	if (type == 0xb0 && data[1] == 64)
+		input->external_sustain[ch] = data[2];
+	return midi_add(&input->messages, 0, data, packet->size);
 }
 
 static void held_note(MidiInput *input, int key, uint64_t end, uint8_t velocity) {
@@ -246,14 +267,17 @@ static void sync_controls(Session *s) {
 	for (int i = 0; i < s->nnodes; ++i)
 		sync_dsp(s->nodes[i].dsp[0].dsp, s->nodes[i].dsp[1].dsp);
 }
+static ProcessTime process_time(const Session *s, const Score *score, int playing) {
+	double bpm = score->sequence.bpm;
+	return (ProcessTime){
+	    .frame = s->time, .bpm = bpm, .beat = (double)s->time / s->sample_rate * bpm / 60, .playing = playing};
+}
 void session_sync(Session *s) {
 	sync_controls(s);
 	const Score *score = session_score(s);
 	if (!score)
 		return;
-	ProcessTime time = {.frame = s->time,
-	    .bpm = score->sequence.bpm,
-	    .beat = (double)s->time / s->sample_rate * score->sequence.bpm / 60};
+	ProcessTime time = process_time(s, score, 0);
 	for (int i = 0; i < s->nnodes; ++i)
 		for (int c = 0; c < 2; ++c)
 			idle_dsp(s->nodes[i].dsp[c].dsp, &time);
@@ -261,6 +285,8 @@ void session_sync(Session *s) {
 
 static void fade(
     const bw_slew_lim_coeffs *coeffs, float *level, float target, float *audio, int channels, size_t frames) {
+	if (*level == 1.f && target == 1.f)
+		return;
 	bw_slew_lim_state state;
 	bw_slew_lim_reset_state(coeffs, &state, *level);
 	for (size_t i = 0; i < frames; ++i) {
@@ -297,11 +323,6 @@ static int process(
     Session *s, const Score *score, int id, unsigned solo, const bw_slew_lim_coeffs *slew, float *out, size_t frames) {
 	const Node *node = score->nodes + id;
 	NodeState *state = s->nodes + id;
-	for (int c = 0; c < 2; ++c)
-		state->dsp[c].time = (ProcessTime){.frame = s->time,
-		    .bpm = score->sequence.bpm,
-		    .beat = (double)s->time / s->sample_rate * score->sequence.bpm / 60,
-		    .playing = s->playing};
 	float input[BLOCK * 2];
 	MidiBuffer *messages = state->midi_in ? &state->midi_in->messages : NULL;
 	if (node->midi_source)
@@ -365,6 +386,7 @@ static int process(
 }
 
 static int render_audio(Session *s, const Score *score, const bw_slew_lim_coeffs *slew, float *out, size_t frames) {
+	ProcessTime time = process_time(s, score, s->playing);
 	unsigned solo = 0, mute = 0;
 	for (int i = 0; i < s->ntracks; ++i) {
 		int flags = atomic_load_explicit(&s->tracks[i].listen, memory_order_relaxed);
@@ -378,6 +400,8 @@ static int render_audio(Session *s, const Score *score, const bw_slew_lim_coeffs
 		const Node *node = score->nodes + id;
 		float *audio = s->audio + id * BLOCK * 2;
 		NodeState *state = s->nodes + id;
+		if (node->path)
+			state->dsp[0].time = state->dsp[1].time = time;
 		if (state->midi_out)
 			midi_clear(state->midi_out);
 		for (int j = 0; j < node->nmidi_inputs; ++j)
@@ -601,8 +625,7 @@ static void transport(Session *s, int playing) {
 	if (s->playing == playing)
 		return;
 	for (int i = 0; i < s->nnodes; ++i) {
-		NodeState *node = s->nodes + i;
-		MidiInput *input = node->midi_in;
+		MidiInput *input = s->nodes[i].midi_in;
 		if (!input)
 			continue;
 		for (int ch = 0; ch < 16; ++ch)
@@ -612,7 +635,7 @@ static void transport(Session *s, int playing) {
 			int key = input->order[j];
 			ScheduledNote *note = input->notes + key;
 			if (note->end && !input->external_notes[key])
-				note_message(node, key, playing && note->end > s->time ? note->velocity : 0);
+				note_message(input, key, playing && note->end > s->time ? note->velocity : 0);
 		}
 	}
 	s->playing = playing;
@@ -663,13 +686,13 @@ static size_t sequence_block(Session *s, size_t frames) {
 		s->next_off = UINT64_MAX;
 		for (int i = 0; i < s->nnodes; ++i) {
 			MidiInput *input = s->nodes[i].midi_in;
-			if (!input)
+			if (!input || !input->nnotes)
 				continue;
 			for (int pitch = 0; pitch < 16 * 128; ++pitch) {
 				ScheduledNote *note = input->notes + pitch;
 				if (note->end && note->end <= s->time) {
 					if (!input->external_notes[pitch])
-						note_message(s->nodes + i, pitch, 0);
+						note_message(input, pitch, 0);
 					held_note(input, pitch, 0, 0);
 				}
 				if (note->end && note->end < s->next_off)
@@ -680,11 +703,12 @@ static size_t sequence_block(Session *s, size_t frames) {
 	while (sequencer_next(cursor) <= s->time) {
 		uint64_t end;
 		const Cue *cue = sequencer_peek(cursor, &end);
-		ScheduledNote *held = &s->nodes[cue->node].midi_in->notes[cue->channel * 128 + cue->pitch];
-		if (held->end)
-			note_message(s->nodes + cue->node, cue->channel * 128 + cue->pitch, 0);
-		note_message(s->nodes + cue->node, cue->channel * 128 + cue->pitch, cue->velocity);
-		held_note(s->nodes[cue->node].midi_in, cue->channel * 128 + cue->pitch, end, cue->velocity);
+		MidiInput *input = s->nodes[cue->node].midi_in;
+		int key = cue->channel * 128 + cue->pitch;
+		if (input->notes[key].end || input->external_notes[key])
+			note_message(input, key, 0);
+		note_message(input, key, cue->velocity);
+		held_note(input, key, end, cue->velocity);
 		if (end < s->next_off)
 			s->next_off = end;
 		sequencer_pop(cursor);
@@ -712,20 +736,9 @@ static int render(Session *s, float *out, size_t frames, int playing) {
 		if (atomic_load(&s->midi_in->failed) || atomic_load(&s->midi_out->failed))
 			return fail(s, "MIDI device queue overflow");
 		MidiPacket packet;
-		for (unsigned i = 0; i < MIDI_EVENTS && midi_pop(s->midi_in, &packet); ++i) {
-			if (s->offline)
-				continue;
-			MidiInput *input = s->nodes[packet.node].midi_in;
-			if (midi_add(&input->messages, 0, packet.data, packet.size))
+		for (unsigned i = 0; i < MIDI_EVENTS && midi_pop(s->midi_in, &packet); ++i)
+			if (!s->offline && device_message(s->nodes[packet.node].midi_in, &packet, playing))
 				return fail(s, "MIDI input overflow");
-			int type = packet.data[0] & 0xf0, ch = packet.data[0] & 15;
-			if (type < 0xf0)
-				input->external_channels |= 1u << ch;
-			if (type == 0x90 || type == 0x80)
-				input->external_notes[ch * 128 + packet.data[1]] = type == 0x90 ? packet.data[2] : 0;
-			if (type == 0xb0 && packet.data[1] == 64)
-				input->external_sustain[ch] = packet.data[2];
-		}
 		sync_controls(s);
 		size_t n = frames < BLOCK ? frames : BLOCK;
 		if (playing)
@@ -833,7 +846,7 @@ void session_midi_panic(Session *s) {
 			continue;
 		for (int key = 0; key < 16 * 128; ++key)
 			if (input->external_notes[key]) {
-				note_message(s->nodes + i, key, 0);
+				note_message(input, key, 0);
 				input->external_notes[key] = 0;
 			}
 		for (int ch = 0; ch < 16; ++ch) {

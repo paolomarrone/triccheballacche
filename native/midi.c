@@ -247,9 +247,5 @@ char *midi_devices_json(MidiDevices *d) {
 	json_print(&json, "]}");
 	if (d)
 		mutex_unlock(&d->lock);
-	if (json.failed) {
-		free(json.data);
-		return NULL;
-	}
-	return json.data;
+	return json_take(&json);
 }

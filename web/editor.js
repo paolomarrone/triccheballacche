@@ -4,7 +4,7 @@ import {download} from "../editor/files.js";
 
 import {createPlayerHost, attachPlayer, closePlayer} from "./player.js";
 import {prepareBackground} from "./prepare.js";
-import {addFile, loadProject, checkedText} from "./host.js";
+import {addFile, loadProject, checkedText, readScore} from "./host.js";
 
 export const saveLabel = "Download", saveTitle = "Download a copy of the score · Ctrl+S";
 export const canUpload = true;
@@ -147,21 +147,21 @@ export async function command(op, ...args) {
         sampleRate: player?.context.sampleRate || sampleRate, output: "Browser default",
         latency: player ? player.context.baseLatency + (player.context.outputLatency || 0) : 0
     };
-    if (op === "midi-devices") return midi.list();
-    if (op === "midi-refresh") return midi.list();
+    if (op === "midi-devices" || op === "midi-refresh") return midi.list();
     if (midiFailed) {
         midiFailed = false;
         try { await pause(); }
         catch (error) { failure += `; ${error}`; }
     }
     host._transport_collect(transport);
-    let result = {}, error = "", path = ["range", "origin", "automation", "listen", "seek", "audio", "sample-rate"].includes(op) ? "" : args[0] || entry;
+    let result = {}, error = "", path = ["listen", "seek", "audio", "sample-rate"].includes(op) ? "" : args[0] || entry;
     try {
         if (op === "status") {
             await pollPlayer();
             const status = query("status");
             return {...status, path, error: failure || status.error || ""};
         }
+        if (["range", "origin", "automation", "score"].includes(op)) return query(op, args);
         const state = query();
         if (op === "midi-connect") {
             const [version, id, node] = args;
@@ -197,19 +197,15 @@ export async function command(op, ...args) {
         } else if (["watch", "controls", "parameter", "message"].includes(op)) {
             const [version, node, ...values] = args;
             if (!player || version !== state.controlRevision) throw Error("Stale plugin view");
+            if (op === "controls") return {controls: await player.controls(node)};
             if (op === "watch") {
                 if (!["off", "web"].includes(values[0])) throw Error("Invalid view type");
-                await player.control("watch", node, values[0] === "web");
-            } else if (op === "controls") {
-                result.controls = await player.controls(node);
-            } else {
-                result = await player.control(op, node, ...values);
+                values[0] = values[0] === "web";
             }
-        } else if (op === "range" || op === "origin" || op === "automation") result = query(op, args);
-        else if (op === "open") {
-            if (!path) return {...query(), path: "score.janet", text: ""};
-            try { result.text = checkedText(host.FS.readFile(host.perone.path(path), {encoding: "utf8"})); }
-            catch { throw Error("File missing from the web project: " + path); }
+            return await player.control(op, node, ...values);
+        } else if (op === "open") {
+            if (!path) return {...state, path: "score.janet", text: ""};
+            result.text = readScore(host, path);
         } else if (op === "save") {
             const source = checkedText(args[1]);
             await addFile(host, path, new TextEncoder().encode(source));
@@ -258,7 +254,6 @@ export async function command(op, ...args) {
                 await start(true);
             }
         } else if (op === "stop") { if (player) await player.stop(); }
-        else if (op === "score") result = query("score");
         else throw Error("Unknown command: " + op);
     } catch (cause) { error = String(cause.message || cause); }
     return {...query(), ...result, path, error: error || result.error || ""};

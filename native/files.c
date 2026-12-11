@@ -115,9 +115,5 @@ char *directory_json(const char *path) {
 	json_string(&json, error);
 	json_print(&json, "}");
 	free(resolved);
-	if (json.failed) {
-		free(json.data);
-		return NULL;
-	}
-	return json.data;
+	return json_take(&json);
 }

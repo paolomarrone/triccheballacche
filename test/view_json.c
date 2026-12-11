@@ -21,11 +21,11 @@ int main(int argc, char **argv) {
 	    {7, 0, 1, .25, .4, 32}, {6, 0, 1, 0, .4, 32}, {7, 0, 0, 0, .4, 32}, {7, 0, 1, NAN, .4, 32},
 	    {7, 0, 1, 0, .4, 513}, {7, 0, 1, 8, 9, 32}, {7, 2, 1, 0, 7, 32}};
 	for (size_t i = 0; i < sizeof(args) / sizeof(*args); ++i) {
-		char *json = score_view_json(
-		    &view, 7, operations[i], args[i][0], args[i][1], args[i][2], args[i][3], args[i][4], args[i][5]);
-		assert(json);
-		puts(json);
-		free(json);
+		Json json = {0};
+		score_view_write(&json, &view, 7, operations[i], args[i]);
+		assert(!json.failed);
+		puts(json.data);
+		free(json.data);
 	}
 	score_view_free(&view);
 }
