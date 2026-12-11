@@ -1,3 +1,4 @@
+import {chatSettings} from "./chat-settings.js";
 import {library} from "./library.js";
 import {midiSettings} from "./midi.js";
 
@@ -10,7 +11,7 @@ export function settings(request, open, fail) {
         if (!dialog.open) fail(error);
     };
     const catalog = library(request, open, report), midi = midiSettings(request, report);
-    const rate = byId("audio-rate");
+    const chat = chatSettings(), rate = byId("audio-rate");
     const categories = ["audio", "plugins", "midi", "chat"];
     let category = "plugins", enabled = false, audioPending = false, sampleRate = 0, state = {};
 
@@ -38,6 +39,7 @@ export function settings(request, open, fail) {
         byId("settings-error").hidden = true;
         if (category === "plugins") await catalog.load();
         if (category === "midi") midi.show();
+        if (category === "chat") chat.show();
         if (category === "audio") await audio();
     }
     function openSettings(name = category) {
@@ -66,7 +68,7 @@ export function settings(request, open, fail) {
         catalog.status(enabled);
     }
     return {
-        open: openSettings,
+        chat, open: openSettings,
         load: catalog.load,
         status(value, current) {
             if (state.prepared && !current.prepared) { catalog.score(null); midi.score(null); }

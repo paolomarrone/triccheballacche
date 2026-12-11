@@ -197,7 +197,7 @@ const preferences = settings(request, entry => action("open", entry), showError)
 const pickFile = files(request, entry => action("open", entry),
     (file, directory) => action("import", `${directory.replace(/\/$/, "")}/${file.name}`, {file}));
 const assistant = chat({
-    settings: () => preferences.open("chat"),
+    preferences,
     audition(source, before) {
         const restart = !before.playing || !before.live || before.activePath !== path.value;
         return action("run", path.value, {source, restart});
@@ -298,7 +298,7 @@ export async function startEditor(adapter) {
     byId("save").title = backend.saveTitle;
     try {
         await backend.connect();
-        await assistant.load(backend.chatStore);
+        await preferences.chat.load(backend.chatStore);
         window.onbeforeunload = beforeUnload;
         ready = true;
         const result = await request("open").catch(showError);

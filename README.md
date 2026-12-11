@@ -222,16 +222,22 @@ Restart after rebuilding a loaded native plugin.
 
 ### Chat
 
-In Settings → Chat, set an OpenAI-compatible Chat Completions URL, model and
-optional key. Use HTTPS or localhost and allow the editor origin via CORS.
-Each request includes the score, up to six recent exchanges with that endpoint
-and the playhead time when tracking.
+Choose a provider in Settings → Chat. Each request includes the score, up to six
+recent exchanges with that account or endpoint and the playhead time when tracking.
 
-The model and endpoint persist in `chat.json` beside native settings or in browser
-local storage. URLs with query strings stay in memory. Keeping a key is optional.
-**Save in keyring** uses Linux Secret Service via libsecret or Windows Credential
-Manager. **Keep in tab** uses browser session storage. **Forget key** removes
-the single saved key. Use a proxy to keep provider keys off the client.
+- **ChatGPT** (native, including local `--serve`). Choose **Continue with ChatGPT**,
+  authorize [plan usage](https://developers.openai.com/siwc/token-sharing-open-source)
+  in your browser on the same machine and select a model. Requires Node.js 22.13+
+  on PATH, `native/*.mjs` and the system keyring (Linux Secret Service via libsecret
+  or Windows Credential Manager). The keyring protects the encryption key for
+  `chatgpt.db`. Signing out removes tokens and retains the account registration.
+- **OpenAI-compatible** (native and Wasm). Set a Chat Completions URL, model and
+  optional key. Use HTTPS or localhost and allow the editor origin via CORS.
+  Keep a key in the system keyring or browser tab with **Save in keyring** or
+  **Keep in tab**. **Forget key** removes it.
+
+Preferences live beside native settings in `chat.json` or in browser local storage.
+URLs with query strings stay in memory.
 
 Review **Diff** before **Listen**, which executes the proposed Janet code with
 the same permissions as your score. Compatible live edits switch on the grid.

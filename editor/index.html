@@ -73,6 +73,7 @@
             <small id="proposal-note"></small>
         </div>
         <div id="chat-error" role="alert" hidden></div>
+        <div id="chat-plan" hidden>Using ChatGPT plan <button class="chatgpt-usage">Manage usage</button></div>
         <form id="chat-form">
             <textarea id="prompt" rows="2" placeholder="Ask about this score…" aria-label="Message"></textarea>
             <button id="send" class="icon" title="Send · Enter" aria-label="Send" disabled>↑</button>
@@ -118,18 +119,38 @@
             <p id="midi-empty" class="settings-note" hidden>No devices</p>
         </section>
         <section id="settings-chat" aria-label="Chat" tabindex="-1" hidden>
-            <label>Endpoint<input id="chat-endpoint" type="url" autocomplete="off" spellcheck="false" placeholder="https://…/v1/chat/completions"></label>
-            <label>Model<input id="chat-model" type="text" autocomplete="off" spellcheck="false"></label>
-            <label>API key<input id="chat-key" type="password" autocomplete="off" placeholder="Optional"></label>
-            <div class="settings-actions">
-                <button id="chat-remember" disabled></button>
-                <button id="chat-forget" hidden>Forget key</button>
+            <label hidden>Provider<select id="chat-provider"><option value="chatgpt">ChatGPT</option><option value="api" selected>OpenAI-compatible</option></select></label>
+            <div id="chatgpt" hidden>
+                <label hidden>Account<select id="chatgpt-account"></select></label>
+                <label hidden>Model<select id="chatgpt-model"></select></label>
+                <div class="settings-actions">
+                    <button id="chatgpt-login">Continue with ChatGPT</button>
+                    <button id="chatgpt-logout" hidden>Sign out</button>
+                    <button id="chatgpt-retry" hidden>Retry</button>
+                    <button id="chatgpt-cancel" hidden>Cancel</button>
+                    <button class="chatgpt-usage">Manage usage</button>
+                </div>
+                <p id="chatgpt-status" class="settings-note" role="status"></p>
+            </div>
+            <div id="chat-api">
+                <label>Endpoint<input id="chat-endpoint" type="url" autocomplete="off" spellcheck="false" placeholder="https://…/v1/chat/completions"></label>
+                <label>Model<input id="chat-model" type="text" autocomplete="off" spellcheck="false"></label>
+                <label>API key<input id="chat-key" type="password" autocomplete="off" placeholder="Optional"></label>
+                <div class="settings-actions">
+                    <button id="chat-remember" disabled></button>
+                    <button id="chat-forget" hidden>Forget key</button>
+                </div>
             </div>
             <p id="chat-storage" class="settings-note" role="status"></p>
-            <p class="settings-note">OpenAI-compatible Chat Completions. Each message sends the score, playhead time when tracking and recent chat.</p>
+            <p class="settings-note">Each message sends the score, playhead time when tracking and recent chat.</p>
         </section>
     </div>
     <p id="settings-error" role="alert" hidden></p>
+</dialog>
+<dialog id="chatgpt-welcome" aria-labelledby="chatgpt-title">
+    <header><h2 id="chatgpt-title">Using ChatGPT plan</h2><button class="icon" data-close aria-label="Close">×</button></header>
+    <p>Chat requests use your ChatGPT plan. You can set limits in ChatGPT settings.</p>
+    <div class="settings-actions"><button class="chatgpt-usage">Manage usage</button><button data-close>Continue</button></div>
 </dialog>
 <dialog id="file-dialog" aria-labelledby="file-title">
     <header><h2 id="file-title">Open file</h2><button class="icon" data-close title="Cancel" aria-label="Cancel">×</button></header>

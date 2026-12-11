@@ -66,6 +66,13 @@ try {
             await wait('document.querySelector("#show-chat")?.disabled === false');
             await click("#show-chat");
             await click("#chat-settings");
+            if (app) {
+                assert.equal(await evaluate('document.querySelector("#chat-provider").value'), "chatgpt");
+                await wait('!document.querySelector("#chatgpt-login").disabled');
+                assert.equal(await evaluate('document.querySelector("#chatgpt-status").textContent'), "");
+                assert(await evaluate('!!document.querySelector("#chatgpt-login").offsetWidth'));
+                await set("#chat-provider", "api");
+            } else assert(await evaluate('document.querySelector("#chat-provider").parentElement.hidden'));
             const endpoint = `http://127.0.0.1:${model.address().port}/v1`;
             await set("#chat-endpoint", endpoint + "?token=private");
             await set("#chat-key", "transient");
@@ -94,7 +101,7 @@ try {
 
             if (app) {
                 const prefs = JSON.parse(await readFile(`${config}/triccheballacche/chat.json`, "utf8"));
-                assert.deepEqual(prefs, {url: endpoint, model: "test", savedFor: ""});
+                assert.deepEqual(prefs, {provider: "api", url: endpoint, model: "test", savedFor: ""});
                 assert(!app.log.includes("secret"));
             }
             await evaluate('window.beforeReload = true');

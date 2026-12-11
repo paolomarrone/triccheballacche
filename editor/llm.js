@@ -11,7 +11,7 @@ export function endpoint(value) {
     return url;
 }
 
-async function* events(body) {
+export async function* events(body) {
     const reader = body.getReader(), decoder = new TextDecoder("utf-8", {fatal: true});
     let rest = "", data = [];
     try {
@@ -41,7 +41,7 @@ function choice(chunk) {
     return first;
 }
 
-export async function* complete({url, model, key}, messages, signal) {
+export async function complete({url, model, key}, messages, signal, emit) {
     const headers = {"Content-Type": "application/json"};
     if (key) headers.Authorization = "Bearer " + key;
     let response;
@@ -56,14 +56,14 @@ export async function* complete({url, model, key}, messages, signal) {
     }
     if (!response.ok) throw Error(`Chat request failed (HTTP ${response.status}).`);
     if (response.headers.get("content-type")?.includes("application/json")) {
-        yield choice(await response.json())?.message?.content || "";
+        emit(choice(await response.json())?.message?.content || "");
         return;
     }
     let finished = false;
     for await (const event of events(response.body)) {
         if (event === "[DONE]") return;
         const part = choice(JSON.parse(event));
-        if (part?.delta?.content) yield part.delta.content;
+        if (part?.delta?.content) emit(part.delta.content);
         if (part?.finish_reason === "stop") finished = true;
     }
     if (!finished) throw Error("The connection closed before the reply was complete.");

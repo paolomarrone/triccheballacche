@@ -1,5 +1,3 @@
-import {complete} from "./llm.js";
-import {chatSettings} from "./chat-settings.js";
 import {proposal} from "./proposal.js";
 
 const instructions = `You compose music in triccheballacche, a DAW scripted in Janet. Reply briefly in the user's language.
@@ -32,7 +30,7 @@ function parse(reply) {
 export function chat(editor) {
     const get = id => document.getElementById(id);
     const log = get("chat-log"), prompt = get("prompt"), send = get("send"), cancel = get("cancel");
-    const settings = chatSettings();
+    const settings = editor.preferences.chat;
     let state = {}, request, provider, history = [];
     const draft = proposal(editor, outcome => {
         error("");
@@ -74,7 +72,7 @@ export function chat(editor) {
     async function submit() {
         if (send.disabled || request) return;
         error("");
-        if (!settings.modelName()) { editor.settings(); return; }
+        if (!settings.modelName()) { editor.preferences.open("chat"); return; }
         const base = state, question = prompt.value.trim();
         const controller = request = new AbortController();
         const ask = message(question), answer = message("…");
@@ -91,25 +89,25 @@ export function chat(editor) {
         try {
             const connection = await settings.connection();
             controller.signal.throwIfAborted();
-            const recent = connection.url.href === provider ? history.slice(-12) : [];
+            const recent = connection.id === provider ? history.slice(-12) : [];
             const messages = [
                 {role: "system", content: instructions}, ...recent,
                 {role: "user", content: JSON.stringify({
                     file: base.path.split(/[\\/]/).at(-1), score: base.source, playheadSeconds: base.time, request: question
                 })}
             ];
-            for await (const chunk of complete(connection, messages, controller.signal)) {
+            await connection.complete(messages, controller.signal, chunk => {
                 controller.signal.throwIfAborted();
                 if (typeof chunk !== "string") throw Error("Expected a text response.");
                 reply += chunk;
                 frame ??= requestAnimationFrame(paint);
-            }
+            });
             controller.signal.throwIfAborted();
             if (!reply.trim()) throw Error("The model returned an empty reply.");
             const {text, source} = parse(reply);
             const changed = source && source !== base.source;
             answer.textContent = text || (changed ? "Proposed score" : "No changes.");
-            provider = connection.url.href;
+            provider = connection.id;
             history = [...recent, {role: "user", content: question}, {role: "assistant", content: answer.textContent}];
             if (changed) draft.show(base, source);
             log.scrollTop = log.scrollHeight;
@@ -124,7 +122,7 @@ export function chat(editor) {
         }
     }
 
-    get("chat-settings").onclick = editor.settings;
+    get("chat-settings").onclick = () => editor.preferences.open("chat");
     get("chat-clear").onclick = clear;
     prompt.oninput = update;
     prompt.onkeydown = event => {
@@ -135,5 +133,5 @@ export function chat(editor) {
     };
     get("chat-form").onsubmit = event => { event.preventDefault(); submit(); };
     cancel.onclick = () => request?.abort();
-    return {clear, load: settings.load, status(value) { state = value; return update(); }};
+    return {clear, status(value) { state = value; return update(); }};
 }

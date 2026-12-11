@@ -140,8 +140,8 @@ $(addprefix build/obj/native/,score_janet.o script.o trace.o native/files.o nati
 build/obj/native/script.o: build/generated/perone.inc build/generated/plugin.inc build/generated/library.inc
 build/obj/native/score_janet.o: build/generated/daw.inc
 $(addprefix build/obj/native/,audio.o player.o native/cli.o native/export.o native/gui.o tools/perone-host.o test/player.o): $(MINIAUDIO)
-$(addprefix build/obj/native/,native/gui.o native/controls.o native/assets.o test/webview.o): override CPPFLAGS += -I$(WEBUI)/include
-$(addprefix build/obj/native/,native/gui.o native/controls.o native/assets.o test/webview.o): $(WEBUI)/include/webui.h
+$(addprefix build/obj/native/,native/gui.o native/controls.o native/assets.o native/chatgpt.o test/webview.o): override CPPFLAGS += -I$(WEBUI)/include
+$(addprefix build/obj/native/,native/gui.o native/controls.o native/assets.o native/chatgpt.o test/webview.o): $(WEBUI)/include/webui.h
 
 $(NATIVE_PROGRAMS) $(NATIVE_TESTS): $(NATIVE_RESOURCES)
 	mkdir -p $(dir $@)
@@ -149,7 +149,7 @@ $(NATIVE_PROGRAMS) $(NATIVE_TESTS): $(NATIVE_RESOURCES)
 
 build/cli$(EXE): build/obj/native/native/cli.o build/obj/native/player.o build/obj/native/native/export.o $(SCORE_OBJECTS) build/obj/native/audio.o
 build/gui$(EXE): $(PORTMIDI)/build/libportmidi.a
-build/gui$(EXE): $(addprefix build/obj/native/,$(GUI_LOOP) $(WEBVIEW_OBJECTS) $(PLATFORM)/keyring.o) $(GUI_RUNTIME)
+build/gui$(EXE): $(addprefix build/obj/native/,$(GUI_LOOP) $(WEBVIEW_OBJECTS) native/chatgpt.o $(PLATFORM)/keyring.o $(PLATFORM)/child.o) $(GUI_RUNTIME)
 build/gui$(EXE): $(addprefix build/obj/native/,native/midi.o native/gui.o native/prepare.o native/files.o native/controls.o native/assets.o player.o audio.o vendor/webui.o vendor/civetweb.o) $(SCORE_OBJECTS) $(VIEW_OBJECTS) $(UI_OBJECTS)
 build/tools/perone-host$(EXE): build/obj/native/tools/perone-host.o $(PLUGIN_OBJECTS) build/obj/native/audio.o
 build/gui$(EXE) build/test/webview$(EXE): private LDLIBS += $(WEBVIEW_LIBS)
@@ -460,6 +460,7 @@ test-live: gui test-web
 
 .PHONY: test-chat
 test-chat: gui test-web
+	node test/chatgpt.mjs
 	node test/chat.mjs
 
 # Production bundles must already contain their separately compiled wasm32 binaries.

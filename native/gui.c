@@ -6,6 +6,7 @@
 #include "score_view_json.h"
 #include "files.h"
 #include "keyring.h"
+#include "chatgpt.h"
 #include "prepare.h"
 #include "midi.h"
 #include "discovery.h"
@@ -217,11 +218,11 @@ static void chat_settings(webui_event_t *event) {
 		if (webui_get_size_at(event, 1) <= 16384 && !settings_save("chat.json", arg))
 			reply = "ok";
 	} else if (!strcmp(op, "remember") || !strcmp(op, "forget")) {
-		if (!keyring_write(!strcmp(op, "forget") ? NULL : arg))
+		if (!keyring_write(CHAT_API_KEY, !strcmp(op, "forget") ? NULL : arg))
 			reply = "ok";
 	} else if (!strcmp(op, "key") && *arg && !strchr(arg, '\n')) {
 		// Check the endpoint stored inside the credential, independent of chat.json.
-		data = keyring_read();
+		data = keyring_read(CHAT_API_KEY);
 		size_t n = strlen(arg);
 		if (data && !strncmp(data, arg, n) && data[n] == '\n')
 			reply = data + n + 1;
@@ -525,6 +526,7 @@ int main(int argc, char **argv) {
 	}
 	webui_bind(window, "command", request);
 	webui_bind(window, "chatSettings", chat_settings);
+	webui_bind(window, "chatgpt", chatgpt_request);
 	webui_set_file_handler(window, assets_read);
 	webui_set_size(window, 1000, 760);
 	webui_set_icon_file(window, "editor/icon.svg");
@@ -572,6 +574,7 @@ int main(int argc, char **argv) {
 	pending = NULL;
 	condition_broadcast(&answered);
 	mutex_unlock(&mutex);
+	chatgpt_cancel();
 	finish(&editor);
 	midi_devices_free(editor.midi);
 	modules_free(&editor.modules);

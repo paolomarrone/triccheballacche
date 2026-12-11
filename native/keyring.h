@@ -1,9 +1,9 @@
 #ifndef KEYRING_H
 #define KEYRING_H
 
-// One chat credential per user. Read returns an owned string or NULL.
-char *keyring_read(void);
-// NULL deletes the credential. Returns zero on success.
-int keyring_write(const char *value);
+typedef enum { CHAT_API_KEY, CHATGPT_VAULT } Credential;
+// Read returns an owned string or NULL. Writing NULL deletes the credential.
+char *keyring_read(Credential id);
+int keyring_write(Credential id, const char *value);
 
 #endif

@@ -139,7 +139,14 @@ dialog h3 { margin: 0 0 8px; font-size: 12px; font-weight: 600; }
 #settings-error, #chat-error { margin: 0; padding: 8px 14px; border-top: 1px solid var(--border); color: light-dark(#a32e20, #ff9b8e); overflow-wrap: anywhere; }
 #settings-chat label { display: grid; gap: 5px; margin-bottom: 12px; }
 #settings-chat input { min-width: 0; font: 13px monospace; }
-#chat-storage { overflow-wrap: anywhere; }
+#settings-chat select { min-width: 0; width: 100%; }
+#chat-storage, #chatgpt-status { overflow-wrap: anywhere; }
+#settings-chat #chatgpt-login { padding: 6px 12px; border-radius: 16px; background: CanvasText; color: Canvas; font: 500 13px system-ui; }
+#chat-plan { display: flex; justify-content: space-between; padding: 6px 10px 0; font-size: 11px; color: var(--muted); }
+#chat-plan button { background: none; padding: 0; border: 0; color: var(--accent); font: inherit; }
+#chatgpt-welcome { width: min(390px, calc(100vw - 24px)); }
+#chatgpt-welcome :is(p, .settings-actions) { margin: 14px; }
+#chatgpt-welcome .settings-actions { justify-content: space-between; }
 #chat header { gap: 6px; }
 #chat header button:not(.icon) { color: var(--muted); font-size: 12px; padding: 4px; background: transparent; border: 0; }
 #chat header button:hover:not(:disabled), #chat #chat-settings { color: var(--accent); }

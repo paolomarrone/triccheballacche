@@ -6,7 +6,30 @@ async function writeChat(op, value = "") {
     if (await webui.call("chatSettings", op, value) !== "ok") throw Error("Chat storage unavailable.");
 }
 
+let stream;
+const decoder = new TextDecoder();
+window.chatgptDelta = bytes => stream?.(JSON.parse(decoder.decode(bytes)));
+
+async function chatgpt(request, signal, emit) {
+    if (request === "usage") return webui.call("chatgpt", "usage");
+    if (stream) throw Error("ChatGPT is busy.");
+    signal.throwIfAborted();
+    const cancel = () => webui.call("chatgpt", "cancel").catch(() => {});
+    signal.addEventListener("abort", cancel, {once: true});
+    stream = delta => { if (!signal.aborted) emit?.(delta); };
+    try {
+        const reply = JSON.parse(await webui.call("chatgpt", JSON.stringify(request)));
+        signal.throwIfAborted();
+        if (reply.error) throw Error(reply.error);
+        return reply;
+    } finally {
+        stream = undefined;
+        signal.removeEventListener("abort", cancel);
+    }
+}
+
 export const chatStore = {
+    chatgpt,
     label: "Save in keyring",
     load: async () => JSON.parse(await webui.call("chatSettings", "load")),
     save: settings => writeChat("save", JSON.stringify(settings)),

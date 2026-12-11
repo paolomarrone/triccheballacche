@@ -4,6 +4,7 @@
 #include <pthread.h>
 
 // libsecret is optional. Its schema and GLib types live for the process lifetime.
+static const char *const names[] = {"triccheballacche", "triccheballacche/ChatGPT"};
 static pthread_once_t once = PTHREAD_ONCE_INIT;
 static void *schema;
 static char *(*lookup)(const void *, void *, void **, ...);
@@ -26,11 +27,11 @@ static void init(void) {
 		schema = create("org.triccheballacche.Chat", 0, "application", 0 /* string */, NULL);
 }
 
-char *keyring_read(void) {
+char *keyring_read(Credential id) {
 	pthread_once(&once, init);
 	if (!schema)
 		return NULL;
-	char *password = lookup(schema, NULL, NULL, "application", "triccheballacche", NULL);
+	char *password = lookup(schema, NULL, NULL, "application", names[id], NULL);
 	if (!password)
 		return NULL;
 	char *value = copy_string(password);
@@ -38,17 +39,18 @@ char *keyring_read(void) {
 	return value;
 }
 
-int keyring_write(const char *value) {
+int keyring_write(Credential id, const char *value) {
 	pthread_once(&once, init);
 	if (!schema)
 		return -1;
 	if (value)
-		return store(schema, NULL, "triccheballacche Chat", value, NULL, NULL, "application", "triccheballacche", NULL)
+		return store(schema, NULL, id == CHAT_API_KEY ? "triccheballacche Chat" : names[id], value, NULL, NULL,
+		           "application", names[id], NULL)
 		    ? 0
 		    : -1;
 	// Clearing alone silently skips locked items. Lookup unlocks the collection first.
 	void *error = NULL;
-	char *password = lookup(schema, NULL, &error, "application", "triccheballacche", NULL);
+	char *password = lookup(schema, NULL, &error, "application", names[id], NULL);
 	if (error) {
 		free_error(error);
 		return -1;
@@ -56,5 +58,5 @@ int keyring_write(const char *value) {
 	if (!password)
 		return 0;
 	release(password);
-	return clear(schema, NULL, NULL, "application", "triccheballacche", NULL) ? 0 : -1;
+	return clear(schema, NULL, NULL, "application", names[id], NULL) ? 0 : -1;
 }

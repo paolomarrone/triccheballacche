@@ -4,11 +4,11 @@
 #include <stdlib.h>
 #include <string.h>
 
-static WCHAR name[] = L"triccheballacche/chat";
+static WCHAR *const names[] = {L"triccheballacche/chat", L"triccheballacche/ChatGPT"};
 
-char *keyring_read(void) {
+char *keyring_read(Credential id) {
 	CREDENTIALW *item;
-	if (!CredReadW(name, CRED_TYPE_GENERIC, 0, &item))
+	if (!CredReadW(names[id], CRED_TYPE_GENERIC, 0, &item))
 		return NULL;
 	size_t size = item->CredentialBlobSize;
 	char *value = malloc(size + 1);
@@ -20,14 +20,14 @@ char *keyring_read(void) {
 	return value;
 }
 
-int keyring_write(const char *value) {
+int keyring_write(Credential id, const char *value) {
 	if (!value)
-		return CredDeleteW(name, CRED_TYPE_GENERIC, 0) || GetLastError() == ERROR_NOT_FOUND ? 0 : -1;
+		return CredDeleteW(names[id], CRED_TYPE_GENERIC, 0) || GetLastError() == ERROR_NOT_FOUND ? 0 : -1;
 	size_t size = strlen(value);
 	if (size > CRED_MAX_CREDENTIAL_BLOB_SIZE)
 		return -1;
 	CREDENTIALW item = {.Type = CRED_TYPE_GENERIC,
-	    .TargetName = name,
+	    .TargetName = names[id],
 	    .CredentialBlob = (BYTE *)value,
 	    .CredentialBlobSize = (DWORD)size,
 	    .Persist = CRED_PERSIST_LOCAL_MACHINE};
