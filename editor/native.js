@@ -2,6 +2,19 @@ import {destination} from "./preset.js";
 
 export const saveLabel = "Save", saveTitle = "Save · Ctrl+S";
 
+async function writeChat(op, value = "") {
+    if (await webui.call("chatSettings", op, value) !== "ok") throw Error("Chat storage unavailable.");
+}
+
+export const chatStore = {
+    label: "Save in keyring",
+    load: async () => JSON.parse(await webui.call("chatSettings", "load")),
+    save: settings => writeChat("save", JSON.stringify(settings)),
+    remember: (url, key) => writeChat("remember", url + "\n" + key),
+    forget: () => writeChat("forget"),
+    key: url => webui.call("chatSettings", "key", url)
+};
+
 export async function connect() {
     // The bridge creates its socket at DOMContentLoaded; readiness is separate from script loading.
     for (let attempt = 0; ; ++attempt) {

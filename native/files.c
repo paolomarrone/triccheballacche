@@ -61,12 +61,10 @@ const char *file_save(const char *path, const char *text) {
 	return result ? "Cannot save file; the previous file is preserved" : NULL;
 }
 
-static Janet save_settings(int32_t argc, Janet *argv) {
-	janet_fixarity(argc, 1);
-	const char *text = janet_getcstring(argv, 0);
-	char *path = plugin_settings_path();
+const char *settings_save(const char *name, const char *text) {
+	char *path = settings_path(name);
 	if (!path)
-		janet_panic("No user configuration directory");
+		return "No user configuration directory";
 	const char *error = NULL;
 	for (char *p = path + 1; *p; ++p) {
 		if (*p != '/')
@@ -82,13 +80,19 @@ static Janet save_settings(int32_t argc, Janet *argv) {
 	if (!error)
 		error = file_save(path, text);
 	free(path);
+	return error;
+}
+
+static Janet save_plugin_settings(int32_t argc, Janet *argv) {
+	janet_fixarity(argc, 1);
+	const char *error = settings_save("settings.json", janet_getcstring(argv, 0));
 	if (error)
 		janet_panic(error);
 	return janet_wrap_nil();
 }
 
 char *library_json(const char *settings) {
-	return script_library(settings, save_settings);
+	return script_library(settings, save_plugin_settings);
 }
 
 typedef struct {

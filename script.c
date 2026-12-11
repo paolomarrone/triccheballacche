@@ -50,7 +50,7 @@ JanetTable *script_env(unsigned sample_rate) {
 	char *paths = plugin_default_paths();
 	janet_def(env, "host/plugin-paths", paths ? janet_cstringv(paths) : janet_wrap_nil(), NULL);
 	free(paths);
-	char *settings = plugin_settings_path();
+	char *settings = settings_path("settings.json");
 	janet_def(env, "host/settings-path", settings ? janet_cstringv(settings) : janet_wrap_nil(), NULL);
 	free(settings);
 	if (janet_dostring(env, perone_source, "lib/perone.janet", NULL) ||

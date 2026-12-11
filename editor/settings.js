@@ -11,7 +11,7 @@ export function settings(request, open, fail) {
     };
     const catalog = library(request, open, report), midi = midiSettings(request, report);
     const rate = byId("audio-rate");
-    const categories = ["audio", "plugins", "midi"];
+    const categories = ["audio", "plugins", "midi", "chat"];
     let category = "plugins", enabled = false, audioPending = false, sampleRate = 0, state = {};
 
     async function audio(op, value) {
@@ -40,17 +40,20 @@ export function settings(request, open, fail) {
         if (category === "midi") midi.show();
         if (category === "audio") await audio();
     }
-    byId("settings").onclick = () => { dialog.showModal(); show(); };
-    for (const name of categories) byId(`settings-${name}-tab`).onclick = () => {
+    function openSettings(name = category) {
+        if (!dialog.open) dialog.showModal();
         category = name;
         for (const key of categories) {
-            const panel = byId(key === "plugins" ? "settings-catalog" : `settings-${key}`);
+            const tab = byId(`settings-${key}-tab`);
+            const panel = byId(tab.getAttribute("aria-controls"));
             panel.hidden = key !== category;
-            byId(`settings-${key}-tab`).setAttribute("aria-current", key === category ? "page" : "false");
+            tab.setAttribute("aria-current", panel.hidden ? "false" : "page");
             if (!panel.hidden) panel.focus();
         }
         show();
-    };
+    }
+    byId("settings").onclick = () => openSettings();
+    for (const name of categories) byId(`settings-${name}-tab`).onclick = () => openSettings(name);
     engine.onchange = () => audio("audio", Number(engine.checked));
     rate.onchange = () => audio("sample-rate", Number(rate.value));
     function update() {
@@ -63,6 +66,7 @@ export function settings(request, open, fail) {
         catalog.status(enabled);
     }
     return {
+        open: openSettings,
         load: catalog.load,
         status(value, current) {
             if (state.prepared && !current.prepared) { catalog.score(null); midi.score(null); }

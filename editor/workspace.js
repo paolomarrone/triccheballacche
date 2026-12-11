@@ -3,8 +3,8 @@ export const compact = matchMedia("(max-width: 760px), (pointer: coarse) and (ma
 // Rearrange the existing views without replacing their contents or session.
 export function workspace(closePlugins) {
     const get = id => document.getElementById(id);
-    const panel = get("plugins"), viewport = window.visualViewport;
-    let active = "code", visible = false;
+    const viewport = window.visualViewport;
+    let active = "code";
 
     function view(name) {
         active = name;
@@ -13,15 +13,26 @@ export function workspace(closePlugins) {
         for (const value of ["code", "score"]) get(`view-${value}`).setAttribute("aria-pressed", value === name);
     }
 
-    function plugins(value) {
-        visible = value;
-        get("views").checked = value;
-        if (panel.open && (!value || panel.matches(":modal") !== compact.matches)) panel.close();
-        panel.hidden = !value;
-        if (value && !panel.open) {
-            if (compact.matches) panel.showModal();
-            else panel.open = true;
+    function sidebar(id, toggle, close) {
+        const panel = get(id);
+        get(id + "-close").onclick = close;
+        panel.oncancel = event => { event.preventDefault(); close(); };
+        panel.onclick = event => {
+            if (event.target !== panel || !panel.matches(":modal")) return;
+            const r = panel.getBoundingClientRect();
+            if (event.clientX < r.left || event.clientX > r.right || event.clientY < r.top || event.clientY > r.bottom) close();
+        };
+        function show(value) {
+            get(toggle).checked = value;
+            if (panel.open && (!value || panel.matches(":modal") !== compact.matches)) panel.close();
+            panel.hidden = !value;
+            if (value && !panel.open) {
+                if (compact.matches) panel.showModal();
+                else panel.open = true;
+            }
         }
+        compact.addEventListener("change", () => show(!panel.hidden));
+        return show;
     }
 
     function resize() {
@@ -32,16 +43,16 @@ export function workspace(closePlugins) {
     }
 
     for (const name of ["code", "score"]) get(`view-${name}`).onclick = () => view(name);
-    get("plugins-close").onclick = closePlugins;
-    panel.addEventListener("cancel", event => { event.preventDefault(); closePlugins(); });
-    panel.addEventListener("click", event => {
-        if (event.target !== panel || !panel.matches(":modal")) return;
-        const r = panel.getBoundingClientRect();
-        if (event.clientX < r.left || event.clientX > r.right || event.clientY < r.top || event.clientY > r.bottom) closePlugins();
-    });
-    compact.addEventListener("change", () => { view(active); plugins(visible); resize(); });
+    const showPlugins = sidebar("plugins", "views", closePlugins);
+    const chat = sidebar("chat", "show-chat", () => chat(false));
+    get("show-chat").onchange = event => {
+        if (event.target.checked) closePlugins();
+        chat(event.target.checked);
+        if (event.target.checked && !compact.matches) get("prompt").focus();
+    };
+    compact.addEventListener("change", () => { view(active); resize(); });
     viewport?.addEventListener("resize", resize);
     viewport?.addEventListener("scroll", resize);
     view(active); resize();
-    return {view, plugins};
+    return {view, chat, plugins(value) { if (value) chat(false); showPlugins(value); }};
 }

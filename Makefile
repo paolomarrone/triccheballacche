@@ -149,7 +149,7 @@ $(NATIVE_PROGRAMS) $(NATIVE_TESTS): $(NATIVE_RESOURCES)
 
 build/cli$(EXE): build/obj/native/native/cli.o build/obj/native/player.o build/obj/native/native/export.o $(SCORE_OBJECTS) build/obj/native/audio.o
 build/gui$(EXE): $(PORTMIDI)/build/libportmidi.a
-build/gui$(EXE): $(addprefix build/obj/native/,$(GUI_LOOP) $(WEBVIEW_OBJECTS)) $(GUI_RUNTIME)
+build/gui$(EXE): $(addprefix build/obj/native/,$(GUI_LOOP) $(WEBVIEW_OBJECTS) $(PLATFORM)/keyring.o) $(GUI_RUNTIME)
 build/gui$(EXE): $(addprefix build/obj/native/,native/midi.o native/gui.o native/prepare.o native/files.o native/controls.o native/assets.o player.o audio.o vendor/webui.o vendor/civetweb.o) $(SCORE_OBJECTS) $(VIEW_OBJECTS) $(UI_OBJECTS)
 build/tools/perone-host$(EXE): build/obj/native/tools/perone-host.o $(PLUGIN_OBJECTS) build/obj/native/audio.o
 build/gui$(EXE) build/test/webview$(EXE): private LDLIBS += $(WEBVIEW_LIBS)
@@ -457,6 +457,10 @@ test-browser: test-web
 
 test-live: gui test-web
 	node test/live-editor.mjs
+
+.PHONY: test-chat
+test-chat: gui test-web
+	node test/chat.mjs
 
 # Production bundles must already contain their separately compiled wasm32 binaries.
 test-polpo-web: build/web/offline.mjs build/web/player.mjs | build/test

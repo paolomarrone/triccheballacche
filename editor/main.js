@@ -4,6 +4,7 @@ import {settings} from "./settings.js";
 import {files} from "./files.js";
 import {codeEditor} from "./code.js";
 import {workspace} from "./workspace.js";
+import {chat} from "./chat.js";
 
 const byId = id => document.getElementById(id);
 const path = byId("path"), views = byId("views"), errors = byId("errors");
@@ -47,9 +48,13 @@ function cursor() {
 
 function update() {
     preferences.status(ready && !busy, {audio, prepared});
+    const preview = assistant.status({
+        path: path.value, source: code.value, active: prepared ? tracedSource : undefined, activePath: tracedPath,
+        enabled: ready && !busy, pending: !!pending, playing, live, time: tracking() ? seconds : undefined
+    });
     controls?.status(prepared, busy);
     projection.status(prepared, busy);
-    for (const id of ["open", "save", "play", "views"]) byId(id).disabled = !ready || busy;
+    for (const id of ["open", "save", "play", "views", "show-chat"]) byId(id).disabled = !ready || busy;
     const play = byId("play"), op = transportAction();
     let label = "Play";
     if (op === "stop") label = monitorOnly ? "Stop monitoring" : "Stop";
@@ -62,7 +67,8 @@ function update() {
     code.readOnly(!ready || busy);
     text("modified", dirty() ? "●" : "");
     text("state", !ready ? "Connecting…" : busy ? "Please wait…" : !audio ? "Audio off" : !playing ? (monitorOnly ? "Monitoring" : "Ready") :
-        pending ? "Playing · revision queued" : tracking() ? `Playing${partial ? " · partial origins" : ""}` : "Playing · tracking paused");
+        pending ? "Playing · revision queued" : preview ? "Playing · preview" :
+        tracking() ? `Playing${partial ? " · partial origins" : ""}` : "Playing · tracking paused");
     cursor();
     document.title = `${dirty() ? "* " : ""}${savedPath ? savedPath + " · " : ""}triccheballacche`;
     code.mark(playing && tracking() ? frames.filter(frame => frame[0] === tracedPath).map(frame => frame[1]) : []);
@@ -127,7 +133,7 @@ function request(op, ...args) {
     return result;
 }
 
-async function action(op, entry = path.value, file) {
+async function action(op, entry = path.value, {file, source, restart = false} = {}) {
     if (!ready || busy) return;
     const opening = op === "open" || op === "import";
     if (opening && dirty() && !confirm("Open another file and discard unsaved changes?")) return;
@@ -139,14 +145,16 @@ async function action(op, entry = path.value, file) {
         await queue;
         if (op === "play" && needsEvaluation()) op = "run";
         const evaluating = op === "run" || op === "prepare";
-        const updating = evaluating && live && playing && entry === tracedPath;
+        const updating = evaluating && !restart && live && playing && entry === tracedPath;
         if ((opening || evaluating || op === "save") && !entry.trim()) throw Error("Enter a score path.");
         if (evaluating || op === "play" || op === "seek") frames = [];
         if (file?.size > 8 * 1024 * 1024) throw Error("Score too large (at most 8 MiB)");
-        const source = file ? new Uint8Array(await file.arrayBuffer()) : evaluating || op === "save" ? code.value : "";
+        if (file) source = new Uint8Array(await file.arrayBuffer());
+        else source ??= evaluating || op === "save" ? code.value : "";
         const result = op === "stop" && monitorOnly
             ? await request("audio", 0)
             : await request(updating ? "update" : op, entry, source);
+        if (evaluating) edited = false;
         if (evaluating && result.queued) {
             pending = {source, path: result.path};
         } else if (evaluating) {
@@ -155,14 +163,17 @@ async function action(op, entry = path.value, file) {
             tracedPath = result.path;
             showScore(result);
         }
-        if (opening) {
+        if (opening || op === "unload") {
             // Reading or importing must succeed before releasing the current document.
-            const cleared = await request("unload");
+            const cleared = opening ? await request("unload") : result;
             tracedSource = tracedPath = undefined;
             frames = []; partial = false;
             showScore(cleared);
             views.checked = false;
             controls.show(false);
+        }
+        if (opening) {
+            assistant.clear();
             layout.view("code");
             code.load(result.text);
             edited = false;
@@ -175,6 +186,7 @@ async function action(op, entry = path.value, file) {
         // Keep Stop available after a rejected draft. Editing it offers an update again.
         if (op === "run" || op === "prepare") edited = false;
         showError(error);
+        return error;
     } finally {
         busy = false;
         update();
@@ -183,7 +195,24 @@ async function action(op, entry = path.value, file) {
 
 const preferences = settings(request, entry => action("open", entry), showError);
 const pickFile = files(request, entry => action("open", entry),
-    (file, directory) => action("import", `${directory.replace(/\/$/, "")}/${file.name}`, file));
+    (file, directory) => action("import", `${directory.replace(/\/$/, "")}/${file.name}`, {file}));
+const assistant = chat({
+    settings: () => preferences.open("chat"),
+    audition(source, before) {
+        const restart = !before.playing || !before.live || before.activePath !== path.value;
+        return action("run", path.value, {source, restart});
+    },
+    restore(before) {
+        if (!playing || !before.playing || !before.active) return action("unload");
+        if (tracedSource !== before.active || tracedPath !== before.activePath)
+            return action("run", before.activePath, {source: before.active, restart: !before.live});
+    },
+    replace(source) {
+        if (byId("chat").matches(":modal")) layout.chat(false);
+        layout.view("code");
+        code.replace(source);
+    }
+});
 
 const projection = timeline(request, origins => {
     if (!tracking()) return;
@@ -215,7 +244,7 @@ byId("time").onblur = () => { byId("time").value = seconds.toFixed(2); };
 byId("open").onclick = () => pickFile(path.value, backend.canUpload);
 for (const button of document.querySelectorAll("[data-close]")) button.onclick = () => button.closest("dialog").close();
 views.addEventListener("change", () => controls?.show(views.checked));
-window.addEventListener("pagehide", () => { code.destroy(); controls?.dispose(); backend?.close?.().catch(showError); });
+window.addEventListener("pagehide", () => { assistant.clear(); code.destroy(); controls?.dispose(); backend?.close?.().catch(showError); });
 window.addEventListener("close-request", () => {
     if (dirty() && !confirm("Close and discard unsaved changes?")) return;
     window.onbeforeunload = null;
@@ -269,6 +298,7 @@ export async function startEditor(adapter) {
     byId("save").title = backend.saveTitle;
     try {
         await backend.connect();
+        await assistant.load(backend.chatStore);
         window.onbeforeunload = beforeUnload;
         ready = true;
         const result = await request("open").catch(showError);

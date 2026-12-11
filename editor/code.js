@@ -144,6 +144,16 @@ export function codeEditor(element, {change, select, keydown}) {
     return {
         get value() { return value; },
         load,
+        replace(source) {
+            const top = element.scrollTop, offset = Math.min(cursor, source.length);
+            element.focus();
+            jar.restore({start: cursor, end: cursor});
+            jar.recordHistory();
+            jar.updateCode(source);
+            jar.restore({start: offset, end: offset});
+            jar.recordHistory();
+            element.scrollTop = top;
+        },
         readOnly,
         position() {
             const before = value.slice(0, cursor).split("\n");

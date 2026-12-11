@@ -14,7 +14,8 @@ EM_JS(int, plugin_binary_available, (const char *name), {
 	return file.exists && FS.isFile(file.object.mode);
 });
 // clang-format on
-char *plugin_settings_path(void) {
+char *settings_path(const char *name) {
+	(void)name;
 	return NULL;
 }
 void scan_plugins_clear(void) {

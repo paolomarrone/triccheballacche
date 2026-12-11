@@ -5,6 +5,7 @@
 #include "util.h"
 #include "score_view_json.h"
 #include "files.h"
+#include "keyring.h"
 #include "prepare.h"
 #include "midi.h"
 #include "discovery.h"
@@ -197,6 +198,36 @@ static void reply(
 	json_print(&json, "}");
 	webui_return_string(event, json.failed ? "{\"error\":\"Out of memory\"}" : json.data);
 	free(json.data);
+}
+
+// Stay on the WebUI worker. Unlocking the keyring may wait for a user prompt.
+static void chat_settings(webui_event_t *event) {
+	const char *op = webui_get_string_at(event, 0);
+	const char *arg = webui_get_string_at(event, 1);
+	const char *reply = "";
+	char *data = NULL;
+	if (!strcmp(op, "load")) {
+		char *path = settings_path("chat.json");
+		if (path) {
+			file_read(path, &data);
+			free(path);
+		}
+		reply = data ? data : "{}";
+	} else if (!strcmp(op, "save")) {
+		if (webui_get_size_at(event, 1) <= 16384 && !settings_save("chat.json", arg))
+			reply = "ok";
+	} else if (!strcmp(op, "remember") || !strcmp(op, "forget")) {
+		if (!keyring_write(!strcmp(op, "forget") ? NULL : arg))
+			reply = "ok";
+	} else if (!strcmp(op, "key") && *arg && !strchr(arg, '\n')) {
+		// Check the endpoint stored inside the credential, independent of chat.json.
+		data = keyring_read();
+		size_t n = strlen(arg);
+		if (data && !strncmp(data, arg, n) && data[n] == '\n')
+			reply = data + n + 1;
+	}
+	webui_return_string(event, reply);
+	free(data);
 }
 
 static void command(Editor *editor, webui_event_t *event) {
@@ -493,6 +524,7 @@ int main(int argc, char **argv) {
 		return 1;
 	}
 	webui_bind(window, "command", request);
+	webui_bind(window, "chatSettings", chat_settings);
 	webui_set_file_handler(window, assets_read);
 	webui_set_size(window, 1000, 760);
 	webui_set_icon_file(window, "editor/icon.svg");

@@ -8,6 +8,24 @@ import {addFile, loadProject, checkedText, readScore} from "./host.js";
 
 export const saveLabel = "Download", saveTitle = "Download a copy of the score · Ctrl+S";
 export const canUpload = true;
+const chatPrefs = "triccheballacche.chat", chatKey = "triccheballacche.chat.key";
+export const chatStore = {
+    label: "Keep in tab",
+    hint: "Keys kept in this tab are accessible to page scripts.",
+    load() {
+        const {url, model} = JSON.parse(localStorage.getItem(chatPrefs) || "{}");
+        const {savedFor} = JSON.parse(sessionStorage.getItem(chatKey) || "{}");
+        return {url, model, savedFor};
+    },
+    save: ({url, model}) => localStorage.setItem(chatPrefs, JSON.stringify({url, model})),
+    remember: (savedFor, key) => sessionStorage.setItem(chatKey, JSON.stringify({savedFor, key})),
+    forget: () => sessionStorage.removeItem(chatKey),
+    key(url) {
+        const {savedFor, key} = JSON.parse(sessionStorage.getItem(chatKey) || "{}");
+        return url === savedFor ? key : "";
+    }
+};
+
 const options = new URLSearchParams(location.search);
 let entry;
 const assets = new Map();

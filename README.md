@@ -212,13 +212,31 @@ Manual edits and presets affect the prepared plugin, not Janet; seek/reevaluatio
 restores score parameters. Knobs in library UIs support vertical drag, Shift for
 fine adjustment, double-click reset and numeric entry (normalized 0–1 for MDA).
 
-Settings contains Audio, Plugins and MIDI. Turn audio off to change sample rate;
-the next evaluation rebuilds the graph. Native plugin paths accept `~/`, folders
+In Settings → Audio, turn audio off to change sample rate.
+The next evaluation rebuilds the graph. Native plugin paths accept `~/`, folders
 and bundles. Apply saves and rescans; Rescan only refreshes discovery. Empty lists
 disable discovery, while explicit score paths still work. Paths also affect CLI
 lookup and, on Linux, persist in `$XDG_CONFIG_HOME/triccheballacche/settings.json`
 (default `~/.config/…`). The browser lists its published Perone catalog.
 Restart after rebuilding a loaded native plugin.
+
+### Chat
+
+In Settings → Chat, set an OpenAI-compatible Chat Completions URL, model and
+optional key. Use HTTPS or localhost and allow the editor origin via CORS.
+Each request includes the score, up to six recent exchanges with that endpoint
+and the playhead time when tracking.
+
+The model and endpoint persist in `chat.json` beside native settings or in browser
+local storage. URLs with query strings stay in memory. Keeping a key is optional.
+**Save in keyring** uses Linux Secret Service via libsecret or Windows Credential
+Manager. **Keep in tab** uses browser session storage. **Forget key** removes
+the single saved key. Use a proxy to keep provider keys off the client.
+
+Review **Diff** before **Listen**, which executes the proposed Janet code with
+the same permissions as your score. Compatible live edits switch on the grid.
+Stop first to change the graph. **Original** switches back, **Discard** drops the
+proposal and **Keep** makes one undoable edit. Save separately.
 
 ## MIDI
 
@@ -375,7 +393,7 @@ Use English for prose/comments; keep musical names. Formatting is defined by
 ```sh
 make -j4 test test-clap test-lv2 test-vst3 test-midi
 make format-check
-make test-web test-editor-ui       # Emscripten, Node.js, Chromium, native audio
+make test-web test-editor-ui test-chat  # Emscripten, Node.js, Chromium, native audio
 make test-mda test-brickworks-ui   # Also requires the production plugin library
 ```
 

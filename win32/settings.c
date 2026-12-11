@@ -3,13 +3,13 @@
 #include <stdlib.h>
 #include <string.h>
 
-char *plugin_settings_path(void) {
-	const char *root = getenv("APPDATA"), *suffix = "/triccheballacche/settings.json";
+char *settings_path(const char *name) {
+	const char *root = getenv("APPDATA"), *suffix = "/triccheballacche/";
 	if (!root || !*root)
 		return NULL;
-	char *path = malloc(strlen(root) + strlen(suffix) + 1);
+	char *path = malloc(strlen(root) + strlen(suffix) + strlen(name) + 1);
 	if (path) {
-		sprintf(path, "%s%s", root, suffix);
+		sprintf(path, "%s%s%s", root, suffix, name);
 		for (char *p = path; *p; ++p)
 			if (*p == '\\')
 				*p = '/';
