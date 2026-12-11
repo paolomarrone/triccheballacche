@@ -24,7 +24,7 @@ try {
     for (const mode of ["web", "native"]) {
         const url = mode === "web" ? `http://127.0.0.1:${server.address().port}/editor/index.html?score=${entry}&project=../${catalog}` :
             await (app = nativeEditor(entry)).url;
-        await withBrowser(async ({call, evaluate, wait, click, set, diagnostics}) => {
+        await withBrowser(async ({call, evaluate, wait, click, set, key, diagnostics}) => {
             if (mode === "web") await call("Page.addScriptToEvaluateOnNewDocument", {source: `
 window.midiSent = [];
 window.midiInput = {id: "keys", name: "Test keyboard", type: "input", state: "connected", open: async () => {}, close: async () => {}};
@@ -33,9 +33,9 @@ window.midiOutput = {id: "synth", name: "Test output", type: "output", state: "c
 Object.defineProperty(navigator, "requestMIDIAccess", {value: async () => ({
     inputs: new Map([["keys", midiInput]]), outputs: new Map([["synth", midiOutput]])})});`});
             await call("Page.navigate", {url});
-            await wait('!document.querySelector("#play")?.disabled');
+            await wait('document.querySelector("#play")?.disabled === false');
             await evaluate(`import(${JSON.stringify(mode === "web" ? "../web/editor.js" : "./native.js")}).then(backend => { window.midiBackend = backend; })`);
-            await click("#apply");
+            await key("Enter", "Enter", 2);
             await wait('document.querySelector("#timeline").dataset.revision === "1"');
             assert.equal(await evaluate('document.querySelector("#state").textContent'), "Ready");
             assert.equal(await evaluate('Number(document.querySelector("#time").value)'), 0);
@@ -101,11 +101,15 @@ Object.defineProperty(navigator, "requestMIDIAccess", {value: async () => ({
             const graph = '(def keys (daw/midi :keys)) (def synth (daw/plugin :synth "build/test/fixture.perone" {:gain 0.01})) (daw/midi-through keys synth) (daw/midi-output keys) (daw/output (daw/track synth))';
             if (await evaluate('document.querySelector("#play").getAttribute("aria-label") === "Stop"')) await click('#play[aria-label="Stop"]');
             await set("#code", graph);
-            await click("#apply");
-            await wait('!document.querySelector("#apply").disabled && document.querySelector("#settings-audio-engine").checked');
+            await click("#play");
+            await wait('!document.querySelector("#play").disabled && document.querySelector("#settings-audio-engine").checked');
             assert.equal(await evaluate('document.querySelector("#errors").textContent'), "");
             assert.equal(await evaluate('Number(document.querySelector("#time").value)'), 0);
-            assert.equal(await evaluate('document.querySelector("#state").textContent'), "Ready");
+            assert.equal(await evaluate('document.querySelector("#state").textContent'), "Monitoring");
+            await click('#play[aria-label="Stop monitoring"]');
+            await wait('document.querySelector("#state").textContent === "Audio off"');
+            await click('#play[aria-label="Play"]');
+            await wait('document.querySelector("#state").textContent === "Monitoring"');
             await click("#views");
             await wait('document.querySelector("#plugin-list .plugin")');
             await click("#settings");
@@ -126,8 +130,8 @@ Object.defineProperty(navigator, "requestMIDIAccess", {value: async () => ({
                 assert((await evaluate('midiBackend.command("midi-devices")')).devices.every(port => port.node === -1));
             }
             await click('#settings-dialog [data-close]');
-            await click("#apply");
-            await wait('!document.querySelector("#apply").disabled && document.querySelector("#settings-audio-engine").checked');
+            await click("#play");
+            await wait('!document.querySelector("#play").disabled && document.querySelector("#settings-audio-engine").checked');
             await click("#settings");
             await click("#settings-audio-tab");
             await wait('document.querySelector("#audio-rate").value === "44100" && !document.querySelector("#settings-audio-engine").disabled');

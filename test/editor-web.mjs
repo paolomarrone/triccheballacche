@@ -10,7 +10,7 @@ const downloads = await mkdtemp("build/test/editor-downloads-");
 const server = serve(0);
 await once(server, "listening");
 try {
-    await withBrowser(async ({call, evaluate, wait, click, set, diagnostics}) => {
+    await withBrowser(async ({call, evaluate, wait, click, set, key, diagnostics}) => {
         await call("Browser.setDownloadBehavior", {behavior: "allow", downloadPath: resolve(downloads)});
         await call("Emulation.setDeviceMetricsOverride", {width: 1000, height: 760, deviceScaleFactor: 1, mobile: false});
         await call("Page.navigate", {url: `http://127.0.0.1:${server.address().port}/editor/index.html?score=${encodeURIComponent(entry)}`});
@@ -39,7 +39,7 @@ try {
         await writeFile(`build/test/editor-web-${basename(entry, ".janet")}.png`, Buffer.from(screenshot.data, "base64"));
         await set("#code", "# draft\n" + source);
         assert.equal(await evaluate('document.querySelector("#marks").childElementCount'), 0);
-        await click('#play[aria-label="Stop"]');
+        await key("Escape");
         await wait('document.querySelector("#state").textContent === "Ready"');
         assert.equal(await evaluate('document.querySelector("#timeline").dataset.revision'), revision);
         const size = await evaluate('[document.querySelector("#score-canvas").width,document.querySelector("#score-canvas").height]');

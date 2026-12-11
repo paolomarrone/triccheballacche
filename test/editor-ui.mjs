@@ -203,7 +203,7 @@ try {
             assert.equal(await evaluate("fixtureFreed"), 1);
             await wait('!document.querySelector("#play").disabled');
             await key("Enter", "Enter", 2);
-            await wait(`document.querySelector("#timeline").dataset.revision !== ${JSON.stringify(revision)} && !document.querySelector("#apply").disabled`);
+            await wait(`document.querySelector("#timeline").dataset.revision !== ${JSON.stringify(revision)} && !document.querySelector("#play").disabled`);
             await wait(`${synthRoot}?.querySelector(".parameter-controls")`);
             assert.equal(await evaluate('document.querySelectorAll("#track-list [data-listen][aria-pressed=true]").length'), 0,
                 "A newly prepared score clears mute/solo");
@@ -332,7 +332,7 @@ try {
             await wait(wet);
             await click('.plugin[data-node="7"] button[aria-label="Toggle plugin window"]');
             await key("Enter", "Enter", 2);
-            await wait('!document.querySelector(".plugin-window") && !document.querySelector("#apply").disabled');
+            await wait('!document.querySelector(".plugin-window") && !document.querySelector("#play").disabled');
             assert(await evaluate(`fixtureFreed >= ${beforeClose + 2}`), "Replacing a score disposes detached views");
             assert.deepEqual(diagnostics, []);
             // Restore the saved text before leaving, so the draft confirmation is not part of this test.

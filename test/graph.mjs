@@ -332,7 +332,7 @@ try {
             const revision = await evaluate('Number(document.querySelector("#track-routing").dataset.revision)');
             const width = await mapWidth();
             await set("#code", source.replace(":gain 0.001", ":gain 0.003"));
-            await click("#apply");
+            await click('#play[aria-label="Update live score"]');
             await wait(`Number(document.querySelector('#track-routing').dataset.revision) > ${revision}`);
             assert.equal(await evaluate('document.querySelector(".routing-node[aria-pressed=true]").dataset.node'), "0",
                 "Live revisions preserve the compact map selection");
@@ -340,7 +340,7 @@ try {
             const unified = await call("Page.captureScreenshot", {format: "png"});
             await writeFile(`build/test/routing-${mode}.png`, Buffer.from(unified.data, "base64"));
             await set("#code", '(error "keep the graph")');
-            await click("#apply");
+            await click('#play[aria-label="Update live score"]');
             await wait('!document.querySelector("#errors").hidden && !document.querySelector("#play").disabled');
             assert.deepEqual(await edges(), expected, "Failed preparation preserves the last graph");
             await click('#play[aria-label="Stop"]');

@@ -103,7 +103,7 @@ try {
             await wait('!document.querySelector("#errors").hidden && !document.querySelector("#play").disabled');
             assert.equal(await evaluate('document.querySelector("#code").textContent'), draft);
             assert.equal(await evaluate('Number(document.querySelector("#timeline").dataset.revision)'), keptRevision);
-            assert.equal(await evaluate('document.querySelector("#play").getAttribute("aria-label")'), "Stop");
+            assert.equal(await evaluate('document.querySelector("#play").getAttribute("aria-label")'), "Restart with changes");
             const failedTime = await evaluate('Number(document.querySelector("#time").value)');
             await wait(`Number(document.querySelector('#time').value) > ${failedTime}`);
             await set("#examples", "examples/patterns.janet");
@@ -158,7 +158,7 @@ try {
                 assert.equal(await evaluate('document.querySelector("#path").value'), "/examples/upload 音.janet");
             }
             await unloaded();
-            await click("#apply");
+            await click("#play");
             await wait(`document.querySelector("#errors").textContent.includes(${JSON.stringify(mode === "native" ? "Selected file imports its neighbor" : "Uploaded file imports pattern")})`);
             await set("#examples", entry);
             await wait('document.querySelector("#path").value === "examples/groove.janet" && !document.querySelector("#play").disabled');
@@ -178,7 +178,7 @@ try {
             assert(await evaluate('document.querySelector("#errors").hidden'));
             const playingRevision = await evaluate('Number(document.querySelector("#timeline").dataset.revision)');
             await set("#code", original.replace("[0 1.75 2.5]", "[0 1.5 2.5]"));
-            await click("#apply");
+            await click("#play");
             await wait(`Number(document.querySelector("#timeline").dataset.revision) > ${playingRevision}`);
             assert.equal(await evaluate('document.querySelector("#play").getAttribute("aria-label")'), "Stop");
             await click('#play[aria-label="Stop"]');

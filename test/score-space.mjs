@@ -255,7 +255,7 @@ try {
             await wait('Number(document.querySelector("#score-canvas").dataset.notes) > 0 && document.querySelector("#score-canvas").dataset.automation === "10"');
             await click("#play");
             await set("#code", source.replace("(+ 60 i)", "(+ 48 i)"));
-            await click("#apply");
+            await click('#play[aria-label="Update live score"]');
             await wait(`Number(document.querySelector('#score-canvas').dataset.revision) > ${projection.revision}`);
             assert.equal(await evaluate('document.querySelector("#track-list .track-listen button").getAttribute("aria-pressed")'), "true", "Live revisions retain audition state");
             const panelHeight = await evaluate('document.querySelector("#timeline").clientHeight');

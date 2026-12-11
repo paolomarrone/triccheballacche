@@ -35,7 +35,7 @@ try {
         await withBrowser(async ({call, evaluate, click, wait, set, diagnostics}) => {
             await call("Emulation.setDeviceMetricsOverride", {width: 1100, height: 760, deviceScaleFactor: 1, mobile: false});
             await call("Page.navigate", {url});
-            await wait('!document.querySelector("#settings")?.disabled');
+            await wait('document.querySelector("#settings")?.disabled === false');
             // Direct backend probes share the bridge with the editor's status polling.
             if (mode === "native") await evaluate(`(() => {
                 const call = webui.call.bind(webui); let queue = Promise.resolve();
@@ -132,7 +132,16 @@ try {
             await writeFile(`build/test/settings-audio-${mode}.png`, Buffer.from((await call("Page.captureScreenshot", {format: "png"})).data, "base64"));
             await click("#settings-plugins-tab");
             await wait('document.querySelectorAll(".catalog-item").length === 2');
-            assert.equal(await evaluate(`document.querySelector('[data-path$="/midi.perone"] .catalog-heading small').textContent`), "Perone · MIDI");
+            assert(await evaluate('document.querySelector("#catalog-filter").hidden'));
+            const midiRow = '.catalog-item[data-path$="/midi.perone"]';
+            assert.equal(await evaluate(`document.querySelector('${midiRow} summary small').textContent`), "MIDI");
+            assert(!await evaluate(`document.querySelector('${midiRow}').open`));
+            await click(midiRow + " summary");
+            assert.match(await evaluate(`document.querySelector('${midiRow}').innerText`), /midi\.perone/);
+            await set("#catalog-search", "midi.perone");
+            assert.equal(await evaluate('document.querySelectorAll(".catalog-item:not([hidden])").length'), 1);
+            await set("#catalog-search", "");
+            assert(await evaluate(`document.querySelector('${midiRow}').open`));
             if (mode === "native") {
                 await click('#settings-dialog [data-close]');
                 const position = await evaluate('Number(document.querySelector("#time").value)');
@@ -140,6 +149,7 @@ try {
                 await wait(`Number(document.querySelector("#time").value) > ${position}`);
                 await click("#settings");
                 const revision = await evaluate('document.querySelector("#timeline").dataset.revision');
+                await click("#plugin-source-title");
                 assert.equal(await evaluate('document.querySelectorAll("#plugin-paths textarea").length'), 4);
                 assert.equal(await evaluate('document.querySelector("#plugin-paths-clap").value'), "");
                 await mkdir(`${folder}/broken.perone`);
@@ -154,15 +164,18 @@ try {
                 assert(await evaluate('document.querySelector("#settings-audio-engine").checked'), "Scan must preserve the running engine");
                 assert.equal(await evaluate('document.querySelector("#timeline").dataset.revision'), revision);
                 assert.match(await evaluate('document.querySelector("#state").textContent'), /^Playing/);
-                await set("#catalog-filter", "unavailable");
-                assert.equal(await evaluate('document.querySelectorAll(".catalog-item").length'), 1);
-                assert.match(await evaluate('document.querySelector("#catalog-list").textContent'), /broken.perone/);
+                assert.deepEqual(await evaluate('Array.from(document.querySelector("#catalog-filter").options, o => o.value)'), ["", "clap", "perone"]);
+                await click("#catalog-unavailable input");
+                assert.equal(await evaluate('document.querySelectorAll(".catalog-item:not([hidden])").length'), 1);
+                assert.match(await evaluate('document.querySelector("#catalog-list").innerText'), /broken.perone/);
+                await click("#catalog-unavailable input");
                 await set("#catalog-filter", "clap");
-                assert(await evaluate('[...document.querySelectorAll(".catalog-item")].every(row => row.textContent.includes("CLAP"))'));
+                assert(await evaluate('[...document.querySelectorAll(".catalog-item:not([hidden])")].every(row => row.textContent.includes("CLAP"))'));
                 await set("#catalog-search", "no matching plugin");
-                assert.equal(await evaluate('document.querySelectorAll(".catalog-item").length'), 0);
+                assert.equal(await evaluate('document.querySelectorAll(".catalog-item:not([hidden])").length'), 0);
+                assert.equal(await evaluate('document.querySelector("#catalog-empty").innerText'), "No matches");
                 await set("#catalog-search", "");
-                await set("#catalog-filter", "all");
+                await set("#catalog-filter", "");
                 const saved = await readFile(preferences, "utf8");
                 for (const invalid of ['{"clap":[42]}', '{"unknown":[]}', '[]', 'broken']) {
                     const result = await evaluate(`backend.command("library-save", ${JSON.stringify(invalid)})`);
@@ -195,8 +208,9 @@ try {
     app = nativeEditor(entry, env);
     await withBrowser(async ({call, evaluate, wait, click}) => {
         await call("Page.navigate", {url: await app.url});
-        await wait('!document.querySelector("#settings")?.disabled');
+        await wait('document.querySelector("#settings")?.disabled === false');
         await click("#settings");
+        await click("#plugin-source-title");
         await wait('document.querySelector("#plugin-paths-clap")');
         assert.equal(await evaluate('document.querySelector("#plugin-paths-clap").value'), `${folder}\n${missing}`);
         await writeFile(preferences, '{"plugin-paths":false}');

@@ -176,7 +176,7 @@ try {
         await set("#code", changed);
         await wait('!document.querySelector("#play").disabled');
         await key("Enter", "Enter", 2);
-        await wait(`Number(document.querySelector("#timeline").dataset.revision) > ${report.revision} && !document.querySelector("#apply").disabled`);
+        await wait(`Number(document.querySelector("#timeline").dataset.revision) > ${report.revision} && !document.querySelector("#play").disabled`);
         assert.equal(await evaluate('document.querySelector("#play").getAttribute("aria-label")'), "Play");
         assert.equal(await evaluate('Number(document.querySelector("#time").value)'), 0);
         await click("#play");

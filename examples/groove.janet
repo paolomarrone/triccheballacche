@@ -1,4 +1,4 @@
-# Move a kick or change a bass note, then press Apply to hear it on the next bar.
+# Press Play, move a kick or change a bass note, then press ↻ to hear it on the next bar.
 (import ../lib/pattern :as p)
 (import ../lib/sounds :as s)
 

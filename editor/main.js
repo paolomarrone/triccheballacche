@@ -7,9 +7,9 @@ import {workspace} from "./workspace.js";
 
 const byId = id => document.getElementById(id);
 const path = byId("path"), views = byId("views"), errors = byId("errors");
-const code = codeEditor(byId("code"), {change: update, select: cursor, keydown: shortcut});
+const code = codeEditor(byId("code"), {change: edit, select: cursor, keydown: shortcut});
 let backend, controls, ready = false, busy = false, playing = false, prepared = false, saved = "", savedPath = "", queue = Promise.resolve();
-let live = false, audio = false, pending;
+let live = false, audio = false, monitorOnly = false, edited = false, pending;
 let revision = 0, frames = [], partial = false, tracedSource, tracedPath, seconds = 0;
 const layout = workspace(() => controls?.show(false));
 
@@ -19,6 +19,17 @@ function tracking() {
 
 function needsEvaluation() {
     return !prepared || code.value !== (pending?.source ?? tracedSource) || path.value !== (pending?.path ?? tracedPath);
+}
+
+function edit() {
+    edited = true;
+    update();
+}
+
+function transportAction() {
+    if (!playing && !(monitorOnly && audio)) return "play";
+    if (edited && !pending && needsEvaluation()) return "prepare";
+    return "stop";
 }
 
 function dirty() {
@@ -38,17 +49,20 @@ function update() {
     preferences.status(ready && !busy, {audio, prepared});
     controls?.status(prepared, busy);
     projection.status(prepared, busy);
-    for (const id of ["open", "save", "apply", "play", "views"]) byId(id).disabled = !ready || busy;
-    const play = byId("play");
-    play.setAttribute("aria-label", playing ? "Stop" : "Play");
-    play.title = playing ? "Stop · Ctrl+Space / Esc" : `${needsEvaluation() ? "Apply and play" : "Play"} · Ctrl+Space`;
-    text("play", playing ? "■" : "▶");
+    for (const id of ["open", "save", "play", "views"]) byId(id).disabled = !ready || busy;
+    const play = byId("play"), op = transportAction();
+    let label = "Play";
+    if (op === "stop") label = monitorOnly ? "Stop monitoring" : "Stop";
+    if (op === "prepare") label = monitorOnly ? "Update graph" : live && path.value === tracedPath ? "Update live score" : "Restart with changes";
+    play.setAttribute("aria-label", label);
+    play.title = label + " · Ctrl+Space" + (op !== "play" ? " · Esc to stop" : "");
+    text("play", op === "play" ? "▶" : op === "prepare" ? "↻" : "■");
     byId("rewind").disabled = byId("time").disabled = !ready || busy || !prepared;
     path.disabled = !ready || busy;
     code.readOnly(!ready || busy);
     text("modified", dirty() ? "●" : "");
-    text("state", !ready ? "Connecting…" : busy ? "Please wait…" : !audio ? "Audio off" : !playing ? "Ready" :
-        pending ? "Playing · revision queued" : tracking() ? `Playing${partial ? " · partial origins" : ""}` : "Playing · tracking paused: apply code to resume");
+    text("state", !ready ? "Connecting…" : busy ? "Please wait…" : !audio ? "Audio off" : !playing ? (monitorOnly ? "Monitoring" : "Ready") :
+        pending ? "Playing · revision queued" : tracking() ? `Playing${partial ? " · partial origins" : ""}` : "Playing · tracking paused");
     cursor();
     document.title = `${dirty() ? "* " : ""}${savedPath ? savedPath + " · " : ""}triccheballacche`;
     code.mark(playing && tracking() ? frames.filter(frame => frame[0] === tracedPath).map(frame => frame[1]) : []);
@@ -72,7 +86,7 @@ function request(op, ...args) {
         const response = await backend.command(op, ...args);
         // Any command may observe a live revision. A successful Run replaces the
         // whole session; its score must not inherit the old session's queued source.
-        if ((pending || revision) && response.prepared !== false &&
+        if (revision && response.prepared !== false &&
             (!["run", "prepare"].includes(op) || response.error) &&
             Number.isInteger(response.revision) && response.revision !== revision) {
             const result = response.score ? response : await backend.command("score");
@@ -86,10 +100,12 @@ function request(op, ...args) {
             pending = undefined;
         }
         if (response.queued === false) pending = undefined;
+        else if (response.queued && !pending) pending = {}; // The native session can outlive the page.
         if (typeof response.playing === "boolean") playing = response.playing;
         if (typeof response.audio === "boolean") audio = response.audio;
         if (typeof response.prepared === "boolean") prepared = response.prepared;
         if (typeof response.live === "boolean") live = response.live;
+        if (typeof response.monitorOnly === "boolean") monitorOnly = response.monitorOnly;
         if (Number.isFinite(response.time)) {
             seconds = response.time;
             if (document.activeElement !== byId("time")) byId("time").value = seconds.toFixed(2);
@@ -122,7 +138,6 @@ async function action(op, entry = path.value, file) {
     try {
         // Prior commands may invalidate the preparation or finish a live revision.
         await queue;
-        if (op === "toggle") op = playing ? "stop" : "play";
         if (op === "play" && needsEvaluation()) op = "run";
         const evaluating = op === "run" || op === "prepare";
         const updating = evaluating && live && playing && entry === tracedPath;
@@ -130,7 +145,9 @@ async function action(op, entry = path.value, file) {
         if (["run", "prepare", "play", "seek"].includes(op)) frames = [];
         if (file?.size > 8 * 1024 * 1024) throw Error("Score too large (at most 8 MiB)");
         const source = file ? await file.text() : ["save", "run", "prepare"].includes(op) ? code.value : "";
-        const result = await request(updating ? "update" : op, entry, source);
+        const result = op === "stop" && monitorOnly
+            ? await request("audio", 0)
+            : await request(updating ? "update" : op, entry, source);
         if (evaluating && result.queued) {
             pending = {source, path: result.path};
         } else if (evaluating) {
@@ -149,12 +166,15 @@ async function action(op, entry = path.value, file) {
             controls.show(false);
             layout.view("code");
             code.load(result.text);
+            edited = false;
         }
         if (opening || op === "save") {
             path.value = savedPath = result.path;
             saved = code.value;
         }
     } catch (error) {
+        // Keep Stop available after a rejected draft. Editing it offers an update again.
+        if (op === "run" || op === "prepare") edited = false;
         showError(error);
     } finally {
         busy = false;
@@ -179,8 +199,7 @@ const projection = timeline(request, origins => {
 }, time => action("seek", time), showError);
 
 byId("save").onclick = () => action("save");
-byId("apply").onclick = () => action("prepare");
-byId("play").onclick = () => action("toggle");
+byId("play").onclick = () => action(transportAction());
 byId("rewind").onclick = () => action("seek", 0);
 byId("time").onkeydown = event => {
     if (event.key === "Enter" && !event.ctrlKey && !event.metaKey) {
@@ -203,7 +222,7 @@ window.addEventListener("close-request", () => {
     window.onbeforeunload = null;
     request("close").catch(error => { window.onbeforeunload = beforeUnload; showError(error); });
 });
-path.addEventListener("input", update);
+path.addEventListener("input", edit);
 path.addEventListener("keydown", event => {
     if (event.key === "Enter" && !event.ctrlKey && !event.metaKey) {
         event.preventDefault();
@@ -214,9 +233,9 @@ function shortcut(event) {
     if (event.defaultPrevented || document.querySelector("dialog:modal, :popover-open")) return;
     let op;
     if ((event.ctrlKey || event.metaKey) && event.key === "Enter") op = "prepare";
-    if ((event.ctrlKey || event.metaKey) && event.code === "Space") op = "toggle";
+    if ((event.ctrlKey || event.metaKey) && event.code === "Space") op = transportAction();
     if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s") op = "save";
-    if (event.key === "Escape" && playing) op = "stop";
+    if (event.key === "Escape" && (playing || (audio && monitorOnly))) op = "stop";
     if (op) {
         event.preventDefault();
         if (!event.repeat) action(op);

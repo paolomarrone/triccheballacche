@@ -28,7 +28,7 @@ try {
         {path: "build/test/missing.perone/product.json", url: "/build/test/fixture.perone/product.json"},
         {path: "build/test/missing.perone/wasm32/fixture.wasm", url: "/" + missing}
     ]));
-    await withBrowser(async ({call, evaluate, wait, click, set, diagnostics}) => {
+    await withBrowser(async ({call, evaluate, wait, click, set, key, diagnostics}) => {
         await call("Page.navigate", {url: `http://127.0.0.1:${server.address().port}/editor/index.html?score=${entry}&project=../${catalog}`});
         await wait('document.querySelector("#play")?.disabled === false');
         const downloads = path => evaluate(`performance.getEntriesByType('resource')
@@ -47,11 +47,11 @@ try {
         assert.match(await evaluate('document.querySelector(\'.catalog-item[data-path="build/test/invalid.perone"]\').textContent'), /invalid parameter range\/default/);
         await click('#settings-dialog [data-close]');
         await set("#code", source.replace(':id "fixture"', ':id "unknown"'));
-        await click("#apply");
+        await click('#play[aria-label="Restart with changes"]');
         await wait('document.querySelector("#errors").textContent.includes("plugin not found: unknown")');
         assert.equal(await evaluate('Number(document.querySelector("#timeline").dataset.revision)'), revision);
         await set("#code", source.replace(':id "fixture"', ':path "build/test/missing.perone"'));
-        await click("#apply");
+        await click('#play[aria-label="Restart with changes"]');
         await wait('document.querySelector("#errors").textContent.includes("Cannot load")');
         assert.equal(await downloads(missing), 1);
         assert.equal(await evaluate('Number(document.querySelector("#timeline").dataset.revision)'), revision);
@@ -60,13 +60,13 @@ try {
         assert.equal(await evaluate('document.querySelector("#play").getAttribute("aria-label")'), "Stop",
             "A download failure must leave the existing audio running");
         await writeFile(missing, await readFile(binary));
-        await click("#apply");
+        await key("Enter", "Enter", 2);
         await wait('!document.querySelector("#play").disabled');
         assert.equal(await evaluate('document.querySelector("#errors").textContent'), "");
         await wait(`Number(document.querySelector('#timeline').dataset.revision) > ${revision}`);
         assert.equal(await downloads(missing), 2, "Failed downloads can be retried");
         await set("#code", source);
-        await click("#apply");
+        await click('#play[aria-label="Restart with changes"]');
         await wait('!document.querySelector("#play").disabled');
         assert.equal(await evaluate('document.querySelector("#errors").textContent'), "");
         assert.equal(await downloads(binary), 1, "A previously compiled DSP is reused");

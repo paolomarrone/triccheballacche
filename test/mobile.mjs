@@ -161,6 +161,11 @@ try {
             await tap("#play");
             await wait('document.querySelector("#state").textContent.startsWith("Playing")');
             assert.equal(await evaluate('document.querySelector("#timeline").dataset.revision'), revision, "View changes do not re-evaluate the score");
+            await selectText("#code", 0);
+            await call("Input.insertText", {text: "# live edit\n"});
+            await wait('document.querySelector("#play").getAttribute("aria-label") === "Update live score"');
+            await tap("#play");
+            await wait(`Number(document.querySelector("#track-routing").dataset.revision) > ${revision}`);
             await tap('#play[aria-label="Stop"]');
             await size(844, 390);
             assert.equal((await rect("#timeline")).height, 0, "A phone in landscape still shows one view at a time");

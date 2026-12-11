@@ -34,7 +34,7 @@ try {
     await writeFile(entry, source);
     app = nativeEditor(entry, {APPDATA: resolve(directory)});
     const url = await app.url;
-    await withBrowser(async ({call, evaluate, wait, click, diagnostics}) => {
+    await withBrowser(async ({call, evaluate, wait, click, key, diagnostics}) => {
         await call("Page.navigate", {url});
         await wait('document.querySelector("#play")?.disabled === false');
         const command = (op, ...args) => evaluate(`webui.call("command", ${[op, ...args].map(JSON.stringify).join(",")}).then(JSON.parse)`);
@@ -60,8 +60,8 @@ try {
             const opened = await command("open", path);
             assert(!opened.error && opened.text === text, JSON.stringify(opened));
         }
-        await click("#apply");
-        await wait('document.querySelector("#state").textContent === "Ready" && !document.querySelector("#apply").disabled');
+        await key("Enter", "Enter", 2);
+        await wait('document.querySelector("#state").textContent === "Ready" && !document.querySelector("#play").disabled');
         const prepared = await command("status");
         assert(prepared.state.prepared && prepared.audio, JSON.stringify(prepared));
         await click("#play");

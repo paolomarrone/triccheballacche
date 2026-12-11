@@ -105,8 +105,8 @@ char *transport_json(const Transport *t, const char *op, double position, const 
 	Json json = {0};
 	json_print(&json, "{\"prepared\":%s,\"playing\":%s,\"time\":%.17g,\"revision\":%u,\"controlRevision\":%u,",
 	    t->session ? "true" : "false", t->playing ? "true" : "false", time, t->revision, t->control_revision);
-	json_print(&json, "\"queued\":%s,\"live\":%s,\"view\":%s}", t->queued.nnodes ? "true" : "false",
-	    transport_live(t) ? "true" : "false", view ? view : "null");
+	json_print(&json, "\"queued\":%s,\"live\":%s,\"monitorOnly\":%s,\"view\":%s}", t->queued.nnodes ? "true" : "false",
+	    transport_live(t) ? "true" : "false", t->session && !t->session->frames ? "true" : "false", view ? view : "null");
 	free(view);
 	if (json.failed) {
 		free(json.data);

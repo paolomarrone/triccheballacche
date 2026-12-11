@@ -2,6 +2,7 @@
 export function library(request, open, fail) {
     const byId = id => document.getElementById(id);
     const examples = byId("examples"), list = byId("catalog-list"), paths = byId("plugin-paths");
+    const format = byId("catalog-filter"), search = byId("catalog-search"), unavailable = byId("catalog-unavailable").querySelector("input");
     let data, loading, error, enabled = false, used = new Map();
     const names = {perone: "Perone", clap: "CLAP", lv2: "LV2", vst3: "VST3"};
     function element(tag, text, className) {
@@ -10,30 +11,52 @@ export function library(request, open, fail) {
         if (className) node.className = className;
         return node;
     }
-    function render() {
+    function filter() {
         if (!data) return;
-        const search = byId("catalog-search").value.toLowerCase(), filter = byId("catalog-filter").value;
-        const entries = data.plugins.filter(entry =>
-            `${entry.name} ${entry.path} ${entry.id || ""} ${entry.format}`.toLowerCase().includes(search) &&
-            (filter === "all" || (filter === "unavailable" ? entry.error : entry.format === filter)));
+        const query = search.value.trim().toLowerCase();
+        let matches = 0;
+        data.plugins.forEach((entry, i) => {
+            const show = (!format.value || format.value === entry.format) && (!unavailable.checked || entry.error) &&
+                `${entry.name} ${entry.path} ${entry.id || ""} ${entry.format}`.toLowerCase().includes(query);
+            list.children[i].hidden = !show;
+            if (show) ++matches;
+        });
+        byId("catalog-empty").hidden = matches > 0;
+        byId("catalog-empty").textContent = data.plugins.length ? "No matches" : "No plugins";
+    }
+    function usage() {
+        data?.plugins.forEach((entry, i) => {
+            const count = used.get(entry.id ? `${entry.path}\n${entry.id}` : entry.path);
+            list.children[i].querySelector(".catalog-use").textContent = count ? ` · ${count} in use` : "";
+        });
+    }
+    function catalog() {
+        const previous = format.value, formats = [...new Set(data.plugins.map(entry => entry.format))].sort();
+        format.replaceChildren(new Option("All formats", ""), ...formats.map(key => new Option(names[key] || key, key)));
+        if (formats.length > 1 && formats.includes(previous)) format.value = previous;
+        format.hidden = formats.length < 2;
+        const failed = data.plugins.filter(entry => entry.error).length;
+        unavailable.parentElement.hidden = !failed;
+        if (!failed) unavailable.checked = false;
+        byId("catalog-title").textContent = `${data.plugins.length - failed} available${failed ? ` · ${failed} unavailable` : ""}`;
         list.replaceChildren();
-        for (const entry of entries) {
-            const row = element("div", "", "catalog-item"), heading = element("div", "", "catalog-heading");
+        for (const entry of data.plugins) {
+            const row = element("details", "", "catalog-item"), heading = element("summary", "", "catalog-heading");
             row.dataset.path = entry.path;
             row.dataset.available = String(!entry.error);
-            const count = used.get(entry.id ? `${entry.path}\n${entry.id}` : entry.path);
             const status = entry.error ? "Unavailable" : entry.kind;
-            heading.append(element("span", entry.name),
-                element("small", `${names[entry.format] || entry.format} · ${status}${count ? ` · ${count} in use` : ""}`));
+            const info = element("small", [format.hidden ? "" : names[entry.format] || entry.format, status,
+                !entry.error && entry["ui-error"] ? "GUI unavailable" : ""].filter(Boolean).join(" · "));
+            info.append(element("span", "", "catalog-use"));
+            const name = entry.name && entry.name !== entry.path ? entry.name : entry.path.split(/[/\\]/).pop();
+            heading.append(element("span", name), info);
             row.append(heading, element("div", entry.path, "catalog-path"));
             if (entry.id) row.append(element("div", entry.id, "catalog-path"));
-            const note = entry.error || (entry["ui-error"] && `GUI unavailable: ${entry["ui-error"]}`);
+            const note = entry.error || entry["ui-error"];
             if (note) row.append(element("div", note, "catalog-note"));
             list.append(row);
         }
-        if (!entries.length) list.append(element("p", data.plugins.length ? "No matches" : "No plugins", "settings-note"));
-        const unavailable = data.plugins.filter(entry => entry.error).length;
-        byId("catalog-title").textContent = `${data.plugins.length - unavailable} available${unavailable ? ` · ${unavailable} unavailable` : ""}`;
+        usage(); filter();
     }
     const lines = input => [...new Set(input.value.split("\n").map(line => line.trim()).filter(Boolean))];
     const inputs = () => [...paths.querySelectorAll("textarea")];
@@ -70,7 +93,7 @@ export function library(request, open, fail) {
             row.append(label, body); paths.append(row);
         }
         byId("plugin-path-actions").hidden = !data.editable;
-        byId("plugin-source-title").textContent = data.editable ? "Paths" : "Catalog";
+        byId("plugin-source-title").textContent = data.editable ? "Search paths" : "Catalog URL";
         byId("plugin-path-help").hidden = !data.editable;
         byId("plugin-path-help").textContent = "One path per line; blank disables discovery.";
         byId("settings-location").textContent = data.settingsPath || "";
@@ -88,7 +111,7 @@ export function library(request, open, fail) {
                 data = {...result, plugins};
                 examples.length = 1;
                 for (const path of scores.sort()) examples.add(new Option(path.replace(/^examples\//, ""), path));
-                sources(); render();
+                sources(); catalog();
                 if (data.settingsError) error = `Cannot read settings: ${data.settingsError}. Apply to save the paths shown.`;
             } catch (cause) { error = cause; }
             finally { loading = undefined; if (error) fail(error); status(); }
@@ -96,7 +119,7 @@ export function library(request, open, fail) {
         status();
         return loading;
     }
-    byId("catalog-search").oninput = byId("catalog-filter").onchange = render;
+    search.oninput = format.onchange = unavailable.onchange = filter;
     byId("plugin-refresh").onclick = () => load("library-refresh");
     byId("plugin-apply").onclick = () => {
         const selected = {};
@@ -125,7 +148,7 @@ export function library(request, open, fail) {
                 const key = node.product?.id ? `${node.bundle}\n${node.product.id}` : node.bundle;
                 used.set(key, (used.get(key) || 0) + 1);
             }
-            render();
+            usage();
         }
     };
 }

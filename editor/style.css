@@ -129,7 +129,7 @@ dialog h3 { margin: 0 0 8px; font-size: 12px; font-weight: 600; }
 .settings-actions button:hover:not(:disabled) { background: var(--active); }
 .settings-actions button:disabled { color: var(--muted); opacity: .5; }
 #plugin-refresh { margin-left: auto; }
-.catalog-tools input { flex: 1; min-width: 120px; }
+.catalog-tools input[type=search] { flex: 1; min-width: 120px; }
 .catalog-tools select { max-width: 140px; }
 .settings-switch { display: flex; gap: 8px; align-items: center; }
 .settings-switch input { accent-color: var(--accent); }
@@ -137,9 +137,16 @@ dialog h3 { margin: 0 0 8px; font-size: 12px; font-weight: 600; }
 .settings-info dt { color: var(--muted); }
 .settings-info dd { margin: 0; overflow-wrap: anywhere; }
 #settings-error { margin: 0; padding: 8px 14px; border-top: 1px solid var(--border); color: light-dark(#a32e20, #ff9b8e); overflow-wrap: anywhere; }
-.catalog-item { padding: 7px 0; border-top: 1px solid var(--border); }
+.catalog-item { border-top: 1px solid var(--border); }
+.catalog-item summary { padding: 7px 0; cursor: pointer; }
+.catalog-item summary::before { content: "▸"; color: var(--muted); }
+.catalog-item[open] summary::before { content: "▾"; }
+.catalog-item summary > span { flex: 1; overflow-wrap: anywhere; }
+.catalog-item[open] { padding-bottom: 7px; }
+.catalog-tools label { display: flex; align-items: center; }
 .catalog-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
 .catalog-heading small { color: var(--muted); white-space: nowrap; }
+.catalog-item small { white-space: normal; text-align: right; }
 .catalog-note { margin-top: 3px; font-size: 12px; overflow-wrap: anywhere; color: var(--muted); }
 #file-location { display: flex; gap: 5px; padding: 8px; border-bottom: 1px solid var(--border); }
 #file-directory { flex: 1; min-width: 0; font-family: monospace; }

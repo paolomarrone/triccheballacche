@@ -115,7 +115,7 @@ try {
             await click("#play");
             const revision = await evaluate('Number(document.querySelector("#timeline").dataset.revision)');
             await set("#code", source.replace(":gain 0.03", ":gain 0.02"));
-            await click("#apply");
+            await click('#play[aria-label="Update live score"]');
             await wait(`Number(document.querySelector('#timeline').dataset.revision) > ${revision}`);
             await open();
             assert.deepEqual(await selected(), ["1:1", "2:1"], "Multiple selections survive live revisions");

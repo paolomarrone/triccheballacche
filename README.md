@@ -50,7 +50,7 @@ make -j4 gui library
 ```
 
 Both editors open [Groove](examples/groove.janet) by default. Press Play, change
-a kick or a bass note and press Apply to hear the change on the next bar.
+a kick or a bass note and press ↻ to hear the change on the next bar.
 
 `--serve` uses a browser to control the **native** engine; audio and plugin windows
 remain on the server machine. It survives page reloads and tab closure; Ctrl+C
@@ -144,8 +144,8 @@ Run `./build/cli --play score.janet` or `./build/gui score.janet`. Imports are
 relative to the score; plugin paths are relative to the host's working directory.
 For a finite score, use `(daw/score pattern {:duration 30})`; export with
 `./build/cli score.janet renders/score.wav`. A graph without scheduled events needs
-neither `daw/score` nor `daw/end`: Apply lets you play MIDI and adjust plugins with
-the timeline stopped. WAV export requires a positive duration.
+neither `daw/score` nor `daw/end`. Play enables MIDI and plugin monitoring for
+that graph, and Stop switches it off. WAV export requires a positive duration.
 
 - **Graph:** `daw/plugin` creates an instance, `daw/through` connects an effect,
   `daw/mix` combines signals and `daw/output` selects the output. `daw/track` adds
@@ -177,8 +177,8 @@ files. A web reload restores published files.
 
 | Control | Behavior |
 | --- | --- |
-| Apply · Ctrl/Command+Enter | Evaluate code/imports and enable audio. Preserve stopped/playing state. |
-| Play/Stop · Ctrl/Command+Space | Evaluate changed code before playing; stop holds position and releases sequenced notes. Esc also stops. MIDI and effect tails remain active. |
+| ▶ / ↻ / ■ · Ctrl/Command+Space | Play from rest, apply edits during playback, or stop. Esc stops even with unapplied edits. Stopping a timeline holds position and keeps MIDI and effect tails active. |
+| Ctrl/Command+Enter | Evaluate the code and its imports while keeping the transport stopped or playing. |
 | Ruler / time field | Seek, resetting DSP history and restoring controls. Spanning notes restart on Play. |
 | Follow | Keep the playhead visible. |
 | Automation | Show/hide curves; each lane's checklist selects parameters. Audio automation is unaffected. |
@@ -189,11 +189,12 @@ files. A web reload restores published files.
 
 Opening a file stops playback and unloads the previous score once the new file
 has been read. Cancelling the picker or failing to read the file preserves the
-current session. Apply prepares the new score, and Play starts it. During
-playback, Apply queues `daw/score` revisions on the next beat grid (`:quantum`,
-default 4). Use stable keyword identities for plugins. Graph, identities, tempo,
-duration and plugin configurations must match; stop before changing them.
-Errors leave current music running; stop or seek cancels queued revisions.
+current session. Play prepares and starts the new score. During playback, ↻
+restarts an absolute timeline or queues a `daw/score` revision on the next beat
+grid (`:quantum`, default 4). Live revisions require stable plugin identities
+and matching graph, tempo, duration and plugin configurations. Stop before
+changing those. Errors leave the current music running. Stop or seek cancels a
+queued revision.
 Score preparation has a one-minute time limit in both native and web editors.
 
 In 2D, drag or Shift+wheel pans time, wheel zooms time, and Ctrl/Command+wheel
@@ -212,7 +213,7 @@ restores score parameters. Knobs in library UIs support vertical drag, Shift for
 fine adjustment, double-click reset and numeric entry (normalized 0–1 for MDA).
 
 Settings contains Audio, Plugins and MIDI. Turn audio off to change sample rate;
-the next Play/Apply rebuilds the graph. Native plugin paths accept `~/`, folders
+the next evaluation rebuilds the graph. Native plugin paths accept `~/`, folders
 and bundles. Apply saves and rescans; Rescan only refreshes discovery. Empty lists
 disable discovery, while explicit score paths still work. Paths also affect CLI
 lookup and, on Linux, persist in `$XDG_CONFIG_HOME/triccheballacche/settings.json`
@@ -221,7 +222,7 @@ Restart after rebuilding a loaded native plugin.
 
 ## MIDI
 
-Connect devices to score nodes in Settings → MIDI. Apply enables monitoring
+Connect devices to score nodes in Settings → MIDI. Ctrl/Command+Enter enables monitoring
 without starting the timeline. Turning audio off releases device-held notes;
 new graphs clear bindings, live revisions retain them. Native Refresh disconnects
 ports and rescans. Bindings are session-only. Native uses PortMidi; browsers use
