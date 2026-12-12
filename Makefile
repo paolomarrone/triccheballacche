@@ -137,8 +137,8 @@ $(filter-out build/test/score_view$(EXE),$(NATIVE_PROGRAMS) $(NATIVE_TESTS)): pr
 
 build/obj/native/test/%.o: override CFLAGS += -UNDEBUG
 $(addprefix build/obj/native/,score_janet.o script.o trace.o native/files.o native/prepare.o tools/perone-host.o test/dsp.o test/daw.o test/routing.o test/plugins.o test/ui.o): | $(JANET)/Makefile
-build/obj/native/script.o: build/generated/perone.inc build/generated/plugin.inc build/generated/library.inc
-build/obj/native/score_janet.o: build/generated/daw.inc
+SCRIPT_INCLUDES = $(addprefix build/generated/,daw.inc perone.inc plugin.inc library.inc)
+build/obj/native/script.o: $(SCRIPT_INCLUDES)
 $(addprefix build/obj/native/,audio.o player.o native/cli.o native/export.o native/gui.o tools/perone-host.o test/player.o): $(MINIAUDIO)
 WEBUI_OBJECTS = $(addprefix build/obj/native/,native/gui.o native/controls.o native/assets.o native/chatgpt.o native/versions.o test/webview.o)
 $(WEBUI_OBJECTS): override CPPFLAGS += -I$(WEBUI)/include
@@ -395,8 +395,7 @@ build/obj/web-player/%.o: %.c Makefile | $(JANET)/Makefile
 	$(EMCC) $(CPPFLAGS) $(CFLAGS) $(WEB_FLAGS) -MMD -MP -c $< -o $@
 
 $(PLAYER_OBJECTS): override WEB_FLAGS += $(PLAYER_FLAGS) -I$(dir $(MINIAUDIO))
-build/obj/web-offline/score_janet.o build/obj/web-player/score_janet.o: build/generated/daw.inc
-build/obj/web-offline/script.o build/obj/web-player/script.o: build/generated/perone.inc build/generated/plugin.inc build/generated/library.inc
+build/obj/web-offline/script.o build/obj/web-player/script.o: $(SCRIPT_INCLUDES)
 
 build/obj/web-offline/janet.o build/obj/web-player/janet.o: build/generated/janet.c Makefile
 	mkdir -p $(dir $@)

@@ -1,4 +1,6 @@
-// Catalog data is shared by Settings and the examples dropdown.
+import {scoreReference} from "./reference.js";
+
+// Settings, examples and the score reference share one scan.
 export function library(request, open, fail) {
     const byId = id => document.getElementById(id);
     const examples = byId("examples"), list = byId("catalog-list"), paths = byId("plugin-paths");
@@ -24,10 +26,13 @@ export function library(request, open, fail) {
         byId("catalog-empty").hidden = matches > 0;
         byId("catalog-empty").textContent = data.plugins.length ? "No matches" : "No plugins";
     }
+    function count(entry) {
+        return used.get(entry.id ? `${entry.path}\n${entry.id}` : entry.path);
+    }
     function usage() {
         data?.plugins.forEach((entry, i) => {
-            const count = used.get(entry.id ? `${entry.path}\n${entry.id}` : entry.path);
-            list.children[i].querySelector(".catalog-use").textContent = count ? ` · ${count} in use` : "";
+            const n = count(entry);
+            list.children[i].querySelector(".catalog-use").textContent = n ? ` · ${n} in use` : "";
         });
     }
     function catalog() {
@@ -141,6 +146,7 @@ export function library(request, open, fail) {
     };
     return {
         load,
+        reference(source, query) { return scoreReference(data, source, query, count); },
         status(value) { enabled = value; status(); },
         score(score) {
             used = new Map();

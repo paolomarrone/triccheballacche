@@ -1,11 +1,34 @@
 import assert from "node:assert/strict";
 import {execFileSync} from "node:child_process";
-import {mkdir, mkdtemp, readFile, rm, writeFile} from "node:fs/promises";
+import {appendFile, mkdir, mkdtemp, readFile, rm, writeFile} from "node:fs/promises";
 import {createServer} from "node:http";
 import {resolve} from "node:path";
 import {serve} from "./server.mjs";
 import {withBrowser} from "./chromium.mjs";
 import {nativeEditor} from "./native.mjs";
+import {scoreReference} from "../editor/reference.js";
+
+{
+    const plugin = id => ({format: "perone", id, path: "/private/" + id, inputs: [{id: "gain"}]});
+    const plugins = Array.from({length: 500}, (_, i) => plugin("other_" + i));
+    const sounds = [{format: "perone", id: "mono", name: "acid-bass", params: {cutoff: 460}}];
+    plugins.unshift(plugin("file:///private/synth"), {...plugin("broken"), error: "/private/broken"});
+    plugins.push(plugin("mono"), plugin("live"), plugin("mda_delay"));
+    const source = '(daw/plugin :bass ;s/acid-bass) # "other_0"';
+    const ref = scoreReference({plugins, sounds}, source, "Try MDA Delay", p => p.id === "live");
+    assert(ref.partial);
+    assert.deepEqual(ref.plugins.filter(p => p.inputs).map(p => p.id), ["mda_delay", "mono", "live"]);
+    assert.equal(ref.plugins[1].sounds["acid-bass"].cutoff, 460);
+    assert(!JSON.stringify(ref).includes("/private") && !ref.plugins.some(p => p.id === "broken"));
+
+    const synth = plugin("mono");
+    synth.inputs = Array.from({length: 1000}, (_, i) => ({id: "control_" + i}));
+    synth.inputs.push({id: "freq", name: "Cutoff"}, {id: "resonance"});
+    const [mono] = scoreReference({plugins: [synth], sounds}, '(daw/plugin "mono" {:resonance 3})',
+        "Lower the cutoff", () => false).plugins;
+    assert(mono.partial);
+    assert(mono.inputs.some(p => p.id === "freq") && mono.inputs.some(p => p.id === "resonance"));
+}
 
 const directory = await mkdtemp("build/test/chat-"), entry = `${directory}/score.janet`, catalog = `${directory}/catalog.json`;
 const config = resolve(directory, "config");
@@ -53,6 +76,9 @@ try {
     const paths = {perone: ["build/test/fixture.perone"], clap: [], lv2: [], vst3: []};
     await writeFile(`${config}/triccheballacche/settings.json`, JSON.stringify({"plugin-paths": paths}));
     execFileSync("node", ["web/catalog.mjs", catalog, entry, "lib", "build/test/fixture.perone"]);
+    const files = JSON.parse(await readFile(catalog, "utf8"));
+    const music = files.find(file => file.path === "lib/music.janet");
+    await appendFile(resolve(directory, music.url), '\n(defn probe [] "body-only")\n(defn hidden :private "private-doc" [] nil)\n');
     for (const mode of ["web", "native"]) {
         if (mode === "native") app = nativeEditor(entry, env);
         const url = app ? await app.url : `http://127.0.0.1:${server.address().port}/editor/index.html?score=${entry}&project=../${catalog}`;
@@ -97,7 +123,24 @@ try {
             assert.equal(last.auth, "Bearer secret");
             assert.equal(last.model, "test");
             assert(last.stream && !JSON.stringify(last.messages).includes("secret"));
-            assert.equal(JSON.parse(last.messages.at(-1).content).score, source);
+            const first = JSON.parse(last.messages.at(-1).content);
+            assert.equal(first.score, source);
+            const {api, plugins} = first.reference;
+            assert(api.some(line => line.startsWith("(daw/note node seconds duration pitch &opt velocity channel)")));
+            assert(api.some(line => line.startsWith("(pattern/loop pattern)")));
+            assert(api.some(line => line.startsWith("(music/degree root intervals n)")));
+            assert(!api.some(line => line.includes("daw/check-command")));
+            if (mode === "web") {
+                assert(api.some(line => line.startsWith("(music/probe)")));
+                assert(!api.some(line => /body-only|private-doc/.test(line)));
+            }
+            assert.equal(plugins.length, 1);
+            assert.equal(plugins[0].id, "fixture");
+            assert.deepEqual(plugins[0].inputs, [
+                {id: "gain", name: 'Intensity "音"', unit: "linear", min: 0, max: 1, default: 0.5, choices: {Silent: 0, Full: 1}},
+                {id: "mode", name: "mode", min: 0, max: 3, default: 0, integer: true}
+            ]);
+            assert(!JSON.stringify(first.reference).includes("build/test"));
 
             if (app) {
                 const prefs = JSON.parse(await readFile(`${config}/triccheballacche/chat.json`, "utf8"));

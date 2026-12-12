@@ -20,7 +20,9 @@
   (daw/info node)
   (daw/products node))
 
-(defn daw/parameter [parameters key]
+(defn daw/parameter
+  "Look up a description in daw/info by keyword or index."
+  [parameters key]
   (def p
     (if (and (number? key) (= key (math/floor key)) (<= 0 key) (< key (length parameters)))
       (parameters key)
@@ -28,7 +30,7 @@
   (or p (error (string "unknown parameter " key))))
 
 (defn daw/plugin
-  "Instantiate a plugin reference. An optional leading keyword gives the node a stable live identity."
+  "Pass a plugin reference or path, then optional initial parameters. A leading keyword gives a stable live identity."
   [id-or-path & args]
   (def named (keyword? id-or-path))
   (assert (<= (length args) (if named 2 1)) "too many plugin arguments")
@@ -46,36 +48,42 @@
   (put daw/products id (plugin :product))
   id)
 
-(defn daw/track [source &opt options]
+(defn daw/track
+  "Make a mixer lane with optional :name, :id, :effects [nodes...], :gain 0..4 and :pan -1..1."
+  [source &opt options]
   (def id (native/track source options))
   (put daw/nodes id daw/mixer-parameters)
   id)
 
-(defn daw/master [signal &opt options]
+(defn daw/master
+  "Make a master mixer with the same options as daw/track."
+  [signal &opt options]
   (def id (native/master signal options))
   (put daw/nodes id daw/mixer-parameters)
   id)
 
-(def daw/midi-event native/midi-event) # (node seconds [status data...]); controller messages only.
-(def daw/midi native/midi) # (&opt id); a reusable MIDI stream, without a device dependency.
-(def daw/midi-through native/midi-through) # (source target); merges/forks independently of audio.
-(def daw/midi-output native/midi-output) # (node); keep a MIDI output that does not reach the audio output.
-(def daw/through native/through)
-(def daw/output native/output)
+(def daw/midi-event "(daw/midi-event node seconds [status data...]) Controller messages only." native/midi-event)
+(def daw/midi "(daw/midi &opt id) Create a reusable MIDI stream." native/midi)
+(def daw/midi-through "(daw/midi-through source target) Connect MIDI independently of audio." native/midi-through)
+(def daw/midi-output "(daw/midi-output node) Keep a MIDI output outside the audio path." native/midi-output)
+(def daw/through "(daw/through signal effect) Route audio through an effect and return its handle." native/through)
+(def daw/output "(daw/output signal) Select the final audio output." native/output)
 
 (defn daw/mix
-  "Sum signals into a stereo mixer. Reusing a signal shares its audio, including DSP state."
+  "Sum signals into a stereo mixer with optional :id, :gain and :pan. Reusing a signal shares its DSP state."
   [signals &opt options]
   (def id (native/mix signals options))
   (put daw/nodes id daw/mixer-parameters)
   id)
 
-(defn daw/param [node time parameter value]
+(defn daw/param
+  "Set a parameter by keyword or index at time in seconds."
+  [node time parameter value]
   (def p (daw/parameter (daw/info node) parameter))
   (native/param node time (p :index) (plugin/value p value)))
 
-(def daw/note native/note)
-(def daw/end native/end)
+(def daw/note "(daw/note node seconds duration pitch &opt velocity channel) Duration in seconds. Defaults to velocity 100 and channel 0." native/note)
+(def daw/end "(daw/end seconds &opt options) Seal an absolute timeline. Export with :format :float or :pcm16 and :normalize 0..1." native/end)
 
 (defn- daw/check-command [command]
   (assert (indexed? command) "expected an event command")

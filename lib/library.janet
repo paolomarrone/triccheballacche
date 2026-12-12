@@ -4,6 +4,48 @@
 (def sources @[])
 (def seen @{})
 
+# Read declarations without importing or executing code from the project.
+(defn declarations [module]
+  (try (parse-all (if (= module "daw") host/daw-source (slurp (string "lib/" module ".janet"))))
+    ([err] [])))
+
+(defn reference [module]
+  (def prefix (if (= module "daw") "" (string module "/")))
+  (seq [form :in (declarations module) :when (tuple? form)
+        :let [[kind name] form header (take-until tuple? form)
+              args (get form (length header)) doc (find string? header)]
+        :when (and (symbol? name) (not (index-of :private header))
+                   (or (and (= kind 'defn) args)
+                       (and (= kind 'def) (= 4 (length form)) doc (symbol? (form 3)))))]
+    (if (= kind 'def) doc
+      (string "(" prefix (string/join (map string [name ;args]) " ") ")"
+              (if doc (string " " doc) "")))))
+
+(defn sounds []
+  (seq [form :in (declarations "sounds")
+        :when (and (tuple? form) (= (first form) 'def) (symbol? (get form 1)) (tuple? (get form 2)))
+        :let [[ref params] (form 2)]
+        :when (and (dictionary? ref) (keyword? (ref :format)) (string? (ref :id))
+                   (dictionary? params) (all keyword? (keys params)) (all plugin/finite? (values params)))]
+    {:name (string (form 1)) :format (string (ref :format)) :id (ref :id) :params params}))
+
+(defn inputs [entry]
+  (seq [p :in (entry :parameters) :when (= (p :direction) :input)
+        :let [raw (get-in entry [:product :parameters (p :index)])]
+        :when (not (raw :hidden))]
+    (def input @{:id (string (p :name)) :name (p :label)})
+    (if (raw :sampleRate)
+      (put input :sampleRate true)
+      (do
+        (put input :min (p :min))
+        (put input :max (p :max))
+        (put input :default (p :default))
+        (when (not (empty? (or (p :scale-points) {}))) (put input :choices (p :scale-points)))))
+    (when (p :integer) (put input :integer true))
+    (unless (p :automatable) (put input :automatable false))
+    (unless (empty? (p :unit)) (put input :unit (p :unit)))
+    input))
+
 (defn examples [root]
   (when (= :directory (os/stat root :mode))
     (each name (sort (os/dir root))
@@ -21,6 +63,7 @@
       (each entry (plugin/scan format path)
         (array/push plugins {:format (string format) :path (if (= format :perone) path (entry :binary))
           :id (entry :id) :name (or (get-in entry [:product :name]) path)
+          :inputs (unless (entry :error) (inputs entry))
           :error (entry :error) :ui-error (entry :ui-error)
           :kind (unless (entry :error)
             (cond
@@ -56,6 +99,7 @@
     (array/push sources {:format (string format) :paths paths :defaults defaults :roots roots}))
   (examples "examples")
   {:sources sources :settingsPath host/settings-path :settingsError settings-error :editable (not (not host/settings-path))
-   :files files :plugins plugins})
+   :api (array/concat @[] (reference "daw") (reference "pattern") (reference "music"))
+   :sounds (sounds) :files files :plugins plugins})
 
 (string (json/encode (try (catalog) ([err] {:error (string err)}))))

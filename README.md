@@ -239,7 +239,10 @@ its parent and a SHA-256 digest of the text. Identical scores share storage.
 
 Choose a provider in Settings → Chat. Each request includes the score, up to six
 recent exchanges with that account or endpoint and the playhead time when tracking.
-Chat compares edits with the last score in that conversation.
+Chat compares edits with the last score in that conversation. The provider also
+receives Janet signatures, plugin names and IDs, available sounds and the input
+parameters of plugins in use or mentioned in the score or request. Large
+catalogs are shortened. Search paths and scan errors stay local.
 
 - **ChatGPT** (native, including local `--serve`). Choose **Continue with ChatGPT**,
   authorize [plan usage](https://developers.openai.com/siwc/token-sharing-open-source)

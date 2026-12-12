@@ -2,6 +2,7 @@
 #define SCRIPT_H
 #include "plugin.h"
 #include "janet.h"
+extern const char script_daw[];
 // Synchronous setup only. script_env starts Janet; its caller must close it.
 JanetTable *script_env(unsigned sample_rate);
 void script_trace(JanetTable *env);

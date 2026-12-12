@@ -5,6 +5,7 @@ import {tmpdir} from "node:os";
 import {serve} from "./server.mjs";
 import {withBrowser} from "./chromium.mjs";
 import {nativeEditor} from "./native.mjs";
+import {scoreReference} from "../editor/reference.js";
 
 const entry = "examples/groove.janet", original = await readFile(entry, "utf8");
 const manifest = JSON.parse(await readFile("build/web/project.json", "utf8"));
@@ -62,6 +63,13 @@ try {
             await call("Page.navigate", {url});
             await wait('document.querySelector("#examples")?.disabled === false');
             await wait('document.querySelector("#path").value === "examples/groove.janet"');
+            if (mode === "web") {
+                const library = await evaluate('import("../web/editor.js").then(web => web.command("library"))');
+                const ref = scoreReference(library, original, "", () => false);
+                const bass = ref.plugins.find(p => p.sounds?.["acid-bass"]);
+                assert.equal(bass.sounds["acid-bass"].vcf_cutoff, 460);
+                assert.equal(bass.inputs.find(p => p.id === "vcf_cutoff").default, 20000);
+            }
             assert(await evaluate('["open", "save", "settings"].every(id => !document.getElementById(id).textContent.trim())'));
             assert(await evaluate('["open", "save"].every(id => document.getElementById(id).parentElement.id === "file-bar")'));
             assert.equal(await evaluate('document.querySelector("#file-tools").lastElementChild.id'), "settings");

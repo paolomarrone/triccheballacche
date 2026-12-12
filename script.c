@@ -6,6 +6,11 @@
 #include <string.h>
 
 void janet_json(JanetTable *env);
+
+const char script_daw[] =
+#include "daw.inc"
+    ;
+
 static const char perone_source[] =
 #include "perone.inc"
     ;
@@ -71,6 +76,7 @@ char *script_library(const char *settings, JanetCFunction save) {
 		return NULL;
 	Janet result;
 	char *json = NULL;
+	janet_def(env, "host/daw-source", janet_cstringv(script_daw), NULL);
 	janet_def(env, "host/save-settings", save ? janet_wrap_cfunction(save) : janet_wrap_nil(), NULL);
 	janet_def(env, "host/settings-input", settings ? janet_cstringv(settings) : janet_wrap_nil(), NULL);
 	if (!janet_dostring(env, library_source, "lib/library.janet", &result) && janet_checktype(result, JANET_STRING))

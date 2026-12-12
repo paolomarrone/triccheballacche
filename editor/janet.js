@@ -1,10 +1,10 @@
-// Lexical highlighting only; evaluation and diagnostics belong to Janet.
+// The highlighter skips ordinary symbols. Score inspection needs them too.
 const forms = new Set(`def var set defn defmacro fn if when unless cond case do let
     loop each for while repeat break continue return import use quote unquote
     quasiquote splice upscope try catch defer`.split(/\s+/));
 const number = /^[+-]?(?:(?:\d[\d_]*(?:\.[\d_]*)?|\.[\d_]+)(?:[eE][+-]?[\d_]+)?|0[xX][\da-fA-F_]+(?:\.[\da-fA-F_]*)?(?:[pP][+-]?[\d_]+)?|\d{1,2}r[\da-zA-Z_]+(?:\.[\da-zA-Z_]*)?(?:&[+-]?[\da-zA-Z_]+)?)$/;
 
-export function* janetTokens(source) {
+export function* janetTokens(source, symbols = false) {
     const symbol = /[!$%&*+\-./0-9:<=>?@A-Z^_a-z\u0080-\uffff]+/y;
     for (let i = 0; i < source.length;) {
         const start = i;
@@ -42,6 +42,6 @@ export function* janetTokens(source) {
             type = word.startsWith(":") ? "keyword" : number.test(word) ? "number" :
                 ["nil", "true", "false"].includes(word) ? "literal" : forms.has(word) ? "form" : undefined;
         }
-        if (type) yield [start, i, type];
+        if (type || symbols) yield [start, i, type || "symbol"];
     }
 }

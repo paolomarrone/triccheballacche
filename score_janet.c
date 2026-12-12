@@ -362,20 +362,13 @@ int prepare_score(Score *s, Output *cfg, const char *path, const char *source, c
 		s->error = "score requires an empty description and a valid sample rate";
 		return 1;
 	}
-	const JanetReg api[] = {{"sequence", sequence_begin, NULL}, {"cue", cue, NULL}, {"seal", seal, NULL},
-	    {"key", identity, NULL},
-	    {"plugin", plugin, "(native/plugin binary layout defaults bundle json) -> plugin handle"},
-	    {"track", track, "(native/track source &opt {:effects [...] :gain 1 :pan 0}) -> mixer handle"},
-	    {"master", master, "(native/master signal &opt options) -> mixer handle"}, {"midi-event", midi_event, NULL},
+	// Public signatures and documentation live in lib/daw.janet.
+	static const JanetReg api[] = {{"plugin", plugin, NULL}, {"key", identity, NULL}, {"track", track, NULL},
+	    {"master", master, NULL}, {"through", through, NULL}, {"mix", mix, NULL}, {"output", connect_output, NULL},
 	    {"midi", midi_source, NULL}, {"midi-through", midi_through, NULL}, {"midi-output", midi_output, NULL},
-	    {"through", through, "(native/through signal effect) -> effect handle"},
-	    {"mix", mix, "(native/mix signals &opt {:gain 1 :pan 0}) -> mixer handle"},
-	    {"output", connect_output, "(native/output signal) Select the final audio output."},
-	    {"note", note, "(daw/note plugin seconds duration pitch &opt velocity)"},
-	    {"event-count", event_count, "(native/event-count node) -> scheduled event count"}, {"project", project, NULL},
-	    {"param", parameter, "(native/param node seconds index value)"},
-	    {"end", end, "(daw/end seconds &opt {:format :float :normalize 0}) Seal the score for CLI export."},
-	    {NULL, NULL, NULL}};
+	    {"midi-event", midi_event, NULL}, {"note", note, NULL}, {"param", parameter, NULL}, {"end", end, NULL},
+	    {"sequence", sequence_begin, NULL}, {"cue", cue, NULL}, {"seal", seal, NULL},
+	    {"event-count", event_count, NULL}, {"project", project, NULL}, {NULL, NULL, NULL}};
 	current = s;
 	output = cfg;
 	projection = view;
@@ -395,10 +388,7 @@ int prepare_score(Score *s, Output *cfg, const char *path, const char *source, c
 	}
 	janet_cfuns_prefix(env, "native", api);
 	janet_def(env, "daw/script", janet_cstringv(path), NULL);
-	static const char daw_source[] =
-#include "daw.inc"
-	    ;
-	int result = janet_dostring(env, daw_source, "lib/daw.janet", NULL);
+	int result = janet_dostring(env, script_daw, "lib/daw.janet", NULL);
 	if (!result && view)
 		result = janet_dostring(env,
 		    "(import ./lib/trace :as host-trace)"
