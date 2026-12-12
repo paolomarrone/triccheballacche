@@ -9,13 +9,15 @@ typedef struct {
 	Session *session;
 	ScoreView view, queued;
 	unsigned revision, control_revision;
-	int playing;
-	double time;
+	int playing, looping;
+	double time, loop_from, loop_to;
 } Transport;
 
 // Attach a prepared session, initially stopped, and move its projection. Revisions remain
 // monotonic across runs; control_revision changes only when DSPs are replaced.
 void transport_attach(Transport *t, Session *session, ScoreView *view);
+// Retain the range in seconds across edits of the same document.
+const char *transport_loop(Transport *t, double from, double to, double enabled);
 void transport_started(Transport *t);
 // Audio must be quiescent before acknowledging Stop or Seek.
 void transport_stopped(Transport *t);

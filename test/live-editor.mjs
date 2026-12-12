@@ -124,10 +124,37 @@ try {
             for (const type of ["mousePressed", "mouseReleased"])
                 await call("Input.dispatchMouseEvent", {type, ...ruler, button: "left", clickCount: 1});
             await wait('Number(document.querySelector("#time").value) === 1');
+            const drag = async (a, b, snap = false) => {
+                const scale = await evaluate('Number(document.querySelector("#score-canvas").dataset.scale)');
+                for (const type of ["mousePressed", "mouseMoved", "mouseReleased"])
+                    await call("Input.dispatchMouseEvent", {type, x: ruler.x + ((type === "mousePressed" ? a : b) - 1) / scale,
+                        y: ruler.y, modifiers: snap ? 8 : 0, button: "left", buttons: type === "mouseReleased" ? 0 : 1});
+            };
+            const band = 'document.querySelector("#loop-range")';
+            await drag(2.07, .93, true);
+            await wait(`${band}.classList.contains("active") && ${band}.offsetWidth === 50`);
+            await drag(2, 2.5);
+            await wait(`${band}.offsetWidth === 75`);
+            await drag(1.75, 2.25);
+            await wait(`${band}.offsetLeft === 75 && ${band}.offsetWidth === 75`);
+            await drag(1.5, 2.5);
+            await wait(`${band}.offsetLeft === 125 && ${band}.offsetWidth === 25`);
+            await click("#loop");
+            await wait(`!${band}.hidden && !${band}.classList.contains("active")`);
+            await click("#loop");
+            await wait(`${band}.classList.contains("active")`);
             await click("#play");
-            await wait('Number(document.querySelector("#time").value) > 1.1');
+            await wait('Number(document.querySelector("#time").value) > 2.8');
+            await wait('Number(document.querySelector("#time").value) < 2.7');
+            assert(await evaluate('Number(document.querySelector("#time").value) >= 2.5'));
+            const loopRevision = await evaluate('Number(document.querySelector("#timeline").dataset.revision)');
+            await key("Enter", "Enter", 2);
+            await wait(`Number(document.querySelector("#timeline").dataset.revision) > ${loopRevision}`);
+            assert(await evaluate('document.querySelector("#loop").checked && document.querySelector("#time").valueAsNumber <= 3'));
+            assert(await evaluate('window.savedUI === document.querySelector(".plugin-body > div")'));
             await seek(20);
             await wait('Number(document.querySelector("#time").value) > 20');
+            assert(!await evaluate('document.querySelector("#loop").checked'));
             await wait('document.querySelector("#marks").childElementCount > 0');
 
             // Opening a readable file releases the previous session before evaluating the new document.
@@ -145,6 +172,7 @@ try {
                 assert(!await evaluate('document.querySelector("#state").textContent.includes("queued")'));
             };
             await open(invalid);
+            assert(await evaluate(`${band}.hidden`));
             await click("#play");
             await wait('document.querySelector("#errors").textContent.includes("new score error")');
             assert.equal(await evaluate('document.querySelector("#play").getAttribute("aria-label")'), "Play", "A new document must never resume the previous score");

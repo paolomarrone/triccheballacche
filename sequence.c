@@ -1,6 +1,7 @@
 #include "sequence.h"
 #include <math.h>
 #include <stdlib.h>
+#include <string.h>
 
 // Doubles represent every integer sample in this range, including on wasm32.
 static uint64_t sample(double seconds, unsigned rate) {
@@ -89,6 +90,24 @@ static void seek(Sequencer *s, uint64_t from, int history) {
 
 void sequencer_seek(Sequencer *s, uint64_t from) {
 	seek(s, from, 0);
+}
+
+// Popping only increases keys along a path from the root. An unchanged
+// entry implies its whole subtree is intact, including slots past used.
+static void restore_path(SequenceCursor *heap, const SequenceCursor *saved, size_t count, size_t i) {
+	if (i >= count || (heap[i].cue == saved[i].cue && heap[i].cycle == saved[i].cycle))
+		return;
+	heap[i] = saved[i];
+	restore_path(heap, saved, count, 2 * i + 1);
+	restore_path(heap, saved, count, 2 * i + 2);
+}
+
+void sequencer_restore(Sequencer *s, const Sequencer *snapshot, int advanced) {
+	s->used = snapshot->used;
+	if (advanced)
+		restore_path(s->heap, snapshot->heap, s->used, 0);
+	else
+		memcpy(s->heap, snapshot->heap, s->used * sizeof(SequenceCursor));
 }
 
 void sequencer_history(Sequencer *s, uint64_t from) {

@@ -1,5 +1,6 @@
 // A viewport in seconds, independent of score duration, with one bounded buffer around it.
 import {automation} from "./automation.js";
+import {loopRuler} from "./loop.js";
 import {trackGraph} from "./track-graph.js";
 
 export function timeline(request, select, inspect, seek, error) {
@@ -16,6 +17,7 @@ export function timeline(request, select, inspect, seek, error) {
     let drag, selected, trackIndex = 0;
     let listening = [], outputs = [], enabled = false;
     const changing = new Set();
+    const loop = loopRuler(request, seek, error);
     const envelopes = automation(request, changed);
     const map = trackGraph(get("track-routing"), (id, path, index) => {
         highlightTrack(index);
@@ -203,6 +205,7 @@ export function timeline(request, select, inspect, seek, error) {
         if (!width || !height) return;
         get("track-map").style.transform = `translateY(${-roll.scrollTop}px)`;
         const view = viewport(), dark = matchMedia("(prefers-color-scheme: dark)").matches;
+        loop.draw(flat, from, scale, time);
         renderer?.update({score, data, view, curves: envelopes.curves(view),
             time, playing, selected, audible, dark, flat, pitchRange,
             layout: {row, ruler, scroll: roll.scrollTop, width: width - label}});
@@ -215,6 +218,7 @@ export function timeline(request, select, inspect, seek, error) {
         row = Math.max(row, Number(getComputedStyle(panel).getPropertyValue("--min-row")));
         label = headers.hidden ? 0 : Math.min(labelWidth, Math.max(140, width - 180));
         panel.style.setProperty("--track-label", `${label}px`);
+        space.style.setProperty("--score-height", `${height}px`);
         space.style.right = `${roll.offsetWidth - width}px`;
         headers.style.width = `${label}px`;
         headers.style.height = `${Math.max(0, height - ruler)}px`;
@@ -246,8 +250,13 @@ export function timeline(request, select, inspect, seek, error) {
         // Interpolate between transport reports, but stop extrapolating if the
         // backend stalls. Audio remains the authority for musical time.
         time = playing ? Math.max(time, position + Math.min(.1, Math.max(0, now - stamp) / 1000)) : position;
-        if (score && playing && follow.checked) move(time - viewport().span * .15);
-        else draw();
+        const range = loop.active;
+        if (playing && range && position >= range.from && position < range.to) time = Math.min(time, range.to);
+        if (score && playing && follow.checked && !loop.dragging) {
+            const span = viewport().span;
+            const anchor = range && range.to - range.from <= .8 * span ? range.from : time;
+            move(anchor - span * .15);
+        } else draw();
         if (playing && !disposed) animation = requestAnimationFrame(animate);
     }
 
@@ -308,7 +317,7 @@ export function timeline(request, select, inspect, seek, error) {
         if (event.pointerType === "touch") return;
         const found = renderer?.hit(event), lane = Math.floor((y - ruler + roll.scrollTop) / row);
         const curve = flat && curveAt(x, y);
-        event.currentTarget.title = flat && y < ruler && x >= label ? "Click to seek" : curve ? curve.text :
+        event.currentTarget.title = curve ? curve.text :
             found?.note ? `Track ${found.track + 1} · ` + noteText(found.note) :
             found?.count ? `${found.count} notes · zoom in for individual notes` :
             !flat ? found ? `Track ${found.track + 1} · click to open plugins` : renderer?.help || "" :
@@ -352,10 +361,6 @@ export function timeline(request, select, inspect, seek, error) {
         beginGesture(true);
         if (moved) return;
         const [x, y] = point(event);
-        if (flat && enabled && y >= 0 && y < ruler && x >= label) {
-            seek(Math.min(score.end || Infinity, from + (x - label) * scale));
-            return;
-        }
         const curve = flat && curveAt(x, y), found = renderer?.hit(event);
         if (curve) choose(null, curve);
         else if (found && found.revision === score?.revision) {
@@ -413,14 +418,17 @@ export function timeline(request, select, inspect, seek, error) {
     }).catch(renderError);
 
     return {
-        status(prepared, busy) {
+        status({prepared, busy, loop: range, monitorOnly, queued}) {
             const value = prepared && !busy;
+            loop.status(value && !monitorOnly, range, queued);
             if (enabled === value) return;
             enabled = value;
             buttons();
         },
-        score(value, flags = []) {
-            score = value; data = selected = undefined; from = 0; latency = 0; roll.scrollTop = 0;
+        score(value, flags = [], bpm) {
+            loop.score(value.end, bpm);
+            score = value; data = selected = undefined; latency = 0; roll.scrollTop = 0;
+            if (!loop.active) from = 0;
             map.score(score);
             envelopes.score(score);
             listening = score.tracks.map((_, i) => flags[i] || 0);

@@ -135,6 +135,24 @@ try {
             for (const type of ["mousePressed", "mouseReleased"])
                 await call("Input.dispatchMouseEvent", {type, ...rulerPoint, button: "left", clickCount: 1});
             await wait('Math.abs(Number(document.querySelector("#score-canvas").dataset.time) - 2) < .05');
+            await click("#loop");
+            await wheel(3.25, {shiftKey: true});
+            await painted();
+            const loopRect = () => evaluate('document.querySelector("#loop-range").getBoundingClientRect().toJSON()');
+            const edges = await loopRect();
+            assert(edges.width > 0 && Number.isInteger(edges.left) && Number.isInteger(edges.right),
+                "Fractional scrolling keeps both loop borders on whole pixels");
+            const center = {x: (edges.left + edges.right) / 2, y: rulerPoint.y, button: "left"};
+            await call("Input.dispatchMouseEvent", {type: "mousePressed", ...center, buttons: 1});
+            for (const dx of [45, 12, 0]) {
+                await call("Input.dispatchMouseEvent", {type: "mouseMoved", ...center, x: center.x + dx, buttons: 1});
+                await painted();
+                const {left, right} = await loopRect();
+                assert.deepEqual([left, right], [edges.left + dx, edges.right + dx], "Both borders move together during the drag");
+            }
+            await call("Input.dispatchMouseEvent", {type: "mouseReleased", ...center});
+            await click("#loop");
+            await wait('document.querySelector("#loop-range").offsetHeight === document.querySelector("#loop-ruler").offsetHeight');
             await click("#follow");
             await click("#score-3d");
             await click("#score-reset");

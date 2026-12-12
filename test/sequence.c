@@ -504,7 +504,8 @@ static void *render_thread(void *context) {
 	AudioThread *audio = context;
 	float buffer[34];
 	while (!atomic_load(&audio->stop)) {
-		assert(!session_render(audio->session, buffer, 17));
+		size_t n = 17;
+		assert(!session_play(audio->session, buffer, &n) && n == 17);
 		atomic_store(&audio->position, audio->session->time);
 	}
 	return NULL;
@@ -525,6 +526,7 @@ static void test_concurrent_revisions(void) {
 	for (unsigned i = 1; i <= 100; ++i) {
 		Score next = {.sample_rate = 48000};
 		assert(!prepare_score(&next, &output, "test/concurrent.janet", code, NULL, NULL));
+		assert(!session_loop(&session, i % 2 ? i : 0, i % 2 ? i + 137 : 0, 1));
 		assert(!session_update(&session, &next, atomic_load(&audio.position) + 4096, i, NULL));
 		assert(!next.nnodes && !next.sequence.cues);
 		while (atomic_load(&session.revision) != i || atomic_load(&session.pending))
@@ -540,7 +542,103 @@ static void test_concurrent_revisions(void) {
 	puts("OK: concurrent revision publication, metadata ownership, cursor replacement and retirement");
 }
 
+static void test_cursor_restore(void) {
+	Sequence seq = {.bpm = 120, .quantum = 1};
+	for (int i = 0; i < 257; ++i) {
+		double t = (i * 13 % 47) / 100.;
+		assert(!sequence_add(&seq, (Cue){.start = t, .end = t, .period = i % 3 ? 0 : .125}));
+	}
+	Sequencer cursor = {0}, start = {0};
+	assert(!sequencer_init(&start, &seq, 48000, 127));
+	assert(!sequencer_init(&cursor, &seq, 48000, 0));
+	sequencer_restore(&cursor, &start, 0);
+	for (int n = 1; n <= 1024; n += 7) {
+		for (int i = 0; i < n; ++i)
+			sequencer_pop(&cursor);
+		sequencer_restore(&cursor, &start, 1);
+		assert(cursor.used == start.used);
+		assert(!memcmp(cursor.heap, start.heap, start.used * sizeof(*start.heap)));
+	}
+	sequencer_free(&cursor);
+	sequencer_free(&start);
+	sequence_free(&seq);
+}
+
+static void test_playback_loop(void) {
+	const char *code = "(def s (daw/plugin :s \"build/test/fixture.perone\" {:gain 0.25}))"
+	                   "(daw/output (daw/track s))"
+	                   "(daw/note s 0 0.003 60)"
+	                   "(daw/param s 0.004 :gain 0.75)"
+	                   "(daw/note s 0.005 0.004 61)"
+	                   "(daw/param s 0.007 :gain 1)"
+	                   "(daw/end 0.010)";
+	Score score = {.sample_rate = 48000};
+	Output output;
+	Session s = {0};
+	assert(!prepare_score(&score, &output, "test/loop.janet", code, NULL, NULL));
+	assert(!session_activate(&s, &score));
+	assert(session_loop(&s, 24, 24, 0) && session_loop(&s, 0, 481, 0));
+	// A lies inside a note, B cuts a different one. The event exactly at B must not run.
+	assert(!session_loop(&s, 48, 336, 0));
+	float audio[2048];
+	size_t n = 3 * 288;
+	assert(!session_play(&s, audio, &n) && n == 3 * 288 && s.time == 48 && s.clock == n);
+	for (size_t i = 0; i < n; ++i) {
+		size_t t = i % 288;
+		assert(audio[2 * i] == (t < 96 ? .25f : t < 192 ? 0 : .75f));
+	}
+	assert(!session_loop(&s, 0, 0, 1));
+	n = 1000;
+	assert(!session_play(&s, audio, &n) && n == 432 && s.time == s.frames);
+	assert(audio[2 * 288] == 1 && audio[2 * 384] == 0);
+	// A range ending at the last sample must still fill every device callback.
+	assert(!session_loop(&s, 384, 480, 1));
+	n = 401;
+	assert(!session_play(&s, audio, &n) && n == 401 && s.time == 401);
+	assert(audio[0] == 1 && audio[2 * 48] == 0 && audio[2 * 96] == 1);
+	assert(!session_monitor(&s, audio, 61) && s.time == 401);
+	// Moving the loop before the first gain event must undo the later value.
+	assert(!session_loop(&s, 48, 96, 0));
+	n = 72;
+	assert(!session_play(&s, audio, &n) && audio[0] == .25f && audio[2 * 48] == .25f);
+	session_free(&s);
+
+	// One persistent high-pass instance. A DSP reset at the seam would restart the decay.
+	const char *effect = "(def s (daw/plugin \"build/test/fixture.perone\" {:gain 1}))"
+	                     "(def f (daw/plugin \"build/test/effect.perone\" {:decay 0.5}))"
+	                     "(daw/output (daw/track s {:effects [f]})) (daw/end 1)";
+	assert(!prepare_session(&s, &output, "test/loop.janet", effect, NULL, NULL));
+	assert(!session_loop(&s, 0, 3, 0));
+	n = 16;
+	assert(!session_play(&s, audio, &n) && s.time == 1);
+	for (int i = 0; i < 16; ++i)
+		assert(audio[2 * i] == ldexpf(.5f, -i));
+	assert(!session_seek(&s, 0) && !session_render(&s, audio, 16) && s.time == 16);
+	session_free(&s);
+
+	// A live revision on an unbounded score cannot wait for an unreachable grid.
+	score.sample_rate = 48000;
+	prepare(&score, NULL, 0, 0);
+	assert(!session_activate(&s, &score));
+	uint64_t a = UINT64_C(48000) * 60000 + 4;
+	assert(!session_loop(&s, a, a + 100, 1));
+	n = 17;
+	assert(!session_play(&s, audio, &n) && s.time == a + 17 && audio[0] == .2f);
+	score.sample_rate = 48000;
+	prepare(&score, NULL, 0, 1);
+	assert(!session_update(&s, &score, s.time + 4800, 1, NULL));
+	assert(session_loop(&s, a, a + 200, 1));
+	n = 132;
+	assert(!session_play(&s, audio, &n) && s.time == a + 49 && s.clock == 149);
+	assert(audio[2 * 82] == .2f && audio[2 * 83] == .8f && !s.pending && s.revision == 1);
+	session_collect(&s);
+	session_free(&s);
+	puts("OK: sample-accurate playback loop, held notes, automation, finite end and distant live revision");
+}
+
 int main(void) {
+	test_cursor_restore();
+	test_playback_loop();
 	test_finite_projection();
 	test_concurrent_revisions();
 	test_prepared_ownership();

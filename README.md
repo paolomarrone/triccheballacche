@@ -179,13 +179,18 @@ files. A web reload restores published files.
 | --- | --- |
 | ▶ / ↻ / ■ · Ctrl/Command+Space | Play from rest, apply edits during playback, or stop. Esc stops even with unapplied edits. Stopping a timeline holds position and keeps MIDI and effect tails active. |
 | Ctrl/Command+Enter | Evaluate the code and its imports while keeping the transport stopped or playing. |
-| Ruler / time field | Seek, resetting DSP history and restoring controls. Spanning notes restart on Play. |
+| Ruler / time field | Click or enter seconds to seek. Seeking resets effects, restores controls and disables the loop if you leave its range. |
+| Loop | Drag on the 2D ruler to loop a range. Drag either edge to resize or the middle to move. Hold Shift to snap to beats. The button recalls the last range or sets four beats at the playhead. |
 | Follow | Keep the playhead visible. |
 | Automation | Show/hide curves; each lane's checklist selects parameters. Audio automation is unaffected. |
 | Routing node | Inspect its signal path in the plugin panel. Background/Escape clears selection. Routing is read-only. |
 | M / S | Mute/solo tracks and routed groups for audition. |
 | Plugin window icon | Detach controls/web UI into a floating window, fullscreen on small screens. Native-only UIs open their original window. Closing returns web controls to the panel. |
 | Plugin ↓ / ↑ | Import/export `.tbpreset.json` (up to 16 MiB). Both pause playback. |
+
+At B, playback returns to A. Notes spanning A restart and effect tails continue.
+Live edits take effect on the next grid boundary or at B, whichever comes first.
+The loop survives edits to the same score and never affects WAV export.
 
 Opening a file stops playback and unloads the previous score once the new file
 has been read. Cancelling the picker or failing to read the file preserves the

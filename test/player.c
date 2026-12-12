@@ -340,10 +340,26 @@ static void test_live_clock(void) {
 		assert(!player_seek(p, .25));
 		transport_seeked(&transport);
 		assert(transport.time == .25 && transport.view.active_from == 0);
+		assert(transport_loop(&transport, .25, .25, 1));
+		assert(transport_loop(&transport, .25, INFINITY, 1));
+		assert(!transport_loop(&transport, .25, .5, 1));
+		assert(!player_start(p));
+		transport_started(&transport);
+		uint64_t end = rates[i] / 2;
+		while (s.time + 4096 < end)
+			pump(4096);
+		pump(end - s.time);
+		assert(player_time(p) == .25 && player_status(p) == 0);
+		assert(!player_pause(p));
+		transport_stopped(&transport);
+		assert(transport.looping && transport.time == .25);
+		assert(!player_seek(p, .5));
+		transport_seeked(&transport);
+		assert(!transport.looping && transport.loop_from == .25 && transport.loop_to == .5);
 		Json json = {0};
 		transport_write(&json, &transport, "status", 123, NULL);
 		char *state = json_take(&json);
-		assert(state && strstr(state, "\"time\":0.25") && strstr(state, "\"playing\":false"));
+		assert(state && strstr(state, "\"time\":0.5") && strstr(state, "\"playing\":false"));
 		free(state);
 		player_free(p);
 		transport_detach(&transport);
@@ -354,6 +370,7 @@ static void test_live_clock(void) {
 		assert(state && strstr(state, "\"prepared\":false") && strstr(state, "\"revision\":3"));
 		free(state);
 		transport_clear(&transport);
+		assert(!transport.loop_from && !transport.loop_to);
 		assert(!transport.session && !transport.view.nnodes && !transport.queued.nnodes && transport.time == 0);
 		assert(transport.revision == 4 && transport.control_revision == 4);
 		transport_write(&json, &transport, "score", 0, NULL);

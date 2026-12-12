@@ -208,6 +208,13 @@ void transport_write(Json *json, const Transport *t, const char *op, double posi
 	double time = t->playing ? position : t->time;
 	json_print(json, "{\"prepared\":%s,\"playing\":%s,\"time\":%.17g,\"revision\":%u,\"controlRevision\":%u,",
 	    t->session ? "true" : "false", t->playing ? "true" : "false", time, t->revision, t->control_revision);
+	if (t->session && !strcmp(op, "score"))
+		json_print(json, "\"bpm\":%.17g,", session_score(t->session)->sequence.bpm);
+	if (t->loop_to)
+		json_print(json, "\"loop\":{\"from\":%.17g,\"to\":%.17g,\"enabled\":%s},", t->loop_from, t->loop_to,
+		    t->looping ? "true" : "false");
+	else
+		json_print(json, "\"loop\":null,");
 	json_print(json, "\"queued\":%s,\"live\":%s,\"monitorOnly\":%s,\"view\":", t->queued.nnodes ? "true" : "false",
 	    transport_live(t) ? "true" : "false", t->session && !t->session->frames ? "true" : "false");
 	if (score_view_needs_revision(op))

@@ -354,6 +354,11 @@ static void command(Editor *editor, webui_event_t *event) {
 		reply(event, editor, error, NULL, "", 0);
 		return;
 	}
+	if (!strcmp(op, "loop")) {
+		const char *error = transport_loop(&editor->transport, decimal(event, 1), decimal(event, 2), decimal(event, 3));
+		reply(event, editor, error, NULL, "", 0);
+		return;
+	}
 	if (!strcmp(op, "seek")) {
 		const char *error = seek_editor(editor, decimal(event, 1));
 		reply(event, editor, error, NULL, "", 0);
@@ -456,7 +461,7 @@ static void command(Editor *editor, webui_event_t *event) {
 		if (!editor->session.audio)
 			error = "Prepare a score before playing";
 		else if (!editor->transport.playing) {
-			if (editor->session.frames && editor->session.time == editor->session.frames)
+			if (!editor->transport.looping && editor->session.frames && editor->session.time == editor->session.frames)
 				error = seek_editor(editor, 0);
 			if (!error)
 				error = start_editor(editor, 1);

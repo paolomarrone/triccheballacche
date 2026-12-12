@@ -118,6 +118,17 @@ static void monitoring(void) {
 	assert(!session_render(&s, audio, 1));
 	assert(midi_pop(s.midi_out, &p) && p.frame == 768 && p.data[0] == 0xb0 && p.data[2] == 127);
 	assert(midi_pop(s.midi_out, &p) && p.frame == 768 && p.data[0] == 0x90);
+	// At B, release and restore the score's pedal and note without touching the keyboard.
+	assert(!session_midi(&s, 0, (uint8_t[]){0x92, 67, 95}, 3));
+	assert(!session_loop(&s, 12000, 24004, 1));
+	size_t n = 8;
+	assert(!session_play(&s, audio, &n) && s.time == 12005);
+	assert(midi_pop(s.midi_out, &p) && p.frame == 769 && p.data[0] == 0x92);
+	assert(midi_pop(s.midi_out, &p) && p.frame == 772 && p.data[0] == 0xb0 && p.data[2] == 0);
+	assert(midi_pop(s.midi_out, &p) && p.frame == 772 && p.data[0] == 0x80);
+	assert(midi_pop(s.midi_out, &p) && p.frame == 772 && p.data[0] == 0xb0 && p.data[2] == 127);
+	assert(midi_pop(s.midi_out, &p) && p.frame == 772 && p.data[0] == 0x90);
+	assert(!midi_pop(s.midi_out, &p));
 	session_free(&s);
 
 	// A graph with no musical sequence needs neither a duration nor a dummy loop.

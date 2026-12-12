@@ -108,6 +108,16 @@ try {
             await touch("touchEnd");
             await wait(`Math.abs(Number(document.querySelector('#time').value) - ${canceled.from + canceled.span / 2}) < .02`);
             assert.equal(await evaluate('document.querySelector("#errors").hidden'), true);
+            await wait('!document.querySelector("#loop").disabled');
+            await touch("touchStart", [[x - 60, r.y + 10]]);
+            await touch("touchMove", [[x + 59, r.y + 10]]);
+            await painted();
+            await touch("touchMove", [[x + 60, r.y + 10]]);
+            await touch("touchEnd");
+            await wait('document.querySelector("#loop").checked && document.querySelector("#loop-range").offsetWidth === 120');
+            await painted();
+            await tap("#loop");
+            await wait('!document.querySelector("#loop").checked && !document.querySelector("#loop-range").hidden');
             await tap("#view-code");
             await tap("#view-score");
             await painted();

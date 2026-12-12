@@ -12,15 +12,16 @@ static void callback(ma_device *device, void *out, const void *in, ma_uint32 fra
 		return;
 	int status = previous;
 	size_t n = 0;
-	if (!previous && s->time == s->frames) {
-		if (p->tail > frames)
-			p->tail -= frames;
-		else
-			status = 1;
-	} else if (!previous) {
-		n = s->frames - s->time < frames ? (size_t)(s->frames - s->time) : frames;
-		if (session_render(s, out, n))
+	if (!previous) {
+		n = frames;
+		if (session_play(s, out, &n))
 			status = -1;
+		else if (!n) {
+			if (p->tail > frames)
+				p->tail -= frames;
+			else
+				status = 1;
+		}
 	}
 	if (status >= 0 && atomic_load(&p->monitoring) && n < frames &&
 	    session_monitor(s, (float *)out + 2 * n, frames - n))

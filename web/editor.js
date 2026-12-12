@@ -174,7 +174,7 @@ export async function command(op, ...args) {
         catch (error) { failure += `; ${error}`; }
     }
     host._transport_collect(transport);
-    let result = {}, error = "", path = ["listen", "seek", "audio", "sample-rate"].includes(op) ? "" : args[0] || entry;
+    let result = {}, error = "", path = ["listen", "seek", "loop", "audio", "sample-rate"].includes(op) ? "" : args[0] || entry;
     try {
         if (op === "status") {
             await pollPlayer();
@@ -255,6 +255,9 @@ export async function command(op, ...args) {
             if (args[0] === 0) await pause();
             else if (args[0] === 1) await start(state.playing);
             else throw Error("Invalid audio state");
+        } else if (op === "loop") {
+            const message = host._transport_loop(transport, ...args.map(Number));
+            if (message) throw Error(host.UTF8ToString(message));
         } else if (op === "seek") {
             const seconds = Number(args[0]);
             if (!player) throw Error("Prepare a score before seeking");
@@ -267,7 +270,7 @@ export async function command(op, ...args) {
         } else if (op === "play") {
             if (!player) throw Error("Prepare a score before playing");
             if (!state.playing) {
-                if (player.duration && player.time >= player.duration) {
+                if (!state.loop?.enabled && player.duration && player.time >= player.duration) {
                     await pause();
                     await player.seek(0);
                 }

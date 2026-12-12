@@ -38,9 +38,14 @@ typedef struct {
 	float level;
 } TrackState;
 
+typedef struct Loop Loop;
+
 typedef struct {
 	Score score;
 	Sequencer cursor;
+	Loop *loop, *retired_loop;
+	int rewound;
+	_Atomic(Loop *) loop_edit;
 	uint64_t at;
 	unsigned revision;
 } Revision;
@@ -81,6 +86,10 @@ void session_cancel(Session *s);
 int session_midi(Session *s, int node, const uint8_t *data, size_t size);
 // Audio and device producer stopped. Discard queued device events and release external notes on resume.
 void session_midi_panic(Session *s);
+// Prepare a [from, to) playback range off the audio thread. Zero/zero disables it.
+const char *session_loop(Session *s, uint64_t from, uint64_t to, int playing);
+// Device playback may wrap or return a short block at the end of the score.
+int session_play(Session *s, float *stereo, size_t *frames);
 int session_render(Session *s, float *stereo, size_t frames);
 // Process the same graph without advancing the sequence. MIDI and effect tails remain active.
 int session_monitor(Session *s, float *stereo, size_t frames);

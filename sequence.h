@@ -38,6 +38,8 @@ void sequence_free(Sequence *s);
 // Prepare all cursor storage on the control thread; playback never allocates.
 int sequencer_init(Sequencer *s, const Sequence *sequence, unsigned rate, uint64_t from);
 void sequencer_seek(Sequencer *s, uint64_t from);
+// Both cursors use the same sequence. Pass advanced only after popping from this exact snapshot.
+void sequencer_restore(Sequencer *s, const Sequencer *snapshot, int advanced);
 // Last occurrence of each template strictly before from, in playback order.
 // Use shift (no repetition), then seek to resume forward iteration.
 void sequencer_history(Sequencer *s, uint64_t from);

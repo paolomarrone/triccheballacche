@@ -12,7 +12,7 @@ const byId = id => document.getElementById(id);
 const path = byId("path"), views = byId("views"), errors = byId("errors");
 const code = codeEditor(byId("code"), {change: edit, select: cursor, keydown: shortcut});
 let backend, controls, ready = false, busy = false, playing = false, prepared = false, saved = "", savedPath = "", queue = Promise.resolve();
-let live = false, audio = false, monitorOnly = false, edited = false, pending;
+let live = false, audio = false, monitorOnly = false, edited = false, pending, loop;
 let revision = 0, frames = [], partial = false, tracedSource, tracedPath, seconds = 0;
 let snapshots;
 const layout = workspace(() => controls?.show(false));
@@ -59,7 +59,7 @@ function update() {
     const preview = chatPreview || historyPreview;
     byId("show-history").disabled = !state.enabled || state.pending || assistant.pending || !currentDocument();
     controls?.status(prepared, busy);
-    projection.status(prepared, busy);
+    projection.status({prepared, busy, loop, monitorOnly, queued: !!pending});
     for (const id of ["open", "save", "play", "views", "show-chat"]) byId(id).disabled = !ready || busy;
     const play = byId("play"), op = transportAction();
     let label = "Play";
@@ -85,9 +85,9 @@ function showError(error) {
     errors.hidden = !errors.textContent;
 }
 
-function showScore({score, listening, nativeAvailable}) {
+function showScore({score, listening, nativeAvailable, bpm}) {
     revision = score.revision;
-    projection.score(score, listening);
+    projection.score(score, listening, bpm);
     controls.score(score, nativeAvailable);
     preferences.score(score);
 }
@@ -116,6 +116,7 @@ function request(op, ...args) {
         if (typeof response.playing === "boolean") playing = response.playing;
         if (typeof response.audio === "boolean") audio = response.audio;
         if (typeof response.prepared === "boolean") prepared = response.prepared;
+        if (response.loop !== undefined) loop = response.loop;
         if (typeof response.live === "boolean") live = response.live;
         if (typeof response.monitorOnly === "boolean") monitorOnly = response.monitorOnly;
         if (Number.isFinite(response.time)) {

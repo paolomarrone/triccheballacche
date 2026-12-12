@@ -16,9 +16,58 @@ unsigned session_rate(Session *s) {
 	return s->sample_rate ? s->sample_rate : DEFAULT_SAMPLE_RATE;
 }
 
+// A seek and a loop both need the musical state immediately before a sample.
+// Only a seek resets the graph. The audio thread borrows an immutable loop.
+typedef struct {
+	int node, parameter;
+	double value;
+} CueValue;
+
+typedef struct {
+	CueValue *values;
+	size_t count;
+	MidiInput *midi[MAX_NODES];
+	uint64_t next_off;
+} CueState;
+
+struct Loop {
+	uint64_t from, to;
+	Sequencer cursor;
+	CueState state;
+};
+
+static void free_cues(CueState *state) {
+	free(state->values);
+	for (int i = 0; i < MAX_NODES; ++i)
+		free(state->midi[i]);
+}
+
+static void loop_free(Loop *loop) {
+	if (loop) {
+		free_cues(&loop->state);
+		sequencer_free(&loop->cursor);
+		free(loop);
+	}
+}
+
+// Single producer and audio consumer. Clearing the edit publishes the old
+// snapshot for reclamation on the control thread.
+static void accept_loop(Revision *r) {
+	Loop *edit = atomic_load(&r->loop_edit);
+	if (edit) {
+		r->retired_loop = r->loop;
+		r->loop = edit;
+		r->rewound = 0;
+		atomic_store(&r->loop_edit, NULL);
+	}
+}
+
 static void revision_free(Revision *r) {
 	if (!r)
 		return;
+	loop_free(r->loop);
+	loop_free(r->retired_loop);
+	loop_free(r->loop_edit);
 	sequencer_free(&r->cursor);
 	score_free(&r->score);
 	free(r);
@@ -29,6 +78,8 @@ void session_collect(Session *s) {
 }
 
 void session_cancel(Session *s) {
+	if (s->active)
+		accept_loop(s->active);
 	revision_free(atomic_exchange(&s->pending, NULL));
 	session_collect(s);
 }
@@ -153,6 +204,133 @@ static void clear_device_queues(Session *s) {
 	atomic_store(&s->midi_out->failed, 0);
 }
 
+static const char *prepare_cues(CueState *state, const Score *score, Sequencer *cursor, uint64_t from, int reset) {
+	size_t total = 0;
+	for (int i = 0; i < score->nnodes; ++i)
+		total += score->nodes[i].config.nparams;
+	CueValue *values[MAX_NODES];
+	if (total && !(state->values = malloc(total * sizeof(CueValue))))
+		return "out of memory";
+	state->next_off = UINT64_MAX;
+	unsigned silenced[MAX_NODES] = {0};
+	size_t offset = 0;
+	for (int i = 0; i < score->nnodes; ++i) {
+		const Node *n = score->nodes + i;
+		values[i] = total ? state->values + offset : NULL;
+		offset += n->config.nparams;
+		for (int j = 0; j < n->config.nparams; ++j)
+			values[i][j].value = reset ? n->config.parameters[j].value : NAN;
+		if (n->config.midi >= 0 && !(state->midi[i] = calloc(1, sizeof(MidiInput))))
+			return "out of memory";
+	}
+	// A loop can jump back before the first automation event. Start automated
+	// parameters at their score defaults and leave manual controls alone.
+	if (!reset)
+		for (size_t i = 0; i < score->sequence.count; ++i) {
+			const Cue *cue = score->sequence.cues + i;
+			int node = cue->node, param = cue->parameter;
+			if (param >= 0)
+				values[node][param].value = score->nodes[node].config.parameters[param].value;
+		}
+	sequencer_history(cursor, from);
+	while (cursor->used) {
+		uint64_t end;
+		const Cue *cue = sequencer_peek(cursor, &end);
+		MidiInput *input = state->midi[cue->node];
+		if (cue->parameter == -2) {
+			if ((cue->midi[0] & 0xf0) == 0xb0 && cue->midi[1] == 64)
+				input->sustain[cue->midi[0] & 15] = cue->midi[2];
+			else
+				remember(&input->messages, cue->midi, cue->midi_size);
+		} else if (cue->parameter >= 0)
+			values[cue->node][cue->parameter].value = cue->value;
+		else {
+			// A reset DSP may generate sound by default. Establish silence once per channel,
+			// then replay only the notes spanning the destination when Play resumes.
+			unsigned channel = 1u << cue->channel;
+			if (reset && end <= from && !(silenced[cue->node] & channel)) {
+				remember(&input->messages, (uint8_t[]){0xb0 | cue->channel, 123, 0}, 3);
+				silenced[cue->node] |= channel;
+			}
+			held_note(input, cue->channel * 128 + cue->pitch, end > from ? end : 0, cue->velocity);
+		}
+		if (input && input->messages.failed)
+			return "MIDI history exceeds event limit";
+		sequencer_shift(cursor);
+	}
+	for (int i = 0; i < score->nnodes; ++i) {
+		MidiInput *input = state->midi[i];
+		if (!input)
+			continue;
+		input->messages.restored = input->messages.count;
+		for (unsigned j = 0; j < input->nnotes; ++j) {
+			uint64_t end = input->notes[input->order[j]].end;
+			if (end < state->next_off)
+				state->next_off = end;
+		}
+	}
+	sequencer_seek(cursor, from);
+	// Compact in place. Wrapping only visits controls which need restoring.
+	for (int i = 0; i < score->nnodes; ++i) {
+		const PluginConfig *config = &score->nodes[i].config;
+		for (int j = 0; j < config->nparams; ++j) {
+			double value = values[i][j].value;
+			if (!isnan(value) && !(config->parameters[j].flags & PARAM_OUTPUT))
+				state->values[state->count++] = (CueValue){i, j, value};
+		}
+	}
+	return NULL;
+}
+
+static void restore_controls(Session *s, const CueState *at) {
+	for (size_t j = 0; j < at->count; ++j) {
+		const CueValue *v = at->values + j;
+		set_control(s, v->node, v->parameter, v->value);
+	}
+}
+
+static const char *prepare_loop(Revision *r, uint64_t from, uint64_t to, Loop **result) {
+	Loop *loop = calloc(1, sizeof(*loop));
+	if (!loop)
+		return "out of memory";
+	const Score *score = &r->score;
+	if (to) {
+		loop->from = from;
+		loop->to = to;
+		if (sequencer_init(&loop->cursor, &score->sequence, score->sample_rate, from)) {
+			loop_free(loop);
+			return "cannot prepare loop";
+		}
+		const char *error = prepare_cues(&loop->state, score, &loop->cursor, from, 0);
+		if (error) {
+			loop_free(loop);
+			return error;
+		}
+	}
+	*result = loop;
+	return NULL;
+}
+
+const char *session_loop(Session *s, uint64_t from, uint64_t to, int playing) {
+	if (!s->audio || ((from || to) && (from >= to || to > s->frames || to >= (UINT64_C(1) << 53))))
+		return "Invalid loop range";
+	if (s->pending)
+		return "Wait for the pending revision to become active";
+	Revision *r = s->active;
+	if (atomic_load(&r->loop_edit))
+		return "Loop change still pending";
+	Loop *loop;
+	const char *error = prepare_loop(r, from, to, &loop);
+	if (error)
+		return error;
+	loop_free(r->retired_loop);
+	r->retired_loop = NULL;
+	atomic_store(&r->loop_edit, loop);
+	if (!playing)
+		accept_loop(r);
+	return NULL;
+}
+
 int session_seek(Session *s, uint64_t from) {
 	if (!s->audio)
 		return fail(s, "seek requires a prepared session");
@@ -160,60 +338,19 @@ int session_seek(Session *s, uint64_t from) {
 		return fail(s, "position outside score");
 	Revision *r = s->active;
 	const Score *score = &r->score;
-	size_t total = 0;
-	for (int i = 0; i < s->nnodes; ++i)
-		total += score->nodes[i].config.nparams;
-	double *storage = total ? malloc(total * sizeof(double)) : NULL, *values[MAX_NODES];
-	if (total && !storage)
-		return fail(s, "out of memory");
-	MidiInput *restored[MAX_NODES] = {0};
-	unsigned silenced[MAX_NODES] = {0};
-	const char *error = "out of memory";
-	size_t offset = 0;
-	Sequencer *cursor = &r->cursor;
-	for (int i = 0; i < s->nnodes; ++i) {
-		const Node *n = score->nodes + i;
-		values[i] = storage ? storage + offset : NULL;
-		offset += n->config.nparams;
-		for (int j = 0; j < n->config.nparams; ++j)
-			values[i][j] = n->config.parameters[j].value;
-		if (n->config.midi >= 0 && !(restored[i] = calloc(1, sizeof(MidiInput))))
-			goto fail;
+	CueState at = {0};
+	r->rewound = 0;
+	const char *error = prepare_cues(&at, score, &r->cursor, from, 1);
+	if (error) {
+		sequencer_seek(&r->cursor, s->time);
+		free_cues(&at);
+		return fail(s, error);
 	}
-	sequencer_history(cursor, from);
-	while (cursor->used) {
-		uint64_t end;
-		const Cue *cue = sequencer_peek(cursor, &end);
-		MidiInput *input = restored[cue->node];
-		if (cue->parameter == -2) {
-			if ((cue->midi[0] & 0xf0) == 0xb0 && cue->midi[1] == 64)
-				input->sustain[cue->midi[0] & 15] = cue->midi[2];
-			else
-				remember(&input->messages, cue->midi, cue->midi_size);
-		} else if (cue->parameter >= 0)
-			values[cue->node][cue->parameter] = cue->value;
-		else {
-			// A reset DSP may generate sound by default. Establish silence once per channel,
-			// then replay only the notes spanning the destination when Play resumes.
-			unsigned channel = 1u << cue->channel;
-			if (end <= from && !(silenced[cue->node] & channel)) {
-				remember(&input->messages, (uint8_t[]){0xb0 | cue->channel, 123, 0}, 3);
-				silenced[cue->node] |= channel;
-			}
-			held_note(input, cue->channel * 128 + cue->pitch, end > from ? end : 0, cue->velocity);
-		}
-		if (input && input->messages.failed) {
-			sequencer_seek(cursor, s->time);
-			error = "MIDI history exceeds event limit";
-			goto fail;
-		}
-		sequencer_shift(cursor);
-	}
-	sequencer_seek(cursor, from);
 	session_cancel(s);
 	r->at = 0;
 	clear_device_queues(s);
-	s->next_off = UINT64_MAX;
+	s->next_off = at.next_off;
+	restore_controls(s, &at);
 	unsigned solo = 0;
 	for (int i = 0; i < s->ntracks; ++i) {
 		int flags = atomic_load(&s->tracks[i].listen);
@@ -225,7 +362,7 @@ int session_seek(Session *s, uint64_t from) {
 		const Node *n = score->nodes + i;
 		NodeState *state = s->nodes + i;
 		free(state->midi_in);
-		state->midi_in = restored[i];
+		state->midi_in = at.midi[i];
 		if (state->midi_out)
 			midi_clear(state->midi_out);
 		for (int j = 0; j < n->ninputs; ++j) {
@@ -235,32 +372,15 @@ int session_seek(Session *s, uint64_t from) {
 			if (input->length)
 				memset(input->delay, 0, input->length * sizeof(float));
 		}
-		MidiInput *input = state->midi_in;
-		if (input) {
-			input->messages.restored = input->messages.count;
-			for (unsigned j = 0; j < input->nnotes; ++j) {
-				uint64_t end = input->notes[input->order[j]].end;
-				if (end < s->next_off)
-					s->next_off = end;
-			}
-		}
-		for (int j = 0; j < n->config.nparams; ++j)
-			if (!(n->config.parameters[j].flags & PARAM_OUTPUT))
-				set_control(s, i, j, values[i][j]);
 		// Reset after restoring parameters; history and queued UI gestures belong to the old position.
 		for (int c = 0; c < 2 && state->dsp[c].dsp; ++c)
 			reset_dsp(state->dsp[c].dsp);
 	}
-	free(storage);
+	free(at.values);
 	s->time = from;
 	s->playing = 0; // Reconstructed notes begin only when the transport resumes.
 	s->error = NULL;
 	return 0;
-fail:
-	for (int i = 0; i < s->nnodes; ++i)
-		free(restored[i]);
-	free(storage);
-	return fail(s, error);
 }
 
 static void sync_controls(Session *s) {
@@ -595,9 +715,16 @@ int session_update(Session *s, Score *next, uint64_t earliest, unsigned revision
 				goto fail;
 		}
 	}
+	Revision *current = s->active;
+	const Loop *loop = atomic_load(&current->loop_edit);
+	if (!loop)
+		loop = current->loop;
 	uint64_t at = sequence_boundary(&next->sequence, s->sample_rate, earliest);
+	// A short range may never reach the next grid. Its end is also a boundary.
+	if (loop && loop->to && (at >= loop->to || at < loop->from))
+		at = loop->to;
 	error = "no update boundary before the end of the score";
-	if (at == UINT64_MAX || at >= s->frames)
+	if (at == UINT64_MAX || (at >= s->frames && !(loop && at == loop->to)))
 		goto fail;
 	Revision *r = calloc(1, sizeof(*r));
 	error = "out of memory";
@@ -607,6 +734,19 @@ int session_update(Session *s, Score *next, uint64_t earliest, unsigned revision
 	if (sequencer_init(&r->cursor, &r->score.sequence, s->sample_rate, at)) {
 		free(r);
 		goto fail;
+	}
+	if (loop && loop->to) {
+		error = prepare_loop(r, loop->from, loop->to, &r->loop);
+		if (error) {
+			sequencer_free(&r->cursor);
+			free(r);
+			goto fail;
+		}
+		CueState state = r->loop->state;
+		for (int i = 0; i < s->nnodes; ++i)
+			r->loop->state.midi[map[i]] = state.midi[i];
+		for (size_t i = 0; i < state.count; ++i)
+			state.values[i].node = map[state.values[i].node];
 	}
 	score_remap(&r->score, map);
 	r->at = at;
@@ -641,35 +781,41 @@ static void transport(Session *s, int playing) {
 	s->playing = playing;
 }
 
+static void adopt_revision(Session *s, Revision *pending) {
+	Revision *old = s->active;
+	for (int i = 0; i < s->nnodes; ++i) {
+		const Node *n = old->score.nodes + i;
+		for (int j = 0; j < n->config.nparams; ++j) {
+			const Parameter *p = n->config.parameters + j;
+			double value = pending->score.nodes[i].config.parameters[j].value;
+			if (!(p->flags & PARAM_OUTPUT) && value != p->value)
+				set_control(s, i, j, value);
+		}
+	}
+	s->active = pending;
+	atomic_store(&s->retired, old);
+	atomic_store(&s->revision, pending->revision);
+	atomic_store(&s->pending, NULL);
+}
+
 static size_t sequence_block(Session *s, size_t frames) {
 	Revision *r = s->active;
-	Sequencer *cursor = &r->cursor;
 	Revision *pending = atomic_load(&s->pending);
+	// A range edit published during this callback takes effect next block.
+	if (pending && atomic_load(&r->loop_edit))
+		pending = NULL;
 	if (pending && pending->at <= s->time) {
-		// If publication missed its boundary, keep the old revision until the next grid.
-		// The editor schedules with a safety margin; this also covers a stalled control thread.
 		if (pending->at < s->time) {
+			// Publication missed the grid. A wrap also adopts any pending revision.
 			pending->at = sequence_boundary(&pending->score.sequence, s->sample_rate, s->time);
 			sequencer_seek(&pending->cursor, pending->at);
 		} else {
-			for (int i = 0; i < s->nnodes; ++i) {
-				const Node *n = r->score.nodes + i;
-				int count = n->config.nparams;
-				for (int j = 0; j < count; ++j) {
-					if ((!n->path || !(n->config.parameters[j].flags & PARAM_OUTPUT)) &&
-					    pending->score.nodes[i].config.parameters[j].value != n->config.parameters[j].value)
-						set_control(s, i, j, pending->score.nodes[i].config.parameters[j].value);
-				}
-			}
-			Revision *old = r;
-			s->active = r = pending;
-			cursor = &r->cursor;
-			atomic_store(&s->retired, old);
-			atomic_store(&s->revision, r->revision);
-			atomic_store(&s->pending, NULL);
+			adopt_revision(s, pending);
+			r = pending;
 			pending = NULL;
 		}
 	}
+	Sequencer *cursor = &r->cursor;
 	// Parameters precede note-offs and note-ons at a shared sample.
 	while (sequencer_next(cursor) <= s->time && sequencer_peek(cursor, NULL)->parameter != -1) {
 		const Cue *cue = sequencer_peek(cursor, NULL);
@@ -750,6 +896,68 @@ static int render(Session *s, float *out, size_t frames, int playing) {
 			s->time += n;
 		out += 2 * n;
 		frames -= n;
+	}
+	return 0;
+}
+
+// Release only sequenced notes. Device-held keys and all DSP history survive.
+static void return_to_start(Session *s, Revision *r) {
+	const Loop *loop = r->loop;
+	const CueState *at = &loop->state;
+	transport(s, 0);
+	restore_controls(s, at);
+	for (int i = 0; i < s->nnodes; ++i) {
+		MidiInput *input = s->nodes[i].midi_in;
+		if (!input)
+			continue;
+		const MidiInput *saved = at->midi[i];
+		midi_merge(&input->messages, &saved->messages, 0);
+		memcpy(input->sustain, saved->sustain, sizeof(input->sustain));
+		for (unsigned j = 0; j < input->nnotes; ++j)
+			input->notes[input->order[j]].end = 0;
+		input->nnotes = saved->nnotes;
+		for (unsigned j = 0; j < saved->nnotes; ++j) {
+			int key = saved->order[j];
+			input->order[j] = key;
+			input->notes[key] = saved->notes[key];
+		}
+	}
+	sequencer_restore(&r->cursor, &loop->cursor, r->rewound);
+	r->rewound = 1;
+	s->next_off = at->next_off;
+	s->time = loop->from;
+}
+
+int session_play(Session *s, float *out, size_t *frames) {
+	Revision *r = s->active;
+	if (!r)
+		return fail(s, "playback requires a prepared session");
+	accept_loop(r);
+	if (!r->loop || !r->loop->to) {
+		if (s->frames - s->time < *frames)
+			*frames = s->frames - s->time;
+		return *frames ? session_render(s, out, *frames) : 0;
+	}
+	if (s->time < r->loop->from || s->time >= r->loop->to)
+		return_to_start(s, r);
+	size_t left = *frames;
+	while (left) {
+		uint64_t until = r->loop->to - s->time;
+		size_t n = until < left ? (size_t)until : left;
+		if (session_render(s, out, n))
+			return -1;
+		out += 2 * n;
+		left -= n;
+		r = s->active;
+		if (s->time == r->loop->to) {
+			Revision *pending = atomic_load(&s->pending);
+			if (pending && !atomic_load(&r->loop_edit)) {
+				pending->at = 0;
+				adopt_revision(s, pending);
+				r = pending;
+			}
+			return_to_start(s, r);
+		}
 	}
 	return 0;
 }
