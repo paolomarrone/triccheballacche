@@ -141,17 +141,20 @@ export function codeEditor(element, {change, select, keydown}) {
     resize.observe(element);
     load("");
 
+    // CodeJar only records undo steps while the editor has focus.
+    function checkpoint() {
+        const offset = Math.min(cursor, value.length);
+        element.focus({preventScroll: true});
+        jar.restore({start: offset, end: offset});
+        jar.recordHistory();
+    }
+
     return {
         get value() { return value; },
-        load,
+        load, checkpoint,
         replace(source) {
-            const top = element.scrollTop, offset = Math.min(cursor, source.length);
-            element.focus();
-            jar.restore({start: cursor, end: cursor});
-            jar.recordHistory();
+            const top = element.scrollTop;
             jar.updateCode(source);
-            jar.restore({start: offset, end: offset});
-            jar.recordHistory();
             element.scrollTop = top;
         },
         readOnly,

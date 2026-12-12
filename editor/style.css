@@ -136,7 +136,7 @@ dialog h3 { margin: 0 0 8px; font-size: 12px; font-weight: 600; }
 .settings-info { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px 20px; font-size: 12px; }
 .settings-info dt { color: var(--muted); }
 .settings-info dd { margin: 0; overflow-wrap: anywhere; }
-#settings-error, #chat-error { margin: 0; padding: 8px 14px; border-top: 1px solid var(--border); color: light-dark(#a32e20, #ff9b8e); overflow-wrap: anywhere; }
+#settings-error, #chat-error, #history-error { margin: 0; padding: 8px 14px; border-top: 1px solid var(--border); color: light-dark(#a32e20, #ff9b8e); overflow-wrap: anywhere; }
 #settings-chat label { display: grid; gap: 5px; margin-bottom: 12px; }
 #settings-chat input { min-width: 0; font: 13px monospace; }
 #settings-chat select { min-width: 0; width: 100%; }
@@ -152,23 +152,50 @@ dialog h3 { margin: 0 0 8px; font-size: 12px; font-weight: 600; }
 #chat header button:hover:not(:disabled), #chat #chat-settings { color: var(--accent); }
 #chat-settings { margin-right: auto; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 #chat-log { flex: 1; min-height: 0; overflow: auto; padding: 0 12px; line-height: 1.5; }
-#chat-log, #changes { user-select: text; -webkit-user-select: text; white-space: pre-wrap; overflow-wrap: anywhere; }
+#chat-log, .changes { user-select: text; -webkit-user-select: text; white-space: pre-wrap; overflow-wrap: anywhere; }
 #chat-log p { margin: 12px 0; }
 #chat-log .question { margin-left: 10%; padding: 6px 10px; background: var(--active); border-radius: 8px 8px 0 8px; }
-#chat-log small, #proposal-note { color: var(--muted); }
+#chat-log small, .proposal small, #version-proposal-note { color: var(--muted); }
 #chat-form { display: flex; gap: 6px; align-items: flex-end; border: 1px solid var(--border); border-radius: 5px; margin: 8px; padding: 5px; }
 #chat-form:focus-within { border-color: var(--accent); }
 #prompt { flex: 1; min-width: 0; font: inherit; line-height: 1.5; resize: none; background: none; color: inherit; outline: none; border: 0; }
 #send { background: var(--active); color: var(--accent); font-size: 18px; }
-#proposal { display: flex; flex-direction: column; max-height: 56%; padding: 0 10px; border-top: 1px solid var(--border); }
-#proposal button { font-size: 12px; }
-#proposal #listen, #proposal button[aria-expanded=true] { color: var(--accent); border-color: currentColor; }
-#diff { margin-left: auto; }
-#changes { margin: 0 0 8px; overflow: auto; font: 12px/1.5 monospace; }
-#changes span { display: block; }
-#changes .add { background: light-dark(#e2f5e5, #173923); }
-#changes .remove { background: light-dark(#ffe9e6, #49201e); }
+.proposal { display: flex; flex-direction: column; max-height: 56%; padding: 0 10px; border-top: 1px solid var(--border); }
+.proposal small:empty, #version-proposal-note:empty { display: none; }
+.proposal button, #version-proposal button { font-size: 12px; }
+.settings-actions button[aria-expanded=true], .proposal button:first-child { color: var(--accent); border-color: currentColor; }
+.proposal [aria-expanded] { margin-left: auto; }
+.changes { margin: 0 0 8px; overflow: auto; font: 12px/1.5 monospace; }
+.changes span { display: block; }
+.changes .add { background: light-dark(#e2f5e5, #173923); }
+.changes .remove { background: light-dark(#ffe9e6, #49201e); }
 #chat-error { max-height: 20%; overflow: auto; }
+#history { width: min(400px, calc(100vw - 12px)); height: calc(var(--app-height, 100dvh) - 12px); margin-right: 6px; }
+#history::backdrop { background: #0003; }
+#history[open] { display: flex; flex-direction: column; }
+#history header { flex: none; }
+#version-form { display: flex; gap: 6px; padding: 8px; }
+#version-name { flex: 1; min-width: 0; }
+#version-list { --step: clamp(10px, min(140px, 40vw) / var(--lanes), 15px); --line: light-dark(#afb2b7, #70757c); --y: 13px; flex: 1; min-height: 0; overflow: auto; padding: 6px; color: var(--muted); }
+#version-list :is(button, summary) { --x: calc(10px + var(--lane) * var(--step)); position: relative; }
+#version-list :is(button, summary)::before { content: ""; position: absolute; inset: 0 auto 0 10px; width: calc(var(--lane) * var(--step)); background: repeating-linear-gradient(to right, var(--line) 0 1px, transparent 1px var(--step)); }
+#version-list button { --indent: calc(23px + var(--width) * var(--step)); display: block; width: 100%; min-width: calc(var(--indent) + 10rem); text-align: left; padding: 6px 6px 6px var(--indent); border: 0; border-radius: 4px; background: transparent; color: CanvasText; overflow-wrap: anywhere; }
+#version-list .stem { position: absolute; inset: 0 auto 0 var(--x); border-left: 1px solid var(--line); }
+#version-list .stem.tip { top: var(--y); }
+#version-list .stem.root { bottom: calc(100% - var(--y)); }
+#version-list .stem i { position: absolute; left: 0; top: 0; width: calc(var(--branch) * var(--step)); height: calc(var(--y) + 1px); border: solid var(--line); border-width: 0 1px 1px 0; border-bottom-right-radius: 8px; }
+#version-list button::after { content: ""; position: absolute; top: calc(var(--y) - 4px); left: calc(var(--x) - 4px); width: 7px; height: 7px; border: 1px solid var(--muted); border-radius: 50%; background: Canvas; }
+#version-list button[data-author=ai]::after { border-color: var(--accent); background: var(--accent); }
+#version-list button:is(:hover, [aria-pressed=true]) { background: light-dark(#eee, #333); }
+#version-list button[aria-pressed=true] { box-shadow: inset 0 0 0 1px var(--border); }
+#version-list small { display: block; color: var(--muted); margin-top: 1px; }
+#version-list strong { color: var(--accent); }
+#version-list strong::before { content: " · "; color: var(--muted); font-weight: normal; }
+#version-list summary { cursor: pointer; font-size: 12px; padding: 4px 6px 4px calc(var(--x) - 4px); }
+#version-list summary:hover { color: var(--accent); }
+#version-proposal { margin: 0; flex-wrap: nowrap; }
+#version-changes { flex: 0 0 42%; margin: 0; padding: 8px; border-top: 1px solid var(--border); }
+#version-proposal-note { padding: 8px; }
 .catalog-item { border-top: 1px solid var(--border); }
 .catalog-item summary { padding: 7px 0; cursor: pointer; }
 .catalog-item summary::before { content: "▸"; color: var(--muted); }

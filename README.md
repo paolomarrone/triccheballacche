@@ -220,10 +220,26 @@ lookup and, on Linux, persist in `$XDG_CONFIG_HOME/triccheballacche/settings.jso
 (default `~/.config/…`). The browser lists its published Perone catalog.
 Restart after rebuilding a loaded native plugin.
 
+### History
+
+The clock beside the path opens History. Click a version to compare or listen.
+Double-click or choose **Load** to make it current and keep browsing. Close
+History and undo once to return to your draft. Loading leaves the file and
+history untouched. Edit an earlier version and save to start a branch.
+
+The tree groups consecutive saves on each branch. **Save version** names a
+snapshot without writing the file. Named versions, chat edits you **Keep**
+and branch points stay visible.
+
+History covers the current Janet file only. It lives under `versions/` beside
+native settings or in IndexedDB for the current site. Each version references
+its parent and a SHA-256 digest of the text. Identical scores share storage.
+
 ### Chat
 
 Choose a provider in Settings → Chat. Each request includes the score, up to six
 recent exchanges with that account or endpoint and the playhead time when tracking.
+Chat compares edits with the last score in that conversation.
 
 - **ChatGPT** (native, including local `--serve`). Choose **Continue with ChatGPT**,
   authorize [plan usage](https://developers.openai.com/siwc/token-sharing-open-source)

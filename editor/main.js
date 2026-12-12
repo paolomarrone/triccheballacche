@@ -5,6 +5,8 @@ import {files} from "./files.js";
 import {codeEditor} from "./code.js";
 import {workspace} from "./workspace.js";
 import {chat} from "./chat.js";
+import {versions} from "./versions.js";
+import {history} from "./history.js";
 
 const byId = id => document.getElementById(id);
 const path = byId("path"), views = byId("views"), errors = byId("errors");
@@ -12,6 +14,7 @@ const code = codeEditor(byId("code"), {change: edit, select: cursor, keydown: sh
 let backend, controls, ready = false, busy = false, playing = false, prepared = false, saved = "", savedPath = "", queue = Promise.resolve();
 let live = false, audio = false, monitorOnly = false, edited = false, pending;
 let revision = 0, frames = [], partial = false, tracedSource, tracedPath, seconds = 0;
+let snapshots;
 const layout = workspace(() => controls?.show(false));
 
 function tracking() {
@@ -48,10 +51,13 @@ function cursor() {
 
 function update() {
     preferences.status(ready && !busy, {audio, prepared});
-    const preview = assistant.status({
+    const state = {
         path: path.value, source: code.value, active: prepared ? tracedSource : undefined, activePath: tracedPath,
         enabled: ready && !busy, pending: !!pending, playing, live, time: tracking() ? seconds : undefined
-    });
+    };
+    const chatPreview = assistant.status(state), historyPreview = past.status(state);
+    const preview = chatPreview || historyPreview;
+    byId("show-history").disabled = !state.enabled || state.pending || assistant.pending || !currentDocument();
     controls?.status(prepared, busy);
     projection.status(prepared, busy);
     for (const id of ["open", "save", "play", "views", "show-chat"]) byId(id).disabled = !ready || busy;
@@ -179,8 +185,13 @@ async function action(op, entry = path.value, {file, source, restart = false} = 
             edited = false;
         }
         if (opening || op === "save") {
+            if (opening || result.path !== savedPath) snapshots = versions(backend.versionStore, result.path, code.value);
             path.value = savedPath = result.path;
             saved = code.value;
+            if (op === "save") {
+                try { await snapshots.record(saved); }
+                catch (error) { showError("Saved without version history. " + error.message); }
+            }
         }
     } catch (error) {
         // Keep Stop available after a rejected draft. Editing it offers an update again.
@@ -196,7 +207,11 @@ async function action(op, entry = path.value, {file, source, restart = false} = 
 const preferences = settings(request, entry => action("open", entry), showError);
 const pickFile = files(request, entry => action("open", entry),
     (file, directory) => action("import", `${directory.replace(/\/$/, "")}/${file.name}`, {file}));
-const assistant = chat({
+function currentDocument() {
+    return path.value === savedPath ? snapshots : undefined;
+}
+
+const editor = {
     preferences,
     audition(source, before) {
         const restart = !before.playing || !before.live || before.activePath !== path.value;
@@ -204,15 +219,32 @@ const assistant = chat({
     },
     restore(before) {
         if (!playing || !before.playing || !before.active) return action("unload");
+        if (pending) return action("run", before.activePath, {source: before.active, restart: true});
         if (tracedSource !== before.active || tracedPath !== before.activePath)
             return action("run", before.activePath, {source: before.active, restart: !before.live});
     },
-    replace(source) {
+    async keep(source, before, message) {
+        const document = currentDocument();
+        if (!document) throw Error("Save the score before accepting an edit.");
+        let row;
+        busy = true;
+        update();
+        try { row = await document.record(source, {author: "ai", before, message}); }
+        finally { busy = false; update(); }
         if (byId("chat").matches(":modal")) layout.chat(false);
-        layout.view("code");
+        editor.checkpoint();
         code.replace(source);
-    }
-});
+        code.checkpoint();
+        return row;
+    },
+    checkpoint() {
+        layout.view("code");
+        code.checkpoint();
+    },
+    load: code.replace
+};
+const assistant = chat(editor);
+const past = history(editor);
 
 const projection = timeline(request, origins => {
     if (!tracking()) return;
@@ -227,6 +259,7 @@ const projection = timeline(request, origins => {
 }, time => action("seek", time), showError);
 
 byId("save").onclick = () => action("save");
+byId("show-history").onclick = () => past.show(currentDocument());
 byId("play").onclick = () => action(transportAction());
 byId("rewind").onclick = () => action("seek", 0);
 byId("time").onkeydown = event => {
@@ -306,6 +339,7 @@ export async function startEditor(adapter) {
             path.value = savedPath = result.path;
             code.load(result.text);
             saved = code.value;
+            snapshots = versions(backend.versionStore, result.path, saved);
         }
         // A served native engine can outlive this page. Its source buffer belongs
         // to the previous page, so restore the view without claiming source tracking.

@@ -1,3 +1,4 @@
+import {versionStore as browserVersions} from "./versions.js";
 import {midiDevices} from "./midi.js";
 import {encodeState, decodeState} from "../editor/preset.js";
 import {download} from "../editor/files.js";
@@ -8,6 +9,7 @@ import {addFile, loadProject, checkedText, readScore} from "./host.js";
 
 export const saveLabel = "Download", saveTitle = "Download a copy of the score · Ctrl+S";
 export const canUpload = true;
+export const versionStore = browserVersions(path => host.perone.path(path));
 const chatPrefs = "triccheballacche.chat", chatKey = "triccheballacche.chat.key";
 export const chatStore = {
     label: "Keep in tab",

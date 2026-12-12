@@ -60,15 +60,16 @@ export async function withBrowser(run, {graphics = false, timeout = 60000} = {})
             const state = await evaluate('({error: document.querySelector("#errors")?.textContent, status: document.querySelector("#state")?.textContent || document.querySelector("#status")?.textContent, time: document.querySelector("#time")?.value})');
             throw Error(`Timed out: ${expression}\n${JSON.stringify(state)}\n${JSON.stringify(diagnostics)}`);
         };
-        const click = async selector => {
+        const click = async (selector, count = 1) => {
             const target = `document.querySelector(${JSON.stringify(selector)})`;
             await wait(`${target} && !${target}.disabled`);
             const {x, y} = await evaluate(`(() => {
                 const node = ${target}; node.scrollIntoView({block: "nearest"});
                 const r = node.getBoundingClientRect(); return {x: r.x + r.width / 2, y: r.y + r.height / 2};
             })()`);
-            for (const type of ["mousePressed", "mouseReleased"])
-                await call("Input.dispatchMouseEvent", {type, x, y, button: "left", clickCount: 1});
+            for (let clickCount = 1; clickCount <= count; ++clickCount)
+                for (const type of ["mousePressed", "mouseReleased"])
+                    await call("Input.dispatchMouseEvent", {type, x, y, button: "left", clickCount});
         };
         const set = async (selector, value) => {
             const target = `document.querySelector(${JSON.stringify(selector)})`;

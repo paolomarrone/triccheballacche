@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import {execFileSync} from "node:child_process";
 import {once} from "node:events";
 import {cp, mkdtemp, readFile, writeFile, rm} from "node:fs/promises";
+import {resolve} from "node:path";
 import {serve} from "./server.mjs";
 import {withBrowser} from "./chromium.mjs";
 import {nativeEditor} from "./native.mjs";
@@ -40,7 +41,8 @@ try {
     for (const mode of ["native", "web"]) {
         let url = `http://127.0.0.1:${server.address().port}/editor/index.html?score=${entry}&project=../${catalog}`;
         if (mode === "native") {
-            app = nativeEditor(entry, {}, {timeout: 120000});
+            const env = {[process.platform === "win32" ? "APPDATA" : "XDG_CONFIG_HOME"]: resolve(directory)};
+            app = nativeEditor(entry, env, {timeout: 120000});
             url = await app.url;
         }
         await withBrowser(async ({call, evaluate, wait, click, set, key, diagnostics}) => {

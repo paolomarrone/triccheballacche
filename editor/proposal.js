@@ -1,14 +1,11 @@
-// Display just the changed runs. Unique, unchanged lines make cheap anchors even in long scores.
-function changes(before, after) {
+// Unique, unchanged lines make cheap anchors even in long scores.
+export function changes(before, after) {
+    if (before === after) return [];
     const a = before.split("\n"), b = after.split("\n");
-    const anchors = new Map(), diff = document.createDocumentFragment();
+    const anchors = new Map(), diff = [];
     for (const [i, line] of b.entries()) anchors.set(line, anchors.has(line) ? -1 : i);
-    function block(kind, prefix, lines) {
-        if (!lines.length) return;
-        const span = document.createElement("span");
-        span.className = kind;
-        span.textContent = prefix + lines.join("\n" + prefix);
-        diff.append(span);
+    function block(prefix, lines) {
+        if (lines.length) diff.push(prefix + lines.join("\n" + prefix));
     }
     let i = 0, j = 0, end = a.length, next = b.length;
     while (end && next && a[end - 1] === b[next - 1]) { --end; --next; }
@@ -17,18 +14,19 @@ function changes(before, after) {
         const start = i;
         while (i < end && !(anchors.get(a[i]) >= j && anchors.get(a[i]) < next)) ++i;
         const stop = i < end ? anchors.get(a[i]) : next;
-        block("line", "", [`@@ -${start + 1} +${j + 1} @@`]);
-        block("remove", "- ", a.slice(start, i));
-        block("add", "+ ", b.slice(j, stop));
+        diff.push(`@@ -${start + 1} +${j + 1} @@`);
+        block("- ", a.slice(start, i));
+        block("+ ", b.slice(j, stop));
         j = stop;
     }
     return diff;
 }
 
-// Audition uses the transport. Only Keep writes to the editor.
-export function proposal({audition, restore, replace}, finish, error) {
-    const get = id => document.getElementById(id);
+// Chat edits and past versions share the same audition and transport rollback.
+export function proposal({audition, restore}, finish, error, prefix = "") {
+    const get = id => document.getElementById(prefix + id);
     const panel = get("proposal"), listen = get("listen"), diff = get("diff"), text = get("changes");
+    const keep = get("keep"), discard = get("discard"), note = get("proposal-note");
     let draft, state;
 
     function auditioning(source) {
@@ -37,8 +35,9 @@ export function proposal({audition, restore, replace}, finish, error) {
 
     function clear() {
         draft = undefined;
-        panel.hidden = text.hidden = true;
-        diff.setAttribute("aria-expanded", "false");
+        panel.hidden = true;
+        note.textContent = "";
+        showDiff(false);
         text.replaceChildren();
     }
     function status(current) {
@@ -47,24 +46,40 @@ export function proposal({audition, restore, replace}, finish, error) {
         const stale = current.path !== draft.path || current.source !== draft.base;
         const preview = auditioning(draft.source);
         const waiting = !current.enabled || current.pending;
-        listen.disabled = waiting || stale || !current.path.trim() || (preview && !draft.base.trim());
-        const label = preview ? "Original" : "Listen";
+        listen.disabled = waiting || stale || !current.path.trim() || !(preview ? draft.base : draft.source).trim();
+        const label = !preview ? "Listen" : draft.source === draft.base && !draft.before.playing ? "Stop" : "Original";
         if (listen.textContent !== label) listen.textContent = label;
-        get("keep").disabled = waiting || stale;
-        get("discard").disabled = waiting;
-        const note = stale ? "The document changed. Discard and ask again." : !current.path.trim() ? "Enter a score path." :
-            current.pending ? "Waiting for the next grid." : "Listen runs Janet code. Review changes first.";
-        if (get("proposal-note").textContent !== note) get("proposal-note").textContent = note;
+        keep.disabled = waiting || stale;
+        if (discard) discard.disabled = waiting;
+        const message = stale ? "The document changed. Discard and ask again." : !current.path.trim() ? "Enter a score path." :
+            current.pending ? "Waiting for the next grid." : "";
+        if (note.textContent !== message) note.textContent = message;
         return preview;
     }
-    diff.onclick = () => {
-        if (!text.childNodes.length) text.append(changes(draft.base, draft.source));
-        text.hidden = !text.hidden;
-        diff.setAttribute("aria-expanded", String(!text.hidden));
-    };
+    function showDiff(visible) {
+        text.hidden = !visible;
+        diff.setAttribute("aria-expanded", String(visible));
+        if (visible && !text.childNodes.length) {
+            for (const block of changes(draft.base, draft.source)) {
+                const span = document.createElement("span");
+                span.className = block[0] === "+" ? "add" : block[0] === "-" ? "remove" : "line";
+                span.textContent = block;
+                text.append(span);
+            }
+            if (!text.childNodes.length) text.textContent = "No changes";
+        }
+    }
+    diff.onclick = () => showDiff(text.hidden);
     listen.onclick = async () => {
         error("");
         const preview = auditioning(draft.source);
+        if (preview && draft.source === draft.base) {
+            const failure = await restore(draft.before);
+            if (failure) error(failure.message);
+            else draft.before = undefined;
+            status(state);
+            return;
+        }
         // Capture the transport once, even when comparing the two versions repeatedly.
         const first = !draft.before;
         draft.before ??= state;
@@ -74,27 +89,36 @@ export function proposal({audition, restore, replace}, finish, error) {
             error(failure.message);
         }
     };
-    get("keep").onclick = () => {
-        const {source} = draft;
-        clear();
-        replace(source);
-        finish("Kept");
-    };
-    get("discard").onclick = async () => {
-        if (auditioning(draft.source) || auditioning(draft.base)) {
+    async function accept() {
+        if (!draft || keep.disabled) return;
+        try {
+            const {source, apply} = draft;
+            const row = await apply();
+            clear();
+            finish?.("Kept", {...row, source});
+        } catch (cause) { error(cause.message); }
+    }
+    keep.onclick = accept;
+    async function dismiss() {
+        if (!draft) return true;
+        if ((draft.before && state.pending) || auditioning(draft.source) || auditioning(draft.base)) {
             const failure = await restore(draft.before);
-            if (failure) { error(failure.message); return; }
+            if (failure) { error(failure.message); return false; }
         }
         clear();
-        finish("Discarded");
-    };
+        finish?.("Discarded");
+        return true;
+    }
+    if (discard) discard.onclick = dismiss;
     return {
         get pending() { return !!draft; },
-        show({path, source}, next) {
-            draft = {path, base: source, source: next};
+        get comparing() { return !text.hidden; },
+        show({path, source}, next, apply, compare = false) {
+            draft = {path, base: source, source: next, apply};
             panel.hidden = false;
+            showDiff(compare);
             status(state);
         },
-        clear, status
+        clear, status, dismiss, accept
     };
 }

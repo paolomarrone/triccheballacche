@@ -66,3 +66,20 @@ export async function exportPreset(request, name, text) {
     const path = await destination(name);
     if (path) await request("preset-file", path, text);
 }
+
+async function versionCommand(...args) {
+    const reply = JSON.parse(await webui.call("versions", ...args));
+    if (reply.error) throw Error(reply.error);
+    return reply;
+}
+
+export const versionStore = {
+    path: async path => (await versionCommand("path", path)).text,
+    list: async doc => (await versionCommand("list", doc)).versions.map(text => JSON.parse(text)),
+    read: async (doc, content) => (await versionCommand("read", doc, content)).text,
+    async write(doc, row, source) {
+        // Publish the entry only when its score is available.
+        if (source !== undefined) await versionCommand("store", doc, row.content, source);
+        await versionCommand("record", doc, row.id, JSON.stringify(row));
+    }
+};

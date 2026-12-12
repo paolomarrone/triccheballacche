@@ -20,6 +20,7 @@
         <div id="file-bar">
             <input id="path" type="text" aria-label="Score path" title="Enter a path and press Enter to open" spellcheck="false" placeholder="examples/groove.janet" disabled>
             <span id="modified" title="Unsaved changes" aria-label="Unsaved changes"></span>
+            <button id="show-history" class="icon" title="Version history" aria-label="Version history" aria-haspopup="dialog" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5v5h5M3 10a9 9 0 1 1 1.5 7M12 7v5l3 2"/></svg></button>
             <button id="open" class="icon" title="Open file" aria-label="Open file" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9V5h6l2 2h10v2M3 9h19l-4 11H3z"/></svg></button>
             <button id="save" class="icon" title="Save · Ctrl+S" aria-label="Save" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 21H3V3h14l4 4v14zM7 3v6h9V3M7 21v-8h10v8"/></svg></button>
         </div>
@@ -64,12 +65,12 @@
     <dialog id="chat" aria-label="Chat" hidden>
         <header><h2>Chat</h2><button id="chat-settings" title="Chat settings"></button><button id="chat-clear">Clear</button><button id="chat-close" class="icon" aria-label="Close chat">×</button></header>
         <div id="chat-log" role="log" aria-label="Conversation"></div>
-        <div id="proposal" hidden>
+        <div id="proposal" class="proposal" hidden>
             <div class="settings-actions">
                 <button id="listen">Listen</button><button id="keep">Keep</button><button id="discard">Discard</button>
                 <button id="diff" aria-expanded="false" aria-controls="changes">Diff</button>
             </div>
-            <pre id="changes" hidden></pre>
+            <pre id="changes" class="changes" hidden></pre>
             <small id="proposal-note"></small>
         </div>
         <div id="chat-error" role="alert" hidden></div>
@@ -87,6 +88,24 @@
     <input id="time" type="number" min="0" step="any" value="0.00" aria-label="Position in seconds" title="Position in seconds · Enter to seek" disabled><span>s</span>
     <span id="position" title="Line:column">1:1</span>
 </footer>
+<dialog id="history" aria-labelledby="history-title">
+    <header>
+        <h2 id="history-title">History</h2>
+        <div id="version-proposal" class="settings-actions" hidden>
+            <button id="version-listen">Listen</button><button id="version-keep">Load</button>
+            <button id="version-diff" aria-expanded="false" aria-controls="version-changes">Diff</button>
+        </div>
+        <button id="history-close" class="icon" aria-label="Close history">×</button>
+    </header>
+    <form id="version-form">
+        <input id="version-name" type="text" aria-label="Version name" placeholder="Version name" maxlength="120">
+        <button id="version-create">Save version</button>
+    </form>
+    <div id="version-list"></div>
+    <pre id="version-changes" class="changes" hidden></pre>
+    <small id="version-proposal-note"></small>
+    <p id="history-error" role="alert" hidden></p>
+</dialog>
 <dialog id="settings-dialog" aria-labelledby="settings-title">
     <header><h2 id="settings-title">Settings</h2><button class="icon" data-close title="Close settings" aria-label="Close settings">×</button></header>
     <div id="settings-body">

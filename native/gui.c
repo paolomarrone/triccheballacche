@@ -7,6 +7,7 @@
 #include "files.h"
 #include "keyring.h"
 #include "chatgpt.h"
+#include "versions.h"
 #include "prepare.h"
 #include "midi.h"
 #include "discovery.h"
@@ -527,6 +528,7 @@ int main(int argc, char **argv) {
 	webui_bind(window, "command", request);
 	webui_bind(window, "chatSettings", chat_settings);
 	webui_bind(window, "chatgpt", chatgpt_request);
+	webui_bind(window, "versions", versions_request);
 	webui_set_file_handler(window, assets_read);
 	webui_set_size(window, 1000, 760);
 	webui_set_icon_file(window, "editor/icon.svg");

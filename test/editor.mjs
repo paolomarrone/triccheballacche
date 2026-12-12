@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import {mkdtemp, readFile, writeFile, stat, chmod, rm} from "node:fs/promises";
+import {resolve} from "node:path";
 import {withBrowser} from "./chromium.mjs";
 import {nativeEditor} from "./native.mjs";
 
@@ -28,7 +29,7 @@ await writeFile(`${directory}/helper.janet`, `(def duration 3)
 `);
 await writeFile(path, source);
 if (!windows) await chmod(path, 0o640);
-const app = nativeEditor(path);
+const app = nativeEditor(path, {[windows ? "APPDATA" : "XDG_CONFIG_HOME"]: resolve(directory)});
 try {
     const url = await app.url;
     await withBrowser(async ({call, evaluate, wait, click, set, selectText, key, diagnostics}) => {
