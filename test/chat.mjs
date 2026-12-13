@@ -50,7 +50,8 @@ const model = createServer(async (req, res) => {
     let body = "";
     for await (const chunk of req) body += chunk;
     last = {url: req.url, auth: req.headers.authorization, ...JSON.parse(body)};
-    const {request} = JSON.parse(last.messages.at(-1).content);
+    last.context = JSON.parse(last.messages.at(-1).content);
+    const {request} = last.context;
     if (request === "question") {
         res.setHeader("Content-Type", "application/json");
         res.end(JSON.stringify({choices: [{message: {content: "A loop."}}]}));
@@ -123,7 +124,7 @@ try {
             assert.equal(last.auth, "Bearer secret");
             assert.equal(last.model, "test");
             assert(last.stream && !JSON.stringify(last.messages).includes("secret"));
-            const first = JSON.parse(last.messages.at(-1).content);
+            const first = last.context;
             assert.equal(first.score, source);
             const {api, plugins} = first.reference;
             assert(api.some(line => line.startsWith("(daw/note node seconds duration pitch &opt velocity channel)")));
@@ -209,7 +210,8 @@ try {
             await wait(ready);
             assert.match(last.messages.at(-2).content, /\[Discarded\]$/);
             assert.equal(await evaluate(revision), initial);
-            assert(JSON.parse(last.messages.at(-1).content).playheadSeconds > 0);
+            assert(last.context.playheadSeconds > 0);
+            assert.equal(last.context.loop, undefined, "A repeating pattern alone leaves the transport range unset");
             await click("#diff");
             assert.match(await evaluate('document.querySelector("#changes .add").textContent'), /48 55 60/);
             const before = await evaluate(time);
@@ -226,10 +228,35 @@ try {
             assert(await evaluate(time + " > " + before));
             assert.equal(await evaluate(code), source);
 
-            // From rest the two versions may have different tempos. Discard must still stop playback.
             await click("#play");
-            await ask("tempo");
+            await click("#rewind");
+            await wait(time + " === 0");
+            const askLoop = async () => {
+                await ask("question");
+                await wait('document.querySelector("#cancel").hidden');
+                return last.context.loop;
+            };
+            await click("#loop");
+            assert.deepEqual(await askLoop(), {from: 0, to: 2, enabled: true});
+            assert.equal(last.context.playheadSeconds, 0);
+            const ruler = await evaluate('document.querySelector("#loop-ruler").getBoundingClientRect().toJSON()');
+            const second = await evaluate('1 / Number(document.querySelector("#score-canvas").dataset.scale)');
+            for (const type of ["mousePressed", "mouseMoved", "mouseReleased"])
+                await call("Input.dispatchMouseEvent", {type, x: ruler.x + (type === "mousePressed" ? 1 : 2) * second,
+                    y: ruler.y + 10, button: "left", buttons: type === "mouseReleased" ? 0 : 1});
+            assert.deepEqual(await askLoop(), {from: 1, to: 3, enabled: true});
+            await set("#code", source + "# draft");
+            assert.equal(await askLoop(), undefined, "The range belongs to the evaluated score");
+            assert.equal(last.context.playheadSeconds, undefined);
+            await set("#code", source);
+
+            // Submit in the same event turn, before the transport acknowledges the toggle.
+            await set("#prompt", "tempo");
+            await evaluate('document.querySelector("#loop").click(); document.querySelector("#send").click()');
             await wait(ready);
+            assert.deepEqual(last.context.loop, {from: 1, to: 3, enabled: false});
+
+            // From rest the two versions may have different tempos. Discard must still stop playback.
             await click("#listen");
             await wait('document.querySelector("#state").textContent.includes("preview")');
             await click("#listen");
@@ -303,7 +330,7 @@ try {
             await ask("wait");
             await wait('!document.querySelector("#cancel").hidden');
             await wait('document.querySelector("#chat-log").lastElementChild.textContent.includes("Lower bass")');
-            const manualChanges = JSON.parse(last.messages.at(-1).content).comparison;
+            const manualChanges = last.context.comparison;
             assert.match(manualChanges.id, /^[a-f0-9]{64}$/);
             assert.match(manualChanges.diff, /- .*48 55 60.*\n\+ .*60 64 67/);
             await evaluate('document.querySelector("#path").focus()');
@@ -313,7 +340,8 @@ try {
             await ask("question");
             await wait('document.querySelector("#chat-log").textContent.includes("A loop.")');
             assert.equal(last.messages.length, 2);
-            assert(!JSON.parse(last.messages.at(-1).content).comparison);
+            assert(!last.context.comparison);
+            assert.equal(last.context.loop, undefined);
             await click("#chat-close");
             await click("#show-history");
             await wait('document.querySelectorAll("#version-list button").length === 2');
@@ -342,7 +370,7 @@ try {
             assert.equal(await evaluate('document.querySelector("#chat-log").childElementCount'), 0);
             await ask("bass");
             await wait(ready);
-            assert.equal(JSON.parse(last.messages.at(-1).content).score, "");
+            assert.equal(last.context.score, "");
             await click("#keep");
             await wait('document.querySelector("#chat").hidden');
             assert.equal(await evaluate(code), edit);
@@ -407,7 +435,7 @@ try {
             await click("#history-close");
             assert.deepEqual(diagnostics, []);
             await call("Page.navigate", {url: "about:blank"});
-            console.log(`OK: ${mode} chat, cancellation, live preview, keep, discard, checkout, folded saves, undo and mobile`);
+            console.log(`OK: ${mode} chat, A-B selection, cancellation, live preview, keep, discard, checkout, folded saves, undo and mobile`);
         }, {graphics: true});
         if (app) { await app.close(); app = undefined; }
     }

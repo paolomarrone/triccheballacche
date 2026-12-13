@@ -17,8 +17,8 @@ let revision = 0, frames = [], partial = false, tracedSource, tracedPath, second
 let snapshots;
 const layout = workspace(() => controls?.show(false));
 
-function tracking() {
-    return revision && code.value === tracedSource && path.value === tracedPath;
+function tracking(source = code.value, file = path.value) {
+    return revision && source === tracedSource && file === tracedPath;
 }
 
 function needsEvaluation() {
@@ -51,9 +51,10 @@ function cursor() {
 
 function update() {
     preferences.status(ready && !busy, {audio, prepared});
+    const tracked = tracking();
     const state = {
         path: path.value, source: code.value, active: prepared ? tracedSource : undefined, activePath: tracedPath,
-        enabled: ready && !busy, pending: !!pending, playing, live, time: tracking() ? seconds : undefined
+        enabled: ready && !busy, pending: !!pending, playing, live
     };
     const chatPreview = assistant.status(state), historyPreview = past.status(state);
     const preview = chatPreview || historyPreview;
@@ -74,10 +75,10 @@ function update() {
     text("modified", dirty() ? "●" : "");
     text("state", !ready ? "Connecting…" : busy ? "Please wait…" : !audio ? "Audio off" : !playing ? (monitorOnly ? "Monitoring" : "Ready") :
         pending ? "Playing · revision queued" : preview ? "Playing · preview" :
-        tracking() ? `Playing${partial ? " · partial origins" : ""}` : "Playing · tracking paused");
+        tracked ? `Playing${partial ? " · partial origins" : ""}` : "Playing · tracking paused");
     cursor();
     document.title = `${dirty() ? "* " : ""}${savedPath ? savedPath + " · " : ""}triccheballacche`;
-    code.mark(playing && tracking() ? frames.filter(frame => frame[0] === tracedPath).map(frame => frame[1]) : []);
+    code.mark(playing && tracked ? frames.filter(frame => frame[0] === tracedPath).map(frame => frame[1]) : []);
 }
 
 function showError(error) {
@@ -214,6 +215,10 @@ function currentDocument() {
 
 const editor = {
     preferences,
+    async transport({source, path}) {
+        await queue; // Include a loop edit released just before Send.
+        return tracking(source, path) ? {time: seconds, loop} : {};
+    },
     audition(source, before) {
         const restart = !before.playing || !before.live || before.activePath !== path.value;
         return action("run", path.value, {source, restart});
