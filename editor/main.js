@@ -5,6 +5,7 @@ import {files} from "./files.js";
 import {codeEditor} from "./code.js";
 import {workspace} from "./workspace.js";
 import {chat} from "./chat.js";
+import {scoreExcerpt} from "./reference.js";
 import {versions} from "./versions.js";
 import {history} from "./history.js";
 
@@ -13,12 +14,12 @@ const path = byId("path"), views = byId("views"), errors = byId("errors");
 const code = codeEditor(byId("code"), {change: edit, select: cursor, keydown: shortcut});
 let backend, controls, ready = false, busy = false, playing = false, prepared = false, saved = "", savedPath = "", queue = Promise.resolve();
 let live = false, audio = false, monitorOnly = false, edited = false, pending, loop;
-let revision = 0, frames = [], partial = false, tracedSource, tracedPath, seconds = 0;
+let scoreView, frames = [], partial = false, tracedSource, tracedPath, seconds = 0;
 let snapshots;
 const layout = workspace(() => controls?.show(false));
 
 function tracking(source = code.value, file = path.value) {
-    return revision && source === tracedSource && file === tracedPath;
+    return scoreView?.revision && source === tracedSource && file === tracedPath;
 }
 
 function needsEvaluation() {
@@ -87,7 +88,7 @@ function showError(error) {
 }
 
 function showScore({score, listening, nativeAvailable, bpm}) {
-    revision = score.revision;
+    scoreView = score;
     projection.score(score, listening, bpm);
     controls.score(score, nativeAvailable);
     preferences.score(score);
@@ -99,12 +100,12 @@ function request(op, ...args) {
         const response = await backend.command(op, ...args);
         // Any command may observe a live revision. A successful Run replaces the
         // whole session; its score must not inherit the old session's queued source.
-        if (revision && response.prepared !== false &&
+        if (scoreView?.revision && response.prepared !== false &&
             (!["run", "prepare"].includes(op) || response.error) &&
-            Number.isInteger(response.revision) && response.revision !== revision) {
+            Number.isInteger(response.revision) && response.revision !== scoreView.revision) {
             const result = response.score ? response : await backend.command("score");
             if (result.error) throw Error(result.error);
-            revision = result.score.revision;
+            scoreView = result.score;
             projection.revise(result.score);
             controls.revise(result.score);
             preferences.score(result.score);
@@ -126,7 +127,7 @@ function request(op, ...args) {
         }
         if (op === "status") {
             if (response.nativeOpen) controls?.windows(response.nativeOpen);
-            frames = response.revision === revision ? response.frames || [] : [];
+            frames = response.revision === scoreView?.revision ? response.frames || [] : [];
             partial = response.truncated;
         }
         // Plugin feedback carries no transport state and needs no editor repaint.
@@ -217,7 +218,16 @@ const editor = {
     preferences,
     async transport({source, path}) {
         await queue; // Include a loop edit released just before Send.
-        return tracking(source, path) ? {time: seconds, loop} : {};
+        if (!prepared || !tracking(source, path)) return {};
+        const context = {time: seconds, loop};
+        if (!loop?.enabled) return context;
+        const view = scoreView, {from, to} = loop;
+        context.inspect = async () => {
+            const result = await request("excerpt", view.revision, String(from), String(to));
+            if (result.stale) throw Error("The score changed. Ask again.");
+            return scoreExcerpt(view, result, path);
+        };
+        return context;
     },
     audition(source, before) {
         const restart = !before.playing || !before.live || before.activePath !== path.value;

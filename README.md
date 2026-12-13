@@ -245,7 +245,9 @@ its parent and a SHA-256 digest of the text. Identical scores share storage.
 Choose a provider in Settings → Chat. Each request includes the score and up to
 six recent exchanges with that account or endpoint. While tracking, chat also
 receives the playhead time and any A–B range, including whether it's enabled.
-With Loop on, “this part” refers to that range.
+With Loop on, “this part” refers to that range. Models with tool support can
+request its scheduled notes, automation, routing and source lines once per turn.
+Dense passages are summarized. Audio stays local.
 Chat compares edits with the last score in that conversation. The provider also
 receives Janet signatures, plugin names and IDs, available sounds and the input
 parameters of plugins in use or mentioned in the score or request. Large

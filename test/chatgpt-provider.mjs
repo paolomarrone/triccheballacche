@@ -98,12 +98,23 @@ globalThis.fetch = async (url, {body, headers, signal, redirect}) => {
     assert.equal(data.store, false);
     assert.equal(data.stream, true);
     assert(data.instructions);
+    const event = obj => "data: " + JSON.stringify(obj) + "\r\n\r\n";
+    const delta = text => event({type: "response.output_text.delta", delta: text});
+    if (mode === "inspect") {
+        const output = [{type: "reasoning", encrypted_content: "opaque", summary: []},
+            {type: "function_call", call_id: "abc", name: "inspect_score", arguments: "{}"}];
+        if (data.tools) {
+            assert.deepEqual(data.tools, [{type: "function", name: "inspect_score"}]);
+            assert(!data.parallel_tool_calls && data.include.includes("reasoning.encrypted_content"));
+            return new Response(event({type: "response.completed", response: {output}}));
+        }
+        assert.deepEqual(data.input.slice(1), [...output, {type: "function_call_output", call_id: "abc", output: '{"notes":[]}'}]);
+        return new Response(delta("No notes.") + event({type: "response.completed"}));
+    }
     assert.equal(data.input.at(-1).role, "user");
     if (mode === "limit") return Response.json({error: {}}, {status: 429});
     const {score, request} = JSON.parse(data.input.at(-1).content);
     const code = score.replace("60 64 67", "48 55 60");
-    const event = obj => "data: " + JSON.stringify(obj) + "\r\n\r\n";
-    const delta = text => event({type: "response.output_text.delta", delta: text});
     const reply = delta("New bass ♫") + delta("\n```janet\n" + code + "```");
     if (request === "wait") return new Response(new ReadableStream({start(controller) {
         controller.enqueue(Buffer.from(reply));

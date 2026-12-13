@@ -1,3 +1,7 @@
+export function trackName(score, [source, mixer]) {
+    return score.nodes[mixer].label || (source < 0 ? "Master" : score.nodes[source].name);
+}
+
 // Nodes owned by this track, in signal order. Other track mixers are boundaries.
 export function trackNodes(score, track) {
     const nodes = [], seen = new Set();

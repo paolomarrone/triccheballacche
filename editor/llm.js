@@ -33,38 +33,54 @@ export async function* events(body) {
     } finally { await reader.cancel(); }
 }
 
-function choice(chunk) {
-    if (chunk.error) throw Error("The model returned an error.");
-    const first = chunk.choices?.[0];
-    if (first?.finish_reason && first.finish_reason !== "stop")
-        throw Error(first.finish_reason === "length" ? "The model ran out of tokens." : "The model stopped early.");
-    return first;
-}
-
-export async function complete({url, model, key}, messages, signal, emit) {
+export async function complete({url, model, key}, messages, signal, emit, tool) {
     const headers = {"Content-Type": "application/json"};
     if (key) headers.Authorization = "Bearer " + key;
+    const body = {model, messages, stream: true};
+    if (tool) body.tools = [{type: "function", function: tool}];
     let response;
     try {
         response = await fetch(url, {
             method: "POST", headers, signal, credentials: "omit", redirect: "error", referrerPolicy: "no-referrer",
-            body: JSON.stringify({model, messages, stream: true})
+            body: JSON.stringify(body)
         });
     } catch (error) {
         if (signal.aborted) throw error;
         throw Error("Cannot reach the model. Check the endpoint and its CORS settings.");
     }
     if (!response.ok) throw Error(`Chat request failed (HTTP ${response.status}).`);
+    let id, name = "", args = "", finished;
+    function receive(chunk) {
+        if (chunk.error) throw Error("The model returned an error.");
+        const part = chunk.choices?.[0];
+        if (!part) return;
+        finished ||= part.finish_reason;
+        if (finished && finished !== "stop" && finished !== "tool_calls")
+            throw Error(finished === "length" ? "The model ran out of tokens." : "The model stopped early.");
+        const message = part.delta || part.message;
+        if (message?.content) emit(message.content);
+        const calls = message?.tool_calls;
+        if (!calls?.length) return;
+        const [call] = calls;
+        if (calls.length !== 1 || call.index || (id && call.id && id !== call.id)) throw Error("Expected one tool call.");
+        id ||= call.id;
+        name += call.function?.name || "";
+        args += call.function?.arguments || "";
+    }
     if (response.headers.get("content-type")?.includes("application/json")) {
-        emit(choice(await response.json())?.message?.content || "");
-        return;
+        receive(await response.json());
+    } else {
+        for await (const event of events(response.body)) {
+            if (event === "[DONE]") { finished ||= "stop"; break; }
+            receive(JSON.parse(event));
+        }
+        if (!finished) throw Error("The connection closed before the reply was complete.");
     }
-    let finished = false;
-    for await (const event of events(response.body)) {
-        if (event === "[DONE]") return;
-        const part = choice(JSON.parse(event));
-        if (part?.delta?.content) emit(part.delta.content);
-        if (part?.finish_reason === "stop") finished = true;
-    }
-    if (!finished) throw Error("The connection closed before the reply was complete.");
+    if (!id && !name && finished !== "tool_calls") return;
+    if (!id) throw Error("Missing tool call ID.");
+    const call = {id, type: "function", function: {name, arguments: args}};
+    return {name, args, result: (content, text) => [
+        {role: "assistant", content: text || null, tool_calls: [call]},
+        {role: "tool", tool_call_id: id, content}
+    ]};
 }

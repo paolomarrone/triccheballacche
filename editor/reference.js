@@ -1,8 +1,37 @@
 import {janetTokens} from "./janet.js";
+import {trackName, trackNodes} from "./graph.js";
 
 const localPath = /^(?:file:|(?:[a-z]:|\.{1,2}|~)?[\\/])/i;
 const words = text => " " + text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim() + " ";
 const byPriority = (a, b) => b.priority - a.priority;
+
+// Keep node indices for shared effects. Only resolve source lines in the supplied score.
+export function scoreExcerpt(score, {parts, curves, frames, truncated}, path) {
+    const label = text => typeof text === "string" && !localPath.test(text) ? text.slice(0, 80) : undefined;
+    const source = frames.map(([file, line]) => file === path && line);
+    const lines = refs => [...new Set(refs.map(i => source[i]).filter(Boolean))];
+    const seconds = t => +t.toFixed(6);
+    const tracks = score.tracks.map(track => ({name: label(trackName(score, track)), chain: trackNodes(score, track)}));
+    const nodes = score.nodes.map(({name, inputs, midiInputs}, id) => {
+        const node = {id, name: label(name)};
+        if (inputs.length) node.inputs = inputs;
+        if (midiInputs.length) node.midiInputs = midiInputs;
+        const {count, pitchRange, notes} = parts[id];
+        if (pitchRange) node.summary = {count, pitchRange};
+        if (notes) node.notes = notes.sort((a, b) => a[1] - b[1]).map(([, start, end, pitch, velocity, refs]) =>
+            [seconds(start), seconds(end - start), pitch, velocity, lines(refs)]);
+        return node;
+    });
+    const automation = curves.map(({node, parameter, points, ...summary}) => {
+        const p = score.nodes[node].product?.parameters?.[parameter];
+        const id = p ? label(p.id || p.name) ?? parameter : ["gain", "pan"][parameter];
+        if (points) summary.points = points.map(([t, v, , refs]) => [seconds(t), v, lines(refs)]);
+        return {node, parameter: id, ...summary};
+    });
+    const format = "Notes [start seconds, duration seconds, MIDI pitch, velocity, source lines]. " +
+        "Automation points [seconds, value, source lines] start with the value at A. Dense passages are summarized.";
+    return {format, tracks, nodes, output: score.output, automation, partial: truncated || undefined};
+}
 
 // Keep separate budgets for the catalog and its controls
 // so a large synth cannot crowd out the list of available instruments.

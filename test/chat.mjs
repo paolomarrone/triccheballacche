@@ -38,7 +38,9 @@ const source = `(import ../../../lib/pattern :as p)
 (def tone (daw/plugin :tone "build/test/fixture.perone" {:gain 0.02}))
 (daw/output (daw/track tone))
 (daw/tempo 120)
-(daw/score (p/loop (p/map |[:note tone $ 100] (p/steps 0.5 [60 64 67 nil]))) {:quantum 0.5})
+(def notes (p/map |[:note tone $ 100] (p/steps 0.5 [60 64 67 nil])))
+(def gain (p/events 2 [[1 1 [:param tone :gain 0.025]]]))
+(daw/score (p/loop (p/parallel [notes gain])) {:quantum 0.5})
 `;
 const edit = source.replace("60 64 67", "48 55 60");
 const server = serve(0);
@@ -50,15 +52,28 @@ const model = createServer(async (req, res) => {
     let body = "";
     for await (const chunk of req) body += chunk;
     last = {url: req.url, auth: req.headers.authorization, ...JSON.parse(body)};
-    last.context = JSON.parse(last.messages.at(-1).content);
+    last.context = JSON.parse(last.messages.findLast(message => message.role === "user").content);
     const {request} = last.context;
-    if (request === "question") {
+    const result = last.messages.at(-1).role === "tool";
+    if (request === "question" || (request === "inspect" && result)) {
         res.setHeader("Content-Type", "application/json");
-        res.end(JSON.stringify({choices: [{message: {content: "A loop."}}]}));
+        res.end(JSON.stringify({choices: [{message: {content: result ? "Six notes." : "A loop."}}]}));
+        return;
+    }
+    if (request === "inspect-json" && !result) {
+        res.setHeader("Content-Type", "application/json");
+        const tool_calls = [{id: "abc", type: "function", function: {name: "inspect_score", arguments: "{}"}}];
+        res.end(JSON.stringify({choices: [{message: {tool_calls}, finish_reason: "tool_calls"}]}));
         return;
     }
     res.setHeader("Content-Type", "text/event-stream");
     const data = (content, finish_reason) => "data: " + JSON.stringify({choices: [{delta: {content}, finish_reason}]}) + "\r\n\r\n";
+    if (request === "inspect") {
+        const tool = part => "data: " + JSON.stringify({choices: [{delta: {tool_calls: [{index: 0, ...part}]}}]}) + "\n\n";
+        res.write(data("Checking.") + tool({id: "abc", type: "function", function: {name: "inspect_score", arguments: "{"}}));
+        reply = () => res.end(tool({function: {arguments: "}"}}) + data("", "tool_calls") + "data: [DONE]\n\n");
+        return;
+    }
     res.write(": test\r\n\r\n" + data("Lower bass ♫ <img>"));
     reply = () => {
         const code = request === "error" ? '(error "broken proposal")\n' :
@@ -196,7 +211,7 @@ try {
             await set("#code", source);
             await click("#play");
             await wait(time + " > 0.1");
-            const initial = await evaluate(revision);
+            const initial = await wait(revision);
             await ask("error");
             await wait(ready);
             assert(await evaluate('document.querySelector("#errors").hidden'));
@@ -212,6 +227,7 @@ try {
             assert.equal(await evaluate(revision), initial);
             assert(last.context.playheadSeconds > 0);
             assert.equal(last.context.loop, undefined, "A repeating pattern alone leaves the transport range unset");
+            assert(!last.tools);
             await click("#diff");
             assert.match(await evaluate('document.querySelector("#changes .add").textContent'), /48 55 60/);
             const before = await evaluate(time);
@@ -239,22 +255,63 @@ try {
             await click("#loop");
             assert.deepEqual(await askLoop(), {from: 0, to: 2, enabled: true});
             assert.equal(last.context.playheadSeconds, 0);
+            assert.equal(last.tools[0].function.name, "inspect_score");
+            assert(!last.messages.some(m => m.role === "tool"));
+            await ask("inspect");
+            await wait('document.querySelector("#chat-log").lastElementChild.textContent === "Checking."');
             const ruler = await evaluate('document.querySelector("#loop-ruler").getBoundingClientRect().toJSON()');
             const second = await evaluate('1 / Number(document.querySelector("#score-canvas").dataset.scale)');
             for (const type of ["mousePressed", "mouseMoved", "mouseReleased"])
                 await call("Input.dispatchMouseEvent", {type, x: ruler.x + (type === "mousePressed" ? 1 : 2) * second,
                     y: ruler.y + 10, button: "left", buttons: type === "mouseReleased" ? 0 : 1});
+            reply();
+            await wait('document.querySelector("#cancel").hidden');
+            assert.equal(await evaluate('document.querySelector("#chat-log").lastElementChild.textContent'), "Six notes.");
+            assert(!last.tools && last.messages.at(-2).tool_calls[0].function.arguments === "{}");
+            assert.equal(last.messages.at(-2).content, "Checking.");
+            assert.equal(last.messages.at(-1).tool_call_id, "abc");
+            const excerpt = JSON.parse(last.messages.at(-1).content);
+            assert.deepEqual(excerpt.tracks[0].chain, [0, 1]);
+            assert.deepEqual(excerpt.nodes[0].notes.map(n => n[0]), [0, .25, .5, 1, 1.25, 1.5], "Use A–B at Send");
+            assert.deepEqual(excerpt.nodes[0].notes[0], [0, .25, 60, 100, [5]]);
+            assert.equal(excerpt.automation[0].parameter, "gain");
+            assert.deepEqual(excerpt.automation[0].points[1], [.5, .025, [6]]);
+            assert(!last.messages.at(-1).content.includes("build/test"));
             assert.deepEqual(await askLoop(), {from: 1, to: 3, enabled: true});
+            assert(!last.messages.some(m => m.role === "tool" || m.tool_calls), "Events stay out of history");
+            await ask("inspect-json");
+            await wait(ready);
+            assert.equal(JSON.parse(last.messages.at(-1).content).nodes[0].notes[0][0], 1);
+            await click("#discard");
             await set("#code", source + "# draft");
             assert.equal(await askLoop(), undefined, "The range belongs to the evaluated score");
             assert.equal(last.context.playheadSeconds, undefined);
+            assert(!last.tools);
             await set("#code", source);
+
+            // A replacement score must never answer an inspection of the previous revision.
+            await ask("inspect");
+            await wait('document.querySelector("#chat-log").lastElementChild.textContent === "Checking."');
+            const previous = await evaluate(revision);
+            await set("#code", edit);
+            await click("#play");
+            await wait(revision + " > " + previous);
+            reply();
+            await wait('document.querySelector("#chat-error").textContent.includes("score changed")');
+            assert.equal(last.messages.at(-1).role, "user");
+            await click("#play");
+            await set("#code", source);
+            await click("#play");
+            await wait('document.querySelector("#state").textContent === "Playing"');
+            await click("#play");
+            await wait('document.querySelector("#state").textContent === "Ready"');
 
             // Submit in the same event turn, before the transport acknowledges the toggle.
             await set("#prompt", "tempo");
             await evaluate('document.querySelector("#loop").click(); document.querySelector("#send").click()');
             await wait(ready);
             assert.deepEqual(last.context.loop, {from: 1, to: 3, enabled: false});
+            assert(!last.tools);
 
             // From rest the two versions may have different tempos. Discard must still stop playback.
             await click("#listen");

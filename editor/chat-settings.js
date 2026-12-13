@@ -86,7 +86,7 @@ export function chatSettings() {
         }
         return {
             id: address.href,
-            complete: (messages, signal, emit) => complete({url: address, model: name, key: token}, messages, signal, emit)
+            complete: (messages, signal, emit, tool) => complete({url: address, model: name, key: token}, messages, signal, emit, tool)
         };
     }
 

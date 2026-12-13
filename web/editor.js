@@ -181,7 +181,7 @@ export async function command(op, ...args) {
             const status = query("status");
             return {...status, path, error: failure || status.error || ""};
         }
-        if (["range", "origin", "automation", "score"].includes(op)) return query(op, args);
+        if (["range", "origin", "automation", "excerpt", "score"].includes(op)) return query(op, args);
         const state = query();
         if (op === "midi-connect") {
             const [version, id, node] = args;

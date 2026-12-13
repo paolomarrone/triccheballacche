@@ -6,6 +6,7 @@
 // Shared editor protocol. The revision is the first argument of viewport queries.
 int score_view_needs_revision(const char *op);
 // score: no arguments; status: time, playing; origin: revision, node, order;
+// excerpt: revision, from, to;
 // automation: revision, node, parameter, from, to, bin count;
 // range: revision, from, to, first lane, lane count, bin count.
 void score_view_write(Json *json, const ScoreView *view, unsigned revision, const char *op, const double args[6]);

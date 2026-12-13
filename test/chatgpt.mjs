@@ -5,17 +5,18 @@ import {createInterface} from "node:readline";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {once} from "node:events";
+import {chatGPTConnection} from "../editor/chatgpt.js";
 
 const root = await mkdtemp(join(tmpdir(), "triccheballacche-")), file = join(root, "chatgpt.db");
 let key, account;
-async function call(op, mode = "") {
+async function call(op, mode = "", request) {
     const child = spawn(process.execPath, ["--import", "./test/chatgpt-provider.mjs", "native/chatgpt.mjs"], {
         env: {...process.env, CHATGPT_FIXTURE: mode}, stdio: ["pipe", "pipe", "inherit"], timeout: 10000
     });
     const exit = once(child, "exit");
     const content = JSON.stringify({score: "60 64 67\n", request: "bass"});
     const messages = [{role: "system", content: "Compose."}, {role: "user", content}];
-    const request = {op, account, model: "fixture", messages};
+    request ??= {op, account, model: "fixture", messages};
     child.stdin.write(JSON.stringify([file, request]) + "\n");
     let reply, text = "";
     for await (const line of createInterface({input: child.stdout})) {
@@ -57,6 +58,20 @@ try {
     assert.equal((await call("status")).account, account);
     assert.match((await call("send", "incomplete")).error, /closed/);
     assert.match((await call("send", "limit")).error, /limit/);
+    const connection = chatGPTConnection(async (request, signal, emit) => {
+        const {text, error, ...result} = await call("send", "inspect", request);
+        assert(!error, error);
+        if (text) emit(text);
+        return result;
+    }, {account, model: "fixture"});
+    const messages = [{role: "system", content: "Compose."}, {role: "user", content: "Here?"}];
+    let text = "";
+    const emit = chunk => text += chunk;
+    const tool = await connection.complete(messages, null, emit, {name: "inspect_score"});
+    assert.equal(tool.name, "inspect_score");
+    assert.equal(tool.args, "{}");
+    assert(!await connection.complete([...messages, ...tool.result('{"notes":[]}')], null, emit));
+    assert.equal(text, "No notes.");
     assert.deepEqual(await readFile(file), saved, "A query must not rewrite stored credentials");
     const logout = await call("logout", "revoke-error");
     assert(!logout.account && logout.warning);

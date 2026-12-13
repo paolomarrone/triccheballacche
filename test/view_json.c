@@ -1,11 +1,10 @@
 #include "score_janet.h"
 #include "score_view_json.h"
 #include <assert.h>
-#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 
-// JSON oracle consumed by view-json.mjs. Both adapters execute this same protocol implementation.
+// Run the same queries as view-json.mjs against the native score projection.
 int main(int argc, char **argv) {
 	assert(argc == 2);
 	Score session = {.sample_rate = atoi(argv[1])};
@@ -13,16 +12,13 @@ int main(int argc, char **argv) {
 	Output output;
 	assert(!prepare_score(&session, &output, "test/view-score.janet", NULL, NULL, &view));
 	score_free(&session);
-	const char *operations[] = {"score", "range", "range", "status", "origin", "range", "range", "range", "origin",
-	    "unknown", "automation", "automation", "automation", "automation", "automation", "automation", "automation",
-	    "automation"};
-	const double args[][6] = {{0}, {7, 0, 7, 0, 8, 100}, {7, 0.2, 0.201, 0, 1, 50}, {0.32, 1}, {7, 0, 1},
-	    {6, 0, 1, 0, 1, 100}, {7, 0, 1, 0, 1000, 100}, {7, NAN, 1, 0, 1, 100}, {7, 0, 1e30}, {0}, {7, 0, 1, 0, .4, 32},
-	    {7, 0, 1, .25, .4, 32}, {6, 0, 1, 0, .4, 32}, {7, 0, 0, 0, .4, 32}, {7, 0, 1, NAN, .4, 32},
-	    {7, 0, 1, 0, .4, 513}, {7, 0, 1, 8, 9, 32}, {7, 2, 1, 0, 7, 32}};
-	for (size_t i = 0; i < sizeof(args) / sizeof(*args); ++i) {
+	char op[32];
+	double args[6];
+	while (scanf("%31s", op) == 1) {
+		for (int i = 0; i < 6; ++i)
+			assert(scanf("%lf", args + i) == 1);
 		Json json = {0};
-		score_view_write(&json, &view, 7, operations[i], args[i]);
+		score_view_write(&json, &view, 7, op, args);
 		assert(!json.failed);
 		puts(json.data);
 		free(json.data);

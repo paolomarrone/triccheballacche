@@ -63,14 +63,22 @@ async function api(token, path, signal, body) {
     throw new ChatError(`ChatGPT request failed (HTTP ${response.status}).`);
 }
 
-async function respond({messages, model}, token, signal, emit) {
+async function respond({messages, model, tool}, token, signal, emit) {
     const [system, ...input] = messages;
     if (system.role !== "system" || !model || !input.length) throw new ChatError("Invalid chat request.");
     const body = {model, instructions: system.content, input, store: false, stream: true};
+    if (tool) {
+        body.tools = [{...tool, type: "function"}];
+        body.parallel_tool_calls = false;
+        body.include = ["reasoning.encrypted_content"];
+    }
     const stream = await api(token, "/responses", signal, body);
     for await (const data of events(stream.body)) {
         const event = JSON.parse(data);
-        if (event.type === "response.completed") return;
+        if (event.type === "response.completed") {
+            const output = event.response?.output;
+            return output?.some(item => item.type === "function_call") ? {output} : {};
+        }
         if (event.type === "response.output_text.delta" && typeof event.delta === "string") emit(event.delta);
         if (["response.failed", "response.incomplete", "error"].includes(event.type))
             throw new ChatError("ChatGPT could not complete the reply.");
@@ -85,8 +93,7 @@ async function run(file, data, unlock, signal, emit) {
     signal.throwIfAborted();
     if (data.op === "send") {
         if (!token) throw new ChatError(status.warning || "Sign in with ChatGPT.");
-        await respond(data, token, signal, emit);
-        return {};
+        return respond(data, token, signal, emit);
     }
     if (token) {
         try {
@@ -101,7 +108,7 @@ async function run(file, data, unlock, signal, emit) {
     return status;
 }
 
-// One JSON request over private pipes. Only public status, text deltas and errors reach the editor.
+// One JSON request over private pipes. Credentials stay in the helper.
 const controller = new AbortController();
 const lines = createInterface({input: process.stdin, crlfDelay: Infinity});
 lines.on("close", () => controller.abort());

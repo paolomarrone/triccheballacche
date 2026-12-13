@@ -1,4 +1,18 @@
 // The native host owns sign-in, tokens and requests. The page sees account labels and model IDs.
+export function chatGPTConnection(call, {account, model}) {
+    return {
+        id: "chatgpt:" + account,
+        async complete(messages, signal, emit, tool) {
+            const {output} = await call({op: "send", account, model, messages, tool}, signal, emit);
+            if (!output) return;
+            const calls = output.filter(item => item.type === "function_call");
+            if (calls.length !== 1 || !calls[0].call_id) throw Error("Expected one tool call.");
+            const {name, arguments: args, call_id} = calls[0];
+            return {name, args, result: value => [...output, {type: "function_call_output", call_id, output: value}]};
+        }
+    };
+}
+
 export function chatGPT(call, saved, changed) {
     const get = name => document.getElementById("chatgpt-" + name);
     const account = get("account"), model = get("model"), status = get("status");
@@ -62,12 +76,6 @@ export function chatGPT(call, saved, changed) {
     return {
         show: () => run("status"),
         get selection() { return selection; },
-        connection() {
-            const {account, model} = selection;
-            return {
-                id: "chatgpt:" + account,
-                complete: (messages, signal, emit) => call({op: "send", account, model, messages}, signal, emit)
-            };
-        }
+        connection: () => chatGPTConnection(call, selection)
     };
 }

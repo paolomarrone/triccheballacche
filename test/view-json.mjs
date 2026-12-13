@@ -14,9 +14,12 @@ const queries = [["score"], ["range", 7, 0, 7, 0, 8, 100], ["range", 7, 0.2, 0.2
     ["range", 7, 0, 1, 0, 1000, 100], ["range", 7, NaN, 1, 0, 1, 100], ["origin", 7, 0, 1e30], ["unknown"],
     ["automation", 7, 0, 1, 0, .4, 32], ["automation", 7, 0, 1, .25, .4, 32], ["automation", 6, 0, 1, 0, .4, 32],
     ["automation", 7, 0, 0, 0, .4, 32], ["automation", 7, 0, 1, NaN, .4, 32], ["automation", 7, 0, 1, 0, .4, 513],
-    ["automation", 7, 0, 1, 8, 9, 32], ["automation", 7, 2, 1, 0, 7, 32]];
+    ["automation", 7, 0, 1, 8, 9, 32], ["automation", 7, 2, 1, 0, 7, 32],
+    ["excerpt", 7, .25, .3], ["excerpt", 7, 0, 7], ["excerpt", 6, 0, 7], ["excerpt", 7, .3, .3],
+    ["excerpt", 7, 6.6, 6.7]];
+const input = queries.map(q => q.concat(Array(7 - q.length).fill(0)).join(" ")).join("\n");
 for (const rate of [44100, 48000]) {
-    const native = spawnSync("./build/test/view_json", [String(rate)], {encoding: "utf8"});
+    const native = spawnSync("./build/test/view_json", [String(rate)], {input, encoding: "utf8"});
     assert.equal(native.status, 0, native.stderr);
     const expected = native.stdout.trim().split("\n").map(JSON.parse);
     for (const transfer of [false, true]) {
@@ -60,6 +63,18 @@ for (const rate of [44100, 48000]) {
             assert.deepEqual(actual[16].points, []);
             assert.equal(actual[17].bins.length, 32);
             assert(actual[17].bins.some(([low, high, last]) => low === 0 && high === 1 && last === 0));
+            const {parts, curves, frames} = actual[18];
+            assert(parts[0].notes.every(([, start, end]) => start < .3 && end > .25));
+            const held = parts[0].notes.find(note => note[3] === 48);
+            assert.deepEqual(held.slice(1, 5), [0, 6.5, 48, 90]);
+            assert.equal(frames[held[5][0]][1], 13);
+            assert.equal(curves[0].points.length, 1, "The change at B is excluded");
+            const [time, value, , refs] = curves[0].points[0];
+            assert(time === .25 && Math.abs(value - .002) < 1e-9 && frames[refs[0]][1] === 14);
+            assert.deepEqual(actual[19].parts[0], {count: 1204, pitchRange: [48, 71]});
+            assert.deepEqual(actual[19].curves[1].range, [0, 1]);
+            assert(actual[20].stale && actual[21].error);
+            assert.deepEqual(actual[22].parts[0].notes.map(n => n[3]), [61], "Use the transport's sample boundaries");
         } finally { host._view_free(view); }
     }
 }

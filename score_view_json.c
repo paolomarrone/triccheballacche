@@ -46,6 +46,7 @@ static void metadata(Json *json, const ScoreView *view, unsigned revision) {
 }
 
 enum { MAX_FRAMES = 256, MAX_ACTIVE_EVENTS = 8192, MAX_LANES = 8, MAX_NOTES = 512, MAX_BINS = 512 };
+enum { EXCERPT_NOTES = 128, EXCERPT_CURVES = 24, EXCERPT_POINTS = 16, EXCERPT_FRAMES_PER_EVENT = 8 };
 
 typedef struct {
 	const ScoreView *view;
@@ -54,12 +55,12 @@ typedef struct {
 	int truncated;
 } Frames;
 
-static int collect_frames(const ScoreEvent *event, void *context) {
-	Frames *out = context;
+static int event_frames(Frames *out, const ScoreEvent *event, Json *indices) {
 	if (++out->visited > MAX_ACTIVE_EVENTS) {
 		out->truncated = 1;
 		return 0;
 	}
+	size_t count = 0;
 	for (size_t i = 0; i < event->norigins; ++i) {
 		const ScoreOrigin *origin = out->view->origins + out->view->references[event->first_origin + i];
 		for (size_t j = 0; j < origin->count; ++j) {
@@ -69,16 +70,28 @@ static int collect_frames(const ScoreEvent *event, void *context) {
 				if (out->frames[k]->line == frame->line && out->frames[k]->column == frame->column &&
 				    !strcmp(out->frames[k]->file, frame->file))
 					break;
-			if (k < out->count)
-				continue;
-			if (out->count == MAX_FRAMES) {
+			if (k == MAX_FRAMES || (indices && count == EXCERPT_FRAMES_PER_EVENT)) {
 				out->truncated = 1;
 				return 0;
 			}
-			out->frames[out->count++] = frame;
+			if (k == out->count)
+				out->frames[out->count++] = frame;
+			if (indices)
+				json_print(indices, "%s%zu", count++ ? "," : "", k);
 		}
 	}
 	return 1;
+}
+
+static int collect_frames(const ScoreEvent *event, void *context) {
+	return event_frames(context, event, NULL);
+}
+
+static void references(Json *json, Frames *frames, const ScoreEvent *event) {
+	json_print(json, ",[");
+	if (event)
+		event_frames(frames, event, json);
+	json_print(json, "]");
 }
 
 static void write_frames(Json *json, const Frames *frames) {
@@ -92,14 +105,26 @@ static void write_frames(Json *json, const Frames *frames) {
 }
 
 typedef struct {
-	ScoreEvent events[MAX_NOTES];
+	Json *json;
+	Frames *frames;
 	size_t count;
 } Notes;
 
-static int collect_notes(const ScoreEvent *event, void *context) {
+static int write_note(const ScoreEvent *n, void *context) {
 	Notes *notes = context;
-	notes->events[notes->count++] = *event;
+	json_print(notes->json, "%s[%llu,%.17g,%.17g,%d,%d", notes->count++ ? "," : "", (unsigned long long)n->order,
+	    n->start, n->end, n->pitch, n->velocity);
+	if (notes->frames)
+		references(notes->json, notes->frames, n);
+	json_print(notes->json, "]");
 	return notes->count < MAX_NOTES;
+}
+
+static void write_notes(Json *json, const ScoreView *view, int node, double from, double to, Frames *frames) {
+	Notes notes = {.json = json, .frames = frames};
+	json_print(json, ",\"notes\":[");
+	score_view_visit(view, node, from, to, 1, write_note, &notes);
+	json_print(json, "]");
 }
 
 static const char *range(
@@ -111,29 +136,35 @@ static const char *range(
 	for (int i = first; i < first + count && i < view->ntracks; ++i) {
 		int node = view->tracks[i].source;
 		ScoreSummary summary = score_view_summary(view, node, from, to);
-		json_print(json, "%s{\"count\":%zu,", i != first ? "," : "", summary.count);
+		json_print(json, "%s{\"count\":%zu", i != first ? "," : "", summary.count);
 		if (summary.count <= MAX_NOTES) {
-			Notes notes = {0};
-			score_view_visit(view, node, from, to, 1, collect_notes, &notes);
-			json_print(json, "\"notes\":[");
-			for (size_t j = 0; j < notes.count; ++j) {
-				const ScoreEvent *n = notes.events + j;
-				json_print(json, "%s[%llu,%.17g,%.17g,%d,%d]", j ? "," : "", (unsigned long long)n->order, n->start,
-				    n->end, n->pitch, n->velocity);
-			}
-			json_print(json, "]}");
+			write_notes(json, view, node, from, to, NULL);
 		} else {
-			json_print(json, "\"density\":[");
+			json_print(json, ",\"density\":[");
 			for (int j = 0; j < bins; ++j) {
 				double a = from + (to - from) * j / bins, b = from + (to - from) * (j + 1) / bins;
 				ScoreSummary bin = score_view_summary(view, node, a, b);
 				json_print(json, "%s[%zu,%d,%d]", j ? "," : "", bin.count, bin.low, bin.high);
 			}
-			json_print(json, "]}");
+			json_print(json, "]");
 		}
+		json_print(json, "}");
 	}
 	json_print(json, "]");
 	return NULL;
+}
+
+static void write_points(Json *json, const ScoreAutomation *a, int node, Frames *frames) {
+	json_print(json, ",\"points\":[");
+	for (size_t i = 0; i < a->count; ++i) {
+		const ScoreControl *p = a->points + i;
+		json_print(json, "%s[%.17g,%.9g,%.0f", i ? "," : "", p->time, p->value,
+		    p->order == UINT64_MAX ? -1.0 : (double)p->order);
+		if (frames)
+			references(json, frames, score_view_find(frames->view, node, p->order));
+		json_print(json, "]");
+	}
+	json_print(json, "]");
 }
 
 static const char *automation(
@@ -150,20 +181,80 @@ static const char *automation(
 		json_print(json, ",\"initial\":%.9g,\"bins\":[", out.points[0].value);
 		for (size_t i = 0; i + 1 < out.count; ++i)
 			json_print(json, "%s[%.9g,%.9g,%.9g]", i ? "," : "", out.low[i], out.high[i], out.points[i + 1].value);
+		json_print(json, "]");
 	} else {
-		json_print(json, ",\"points\":[");
-		for (size_t i = 0; i < out.count; ++i) {
-			const ScoreControl *p = out.points + i;
-			json_print(json, "%s[%.17g,%.9g,%.0f]", i ? "," : "", p->time, p->value,
-			    p->order == UINT64_MAX ? -1.0 : (double)p->order);
+		write_points(json, &out, node, NULL);
+	}
+	return NULL;
+}
+
+static void write_curve(Json *json, const ScoreAutomation *a, int node, Frames *frames) {
+	if (!a->dense && a->count <= EXCERPT_POINTS) {
+		write_points(json, a, node, frames);
+		return;
+	}
+	double low = a->dense ? a->low[0] : a->points[0].value;
+	double high = a->dense ? a->high[0] : low;
+	for (size_t i = 1; i < a->count; ++i) {
+		low = fmin(low, a->points[i].value);
+		high = fmax(high, a->points[i].value);
+	}
+	json_print(json, ",\"range\":[%.9g,%.9g],\"initial\":%.9g,\"last\":%.9g", low, high, a->points[0].value,
+	    a->points[a->count - 1].value);
+}
+
+// A bounded slice of the whole graph. Share one frame table across notes and controls.
+static const char *excerpt(Json *json, const ScoreView *view, double from, double to) {
+	double rate = view->sample_rate;
+	double a = round(from * rate), b = round(to * rate);
+	if (!rate || !isfinite(a) || !isfinite(b) || from < 0 || a >= b || b >= 0x1p53 ||
+	    (view->end > 0 && a / rate >= view->end))
+		return "Invalid excerpt range";
+	// The index uses unrounded times and strict overlap. A release must round to
+	// at least sample a + 1 and an attack to at most b - 1.
+	double left = nextafter((a + .5) / rate, -INFINITY), right = (b - .5) / rate;
+	Frames frames = {.view = view};
+	size_t remaining = EXCERPT_NOTES;
+	json_print(json, ",\"parts\":[");
+	for (int i = 0; i < view->nnodes; ++i) {
+		ScoreSummary s = score_view_summary(view, i, left, right);
+		json_print(json, "%s{\"count\":%zu", i ? "," : "", s.count);
+		if (s.count > remaining) {
+			json_print(json, ",\"pitchRange\":[%d,%d]", s.low, s.high);
+		} else if (s.count) {
+			write_notes(json, view, i, left, right, &frames);
+			remaining -= s.count;
+		}
+		json_print(json, "}");
+	}
+	json_print(json, "],\"curves\":[");
+	int count = 0;
+	for (int i = 0; i < view->nnodes; ++i) {
+		const ScoreNode *node = view->nodes + i;
+		for (int j = 0; j < node->nparams; ++j) {
+			if (node->offsets[j] == node->offsets[j + 1])
+				continue;
+			if (count == EXCERPT_CURVES) {
+				frames.truncated = 1;
+				break;
+			}
+			ScoreAutomation curve;
+			if (score_view_automation(view, i, j, a / rate, b / rate, 1, &curve)) {
+				json_print(json, "]");
+				return "Invalid automation range";
+			}
+			json_print(json, "%s{\"node\":%d,\"parameter\":%d", count++ ? "," : "", i, j);
+			write_curve(json, &curve, i, &frames);
+			json_print(json, "}");
 		}
 	}
 	json_print(json, "]");
+	write_frames(json, &frames);
 	return NULL;
 }
 
 int score_view_needs_revision(const char *op) {
-	return !strcmp(op, "range") || !strcmp(op, "origin") || !strcmp(op, "automation");
+	return !strcmp(op, "range") || !strcmp(op, "origin") || !strcmp(op, "automation") || !strcmp(op, "excerpt");
 }
 
 void score_view_write(Json *json, const ScoreView *view, unsigned revision, const char *op, const double args[6]) {
@@ -180,6 +271,8 @@ void score_view_write(Json *json, const ScoreView *view, unsigned revision, cons
 		error = range(json, view, args[1], args[2], args[3], args[4], args[5]);
 	} else if (!strcmp(op, "automation")) {
 		error = automation(json, view, args[1], args[2], args[3], args[4], args[5]);
+	} else if (!strcmp(op, "excerpt")) {
+		error = excerpt(json, view, args[1], args[2]);
 	} else if (!strcmp(op, "origin")) {
 		double node = args[1], order = args[2];
 		Frames frames = {.view = view};

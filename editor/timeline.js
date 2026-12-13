@@ -1,5 +1,6 @@
 // A viewport in seconds, independent of score duration, with one bounded buffer around it.
 import {automation} from "./automation.js";
+import {trackName} from "./graph.js";
 import {loopRuler} from "./loop.js";
 import {trackGraph} from "./track-graph.js";
 
@@ -173,17 +174,13 @@ export function timeline(request, select, inspect, seek, error) {
         }
     }
 
-    function name(track) {
-        return score.nodes[track[1]].label || (track[0] < 0 ? "Master" : score.nodes[track[0]].name);
-    }
-
     function destinations(id, seen = new Set(), names = new Set()) {
         if (seen.has(id)) return names;
         seen.add(id);
         if (id === score.output) names.add("out");
         for (const next of outputs[id]) {
             const track = score.tracks.find(t => t[1] === next);
-            if (track) names.add(name(track));
+            if (track) names.add(trackName(score, track));
             else destinations(next, seen, names);
         }
         return names;
@@ -191,7 +188,7 @@ export function timeline(request, select, inspect, seek, error) {
 
     function chain(track) {
         const effects = track.slice(2).map(id => score.nodes[id].name);
-        return [name(track), ...effects, [...destinations(track[1])].join(" + ")].join(" → ");
+        return [trackName(score, track), ...effects, [...destinations(track[1])].join(" + ")].join(" → ");
     }
 
     function pitchRange(track) {
@@ -442,7 +439,7 @@ export function timeline(request, select, inspect, seek, error) {
                 lane.className = "track";
                 const button = document.createElement("button"), title = document.createElement("span");
                 button.className = "track-select";
-                title.textContent = `${index + 1}  ${name(track)}`;
+                title.textContent = `${index + 1}  ${trackName(score, track)}`;
                 button.title = chain(track);
                 button.dataset.track = index;
                 button.setAttribute("aria-pressed", index === trackIndex);
