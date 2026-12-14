@@ -7,6 +7,21 @@ export async function createHost(options = {}, factory) {
     return host;
 }
 
+export function analyzeFrames(host, input, output, count) {
+    const pcm = host._malloc(input.byteLength);
+    if (!pcm) throw Error("Out of memory");
+    let result;
+    try {
+        host.HEAPF32.set(input, pcm / 4);
+        result = host._analyze_frames(pcm, count);
+        if (!result) throw Error("Cannot analyze audio.");
+        output.set(host.HEAPF32.subarray(result / 4, result / 4 + output.length));
+    } finally {
+        if (result) host._free(result);
+        host._free(pcm);
+    }
+}
+
 export function checkedText(source) {
     const bytes = typeof source === "string" ? new TextEncoder().encode(source) : source;
     if (!(bytes instanceof Uint8Array) || bytes.length > 8 * 1024 * 1024 || bytes.includes(0))

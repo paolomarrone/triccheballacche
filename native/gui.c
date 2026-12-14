@@ -7,6 +7,9 @@
 #include "files.h"
 #include "keyring.h"
 #include "chatgpt.h"
+#include "microphone.h"
+#include "analysis.h"
+#include "clip.h"
 #include "versions.h"
 #include "prepare.h"
 #include "midi.h"
@@ -33,6 +36,7 @@ typedef struct {
 	Modules modules;
 	Transport transport;
 	Player *player;
+	Microphone mic;
 	MidiDevices *midi;
 	Controls controls;
 	unsigned sample_rate;
@@ -169,7 +173,7 @@ static void reply(
 	const Score *active = session_score(&editor->session);
 	double time = editor->transport.playing ? player_time(editor->player) : editor->transport.time;
 	double args[6] = {0};
-	if (score_view_needs_revision(op))
+	if (transport_query(op))
 		for (int i = 0; i < 6; ++i)
 			args[i] = decimal(event, i + 1);
 	Json json = {0};
@@ -206,6 +210,8 @@ static void reply(
 static void chat_settings(webui_event_t *event) {
 	const char *op = webui_get_string_at(event, 0);
 	const char *arg = webui_get_string_at(event, 1);
+	Credential id =
+	    webui_get_count(event) > 2 && !strcmp(webui_get_string_at(event, 2), "audio") ? AUDIO_API_KEY : CHAT_API_KEY;
 	const char *reply = "";
 	char *data = NULL;
 	if (!strcmp(op, "load")) {
@@ -219,11 +225,11 @@ static void chat_settings(webui_event_t *event) {
 		if (webui_get_size_at(event, 1) <= 16384 && !settings_save("chat.json", arg))
 			reply = "ok";
 	} else if (!strcmp(op, "remember") || !strcmp(op, "forget")) {
-		if (!keyring_write(CHAT_API_KEY, !strcmp(op, "forget") ? NULL : arg))
+		if (!keyring_write(id, !strcmp(op, "forget") ? NULL : arg))
 			reply = "ok";
 	} else if (!strcmp(op, "key") && *arg && !strchr(arg, '\n')) {
 		// Check the endpoint stored inside the credential, independent of chat.json.
-		data = keyring_read(CHAT_API_KEY);
+		data = keyring_read(id);
 		size_t n = strlen(arg);
 		if (data && !strncmp(data, arg, n) && data[n] == '\n')
 			reply = data + n + 1;
@@ -232,8 +238,38 @@ static void chat_settings(webui_event_t *event) {
 	free(data);
 }
 
+// Independent of playback. Copy potentially unaligned WebUI bytes on its worker.
+static void analyze_audio(webui_event_t *event) {
+	size_t bytes = webui_get_size_at(event, 0), stride = ANALYSIS_WINDOW * sizeof(float);
+	char *reply = NULL;
+	if (bytes && bytes % stride == 0 && bytes / stride <= 64) {
+		float *samples = malloc(bytes);
+		if (samples) {
+			memcpy(samples, webui_get_string_at(event, 0), bytes);
+			AnalysisFrame *frames = analyze_frames(samples, bytes / stride);
+			free(samples);
+			if (frames)
+				reply = clip_base64((const unsigned char *)frames, bytes / stride * sizeof(*frames));
+			free(frames);
+		}
+	}
+	webui_return_string(event, reply ? reply : "");
+	free(reply);
+}
+
 static void command(Editor *editor, webui_event_t *event) {
 	frontend_ready = 1;
+	if (!strcmp(event->element, "recordMic")) {
+		const char *op = webui_get_string_at(event, 0);
+		if (!strcmp(op, "start"))
+			webui_return_string(event, microphone_start(&editor->mic) ? "" : "ok");
+		else {
+			char *wav = microphone_stop(&editor->mic, !strcmp(op, "stop"));
+			webui_return_string(event, wav ? wav : "");
+			free(wav);
+		}
+		return;
+	}
 	accept_revision(editor);
 	const char *op = webui_get_string_at(event, 0);
 	if (!strcmp(op, "close")) {
@@ -388,7 +424,7 @@ static void command(Editor *editor, webui_event_t *event) {
 		reply(event, editor, NULL, NULL, "", 1);
 		return;
 	}
-	if (score_view_needs_revision(op)) {
+	if (transport_query(op)) {
 		reply(event, editor, NULL, NULL, "", 0);
 		return;
 	}
@@ -533,6 +569,9 @@ int main(int argc, char **argv) {
 	webui_bind(window, "command", request);
 	webui_bind(window, "chatSettings", chat_settings);
 	webui_bind(window, "chatgpt", chatgpt_request);
+	webui_bind(window, "analyzeAudio", analyze_audio);
+	if (!serve)
+		webui_bind(window, "recordMic", request);
 	webui_bind(window, "versions", versions_request);
 	webui_set_file_handler(window, assets_read);
 	webui_set_size(window, 1000, 760);
@@ -573,6 +612,7 @@ int main(int argc, char **argv) {
 			condition_broadcast(&answered);
 			mutex_unlock(&mutex);
 		}
+		microphone_poll(&editor.mic);
 		poll_player(&editor);
 		gui_loop_wait();
 	}
@@ -581,6 +621,7 @@ int main(int argc, char **argv) {
 	pending = NULL;
 	condition_broadcast(&answered);
 	mutex_unlock(&mutex);
+	microphone_stop(&editor.mic, 0);
 	chatgpt_cancel();
 	finish(&editor);
 	midi_devices_free(editor.midi);

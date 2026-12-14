@@ -5,25 +5,27 @@ import {download} from "../editor/files.js";
 
 import {createPlayerHost, attachPlayer, closePlayer} from "./player.js";
 import {prepareBackground} from "./prepare.js";
-import {addFile, loadProject, checkedText, readScore} from "./host.js";
+import {addFile, loadProject, checkedText, readScore, analyzeFrames as analyze} from "./host.js";
 
 export const saveLabel = "Download", saveTitle = "Download a copy of the score · Ctrl+S";
 export const canUpload = true;
 export const versionStore = browserVersions(path => host.perone.path(path));
-const chatPrefs = "triccheballacche.chat", chatKey = "triccheballacche.chat.key";
+export const analyzeFrames = (...args) => analyze(host, ...args);
+const chatPrefs = "triccheballacche.chat";
+const keyName = slot => "triccheballacche." + slot + ".key";
+const credential = slot => JSON.parse(sessionStorage.getItem(keyName(slot)) || "{}");
 export const chatStore = {
     label: "Keep in tab",
     hint: "Keys kept in this tab are accessible to page scripts.",
     load() {
-        const {url, model} = JSON.parse(localStorage.getItem(chatPrefs) || "{}");
-        const {savedFor} = JSON.parse(sessionStorage.getItem(chatKey) || "{}");
-        return {url, model, savedFor};
+        const {url, model, effort, audioEffort} = JSON.parse(localStorage.getItem(chatPrefs) || "{}");
+        return {url, model, effort, audioEffort, savedFor: credential("chat").savedFor, audioFor: credential("audio").savedFor};
     },
-    save: ({url, model}) => localStorage.setItem(chatPrefs, JSON.stringify({url, model})),
-    remember: (savedFor, key) => sessionStorage.setItem(chatKey, JSON.stringify({savedFor, key})),
-    forget: () => sessionStorage.removeItem(chatKey),
-    key(url) {
-        const {savedFor, key} = JSON.parse(sessionStorage.getItem(chatKey) || "{}");
+    save: ({url, model, effort, audioEffort}) => localStorage.setItem(chatPrefs, JSON.stringify({url, model, effort, audioEffort})),
+    remember: (slot, savedFor, key) => sessionStorage.setItem(keyName(slot), JSON.stringify({savedFor, key})),
+    forget: slot => sessionStorage.removeItem(keyName(slot)),
+    key(slot, url) {
+        const {savedFor, key} = credential(slot);
         return url === savedFor ? key : "";
     }
 };
@@ -181,7 +183,7 @@ export async function command(op, ...args) {
             const status = query("status");
             return {...status, path, error: failure || status.error || ""};
         }
-        if (["range", "origin", "automation", "excerpt", "score"].includes(op)) return query(op, args);
+        if (["range", "origin", "automation", "excerpt", "capture", "score"].includes(op)) return query(op, args);
         const state = query();
         if (op === "midi-connect") {
             const [version, id, node] = args;

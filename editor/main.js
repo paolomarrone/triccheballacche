@@ -216,16 +216,36 @@ function currentDocument() {
 
 const editor = {
     preferences,
+    microphone: () => backend.microphone?.(),
+    analyzeFrames: (...args) => backend.analyzeFrames(...args),
     async transport({source, path}) {
         await queue; // Include a loop edit released just before Send.
         if (!prepared || !tracking(source, path)) return {};
         const context = {time: seconds, loop};
-        if (!loop?.enabled) return context;
-        const view = scoreView, {from, to} = loop;
-        context.inspect = async () => {
+        const view = scoreView, {from, to} = loop?.enabled ? loop : {from: 0, to: 0};
+        if (to) context.inspect = async () => {
             const result = await request("excerpt", view.revision, String(from), String(to));
             if (result.stale) throw Error("The score changed. Ask again.");
             return scoreExcerpt(view, result, path);
+        };
+        if (playing && !pending) context.capture = async (signal, finish = () => false) => {
+            const take = action => request("capture", view.revision, String(from), String(to), action);
+            const deadline = performance.now() + (to ? 2000 * (to - from) : 16000) + 5000;
+            signal.throwIfAborted();
+            await take(1);
+            try {
+                for (;;) {
+                    await new Promise(resolve => setTimeout(resolve, 100));
+                    signal.throwIfAborted();
+                    const result = await take(finish() ? 2 : 0);
+                    if (result.wav) return {kind: "mix", from: result.from, to: result.to,
+                        url: "data:audio/wav;base64," + result.wav};
+                    if (performance.now() > deadline) throw Error("Timed out recording the mix.");
+                }
+            } catch (error) {
+                await take(-1).catch(() => {}); // The score may already be gone.
+                throw error;
+            }
         };
         return context;
     },

@@ -6,6 +6,7 @@ import {resolve} from "node:path";
 import {serve} from "./server.mjs";
 import {withBrowser} from "./chromium.mjs";
 import {nativeEditor} from "./native.mjs";
+import {attachments} from "./attachments.mjs";
 import {scoreReference} from "../editor/reference.js";
 
 {
@@ -55,6 +56,14 @@ const model = createServer(async (req, res) => {
     last.context = JSON.parse(last.messages.findLast(message => message.role === "user").content);
     const {request} = last.context;
     const result = last.messages.at(-1).role === "tool";
+    if (request === "hear") {
+        res.setHeader("Content-Type", "application/json");
+        const name = result ? "inspect_score" : "listen";
+        const tool_calls = [{id: name, type: "function", function: {name, arguments: "{}"}}];
+        const message = last.tools ? {tool_calls} : {content: "Heard."};
+        res.end(JSON.stringify({choices: [{message}]}));
+        return;
+    }
     if (request === "question" || (request === "inspect" && result)) {
         res.setHeader("Content-Type", "application/json");
         res.end(JSON.stringify({choices: [{message: {content: result ? "Six notes." : "A loop."}}]}));
@@ -98,7 +107,7 @@ try {
     for (const mode of ["web", "native"]) {
         if (mode === "native") app = nativeEditor(entry, env);
         const url = app ? await app.url : `http://127.0.0.1:${server.address().port}/editor/index.html?score=${entry}&project=../${catalog}`;
-        await withBrowser(async ({call, evaluate, wait, set, click, key, diagnostics}) => {
+        await withBrowser(async ({call, reload, evaluate, wait, set, click, key, diagnostics}) => {
             const code = 'document.querySelector("#code").textContent';
             const time = 'Number(document.querySelector("#time").value)';
             const revision = 'Number(document.querySelector("#timeline").dataset.revision)';
@@ -138,6 +147,7 @@ try {
             assert.equal(last.url, "/v1/chat/completions");
             assert.equal(last.auth, "Bearer secret");
             assert.equal(last.model, "test");
+            assert(!("reasoning_effort" in last));
             assert(last.stream && !JSON.stringify(last.messages).includes("secret"));
             const first = last.context;
             assert.equal(first.score, source);
@@ -163,21 +173,29 @@ try {
                 assert.deepEqual(prefs, {provider: "api", url: endpoint, model: "test", savedFor: ""});
                 assert(!app.log.includes("secret"));
             }
-            await evaluate('window.beforeReload = true');
-            await call("Page.reload");
-            await wait('!window.beforeReload && document.querySelector("#show-chat")?.disabled === false');
+            await click("#chat-settings");
+            assert.equal(await evaluate('document.querySelector("#audio-effort").value'), "low");
+            await set("#chat-effort", "high");
+            await set("#audio-effort", "medium");
+            await click("#settings-dialog [data-close]");
+            if (app) await wait('webui.call("chatSettings", "load").then(json => JSON.parse(json).audioEffort === "medium")');
+            await reload();
+            await wait('document.querySelector("#show-chat")?.disabled === false');
             assert.equal(await evaluate('document.querySelector("#chat-settings").textContent'), "test");
             await click("#show-chat");
             assert.equal(await evaluate('document.querySelector("#chat-key").value'), "");
             await ask("question");
             await wait('document.querySelector("#chat-log").textContent.includes("A loop.")');
             assert.equal(last.auth, app ? undefined : "Bearer secret");
+            assert.equal(last.reasoning_effort, "high");
+            assert.equal(await evaluate('document.querySelector("#audio-effort").value'), "medium");
             await click("#chat-settings");
             await set("#chat-endpoint", endpoint + "/other");
             await click("#settings-dialog [data-close]");
             await ask("question");
             await wait('document.querySelector("#cancel").hidden');
             assert.equal(last.url, "/v1/other");
+            assert(!("reasoning_effort" in last), "Effort resets when switching endpoints");
             assert.equal(last.auth, undefined);
             assert.equal(last.messages.length, 2, "Do not forward history to another endpoint");
             await click("#chat-settings");
@@ -257,6 +275,105 @@ try {
             assert.equal(last.context.playheadSeconds, 0);
             assert.equal(last.tools[0].function.name, "inspect_score");
             assert(!last.messages.some(m => m.role === "tool"));
+
+            // Use the real mix and the two real bridges. Only the paid endpoint is stubbed.
+            await evaluate(`{
+                const fetch = window.fetch;
+                window.recordings = [];
+                window.inspections = [];
+                window.audioReads = 0;
+                window.fetch = async (url, options) => {
+                    if (String(url).startsWith("data:audio/")) ++window.audioReads;
+                    if (url !== "https://api.openai.com/v1/responses") return fetch(url, options);
+                    recordings.push({auth: options.headers.Authorization, ...JSON.parse(options.body)});
+                    if (inspections.length && recordings.at(-1).tools) {
+                        return Response.json({status: "completed", output: [
+                            {type: "reasoning", encrypted_content: "opaque", summary: []},
+                            {type: "function_call", call_id: "call-" + recordings.length, name: "inspect_audio",
+                                arguments: JSON.stringify(inspections.shift())}
+                        ]});
+                    }
+                    const voice = {speech: "Raddoppia il basso", music: "Two short rising notes."};
+                    const text = recordings.at(-1).text?.format.name === "voice" ? JSON.stringify(voice) : "Short notes.";
+                    return Response.json({status: "completed", output: [{type: "message",
+                        content: [{type: "output_text", text}]}]});
+                };
+            }`);
+            await click("#play");
+            await wait(time + " > 0.1");
+            await askLoop();
+            assert.equal(last.tools.length, 1, "Audio requires its own key");
+            await click("#chat-settings");
+            await click("#chat-audio summary");
+            assert.equal(await evaluate('document.querySelector("#audio-request-limit").textContent'), "3");
+            await set("#audio-key", "audio-secret");
+            if (!app) {
+                await click("#audio-remember");
+                await wait('document.querySelector("#audio-key").placeholder === "Saved"');
+                assert(!await evaluate('JSON.stringify(localStorage).includes("audio-secret")'));
+            }
+            await click("#settings-dialog [data-close]");
+            const approve = "#chat-log button:first-child", done = 'document.querySelector("#cancel").hidden';
+            const current = await evaluate(revision);
+            await ask("hear");
+            await wait('document.querySelector("#chat-log button")');
+            assert.match(await evaluate('document.querySelector("#chat-log").textContent'), /1–3 paid OpenAI requests/);
+            assert.deepEqual(last.tools.map(tool => tool.function.name), ["inspect_score", "listen"]);
+            assert.equal(last.parallel_tool_calls, false);
+            assert.equal(last.auth, undefined);
+            await click("#chat-log button:last-child");
+            await wait(done);
+            assert.deepEqual(JSON.parse(last.messages.at(-3).content), {skipped: true});
+            await ask("hear");
+            await click(approve);
+            await wait('document.querySelector("#chat-log").textContent.includes("Capturing")');
+            await click("#cancel");
+            await wait(done);
+            await ask("hear");
+            await wait('document.querySelector("#chat-log button")');
+            await click("#loop");
+            await click(approve);
+            await wait('document.querySelector("#chat-error").textContent.includes("loop changed")');
+            // Let the audio callback consume the first loop edit before reversing it.
+            await wait(time + " > " + (await evaluate(time) + .05));
+            await click("#loop");
+            assert.equal(await evaluate("recordings.length"), 0);
+            await ask("hear");
+            await wait(time + " !== " + await evaluate(time));
+            await click(approve);
+            await wait(done);
+            assert.equal(await evaluate('document.querySelector("#chat-error").textContent'), "");
+            const [audio] = await evaluate("recordings");
+            assert.equal(await evaluate("recordings.length"), 1);
+            assert.equal(await evaluate("audioReads"), 0, "A direct answer needs no local decoding");
+            assert.equal(audio.auth, "Bearer audio-secret");
+            assert.equal(audio.model, "gpt-6.3-astra");
+            assert.equal(audio.store, false);
+            assert.deepEqual(audio.reasoning, {effort: "medium"});
+            assert.equal(audio.tools[0].name, "inspect_audio");
+            assert.equal(audio.parallel_tool_calls, false);
+            assert(!JSON.stringify(audio.input).includes("daw/"));
+            const clip = audio.input[0].content[0];
+            assert.equal(clip.type, "input_audio");
+            assert.match(clip.audio_url, /^data:audio\/wav;base64,/);
+            const wav = Buffer.from(clip.audio_url.split(",")[1], "base64");
+            assert.equal(wav.toString("ascii", 0, 4), "RIFF");
+            assert.equal(wav.readUInt32LE(4), wav.length - 8);
+            assert.equal(wav.toString("ascii", 8, 16), "WAVEfmt ");
+            assert.equal(wav.readUInt16LE(22), 2);
+            assert.equal(wav.readUInt16LE(34), 16);
+            assert.equal(wav.readUInt32LE(40), wav.length - 44);
+            assert.equal(wav.length, 44 + 2 * 4 * wav.readUInt32LE(24));
+            assert(wav.subarray(44).some(Boolean));
+            assert.deepEqual(JSON.parse(last.messages.at(-3).content), {from: 0, to: 2, report: "Short notes."});
+            assert(!/data:audio|audio-secret/.test(JSON.stringify(last)));
+            assert.equal(await evaluate(revision), current);
+            await click("#play");
+            await click("#rewind");
+            await askLoop();
+            assert.equal(last.tools.length, 1, "Stop disables capture");
+            assert(!JSON.stringify(last).includes("Short notes."));
+            await attachments({call, click, wait, evaluate, set, ask, last: () => last});
             await ask("inspect");
             await wait('document.querySelector("#chat-log").lastElementChild.textContent === "Checking."');
             const ruler = await evaluate('document.querySelector("#loop-ruler").getBoundingClientRect().toJSON()');
@@ -445,9 +562,8 @@ try {
             await click("#history-close");
             await click("#save");
             await wait(saved);
-            await evaluate('window.beforeReload = true');
-            await call("Page.reload");
-            await wait('!window.beforeReload && document.querySelector("#show-history")?.disabled === false');
+            await reload();
+            await wait('document.querySelector("#show-history")?.disabled === false');
             await click("#show-history");
             await wait(latest + '?.includes("Second take ♫")');
             assert.equal(await evaluate('document.querySelectorAll("#version-list button").length'), count);
@@ -492,7 +608,7 @@ try {
             await click("#history-close");
             assert.deepEqual(diagnostics, []);
             await call("Page.navigate", {url: "about:blank"});
-            console.log(`OK: ${mode} chat, A-B selection, cancellation, live preview, keep, discard, checkout, folded saves, undo and mobile`);
+            console.log(`OK: ${mode} chat, voice, file, mix, A-B selection, cancellation, live preview, keep, discard, checkout, folded saves, undo and mobile`);
         }, {graphics: true});
         if (app) { await app.close(); app = undefined; }
     }

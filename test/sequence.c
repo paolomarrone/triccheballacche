@@ -581,16 +581,44 @@ static void test_playback_loop(void) {
 	// A lies inside a note, B cuts a different one. The event exactly at B must not run.
 	assert(!session_loop(&s, 48, 336, 0));
 	float audio[2048];
+	Take take;
+	assert(!session_capture(&s, CAPTURE_START, &take) && !take.samples);
 	size_t n = 3 * 288;
 	assert(!session_play(&s, audio, &n) && n == 3 * 288 && s.time == 48 && s.clock == n);
+	assert(!session_capture(&s, CAPTURE_POLL, &take) && take.samples);
+	assert(take.from == 48 && take.frames == 288);
+	assert(!memcmp(take.samples, audio, 2 * take.frames * sizeof(float)));
+	free(take.samples);
+	assert(session_capture(&s, CAPTURE_POLL, &take));
 	for (size_t i = 0; i < n; ++i) {
 		size_t t = i % 288;
 		assert(audio[2 * i] == (t < 96 ? .25f : t < 192 ? 0 : .75f));
 	}
 	assert(!session_loop(&s, 0, 0, 1));
+	assert(session_capture(&s, CAPTURE_POLL, &take));
 	n = 1000;
 	assert(!session_play(&s, audio, &n) && n == 432 && s.time == s.frames);
 	assert(audio[2 * 288] == 1 && audio[2 * 384] == 0);
+	// A manual stop publishes the take without recording the next block.
+	assert(!session_seek(&s, 48));
+	assert(!session_capture(&s, CAPTURE_START, &take));
+	n = 32;
+	assert(!session_play(&s, audio, &n));
+	assert(!session_capture(&s, CAPTURE_FINISH, &take) && !take.samples);
+	assert(!session_play(&s, audio + 64, &n));
+	assert(!session_capture(&s, CAPTURE_POLL, &take) && take.samples);
+	assert(take.from == 48 && take.frames == 32 && s.time == 112);
+	free(take.samples);
+	// A take from the playhead survives the end of playback.
+	assert(!session_seek(&s, 470));
+	assert(!session_capture(&s, CAPTURE_START, &take));
+	n = 40;
+	assert(!session_play(&s, audio, &n) && n == 10);
+	session_cancel(&s);
+	assert(!session_capture(&s, CAPTURE_POLL, &take) && take.samples);
+	assert(take.from == 470 && take.frames == n);
+	assert(!memcmp(take.samples, audio, 2 * n * sizeof(float)));
+	free(take.samples);
 	// A range ending at the last sample must still fill every device callback.
 	assert(!session_loop(&s, 384, 480, 1));
 	n = 401;
@@ -613,7 +641,23 @@ static void test_playback_loop(void) {
 	assert(!session_play(&s, audio, &n) && s.time == 1);
 	for (int i = 0; i < 16; ++i)
 		assert(audio[2 * i] == ldexpf(.5f, -i));
+	// Arm mid-loop. Ignore the partial pass, even across a callback boundary.
+	assert(!session_capture(&s, CAPTURE_START, &take));
+	n = 4;
+	assert(!session_play(&s, audio, &n));
+	assert(!session_capture(&s, CAPTURE_POLL, &take) && !take.samples);
+	assert(!session_play(&s, audio + 8, &n));
+	assert(!session_capture(&s, CAPTURE_POLL, &take) && take.frames == 3 && take.samples);
+	assert(!memcmp(take.samples, audio + 4, 6 * sizeof(float)));
+	free(take.samples);
+	assert(!session_capture(&s, CAPTURE_START, &take));
+	assert(!session_play(&s, audio, &n));
+	assert(!session_capture(&s, CAPTURE_CANCEL, &take));
+	assert(!session_play(&s, audio, &n));
+	assert(session_capture(&s, CAPTURE_POLL, &take));
+	assert(!session_capture(&s, CAPTURE_START, &take));
 	assert(!session_seek(&s, 0) && !session_render(&s, audio, 16) && s.time == 16);
+	assert(session_capture(&s, CAPTURE_POLL, &take));
 	session_free(&s);
 
 	// A live revision on an unbounded score cannot wait for an unreachable grid.

@@ -10,7 +10,7 @@ export async function withBrowser(run, {graphics = false, timeout = 60000} = {})
     const gpu = graphics ? (process.platform === "linux" ? ["--use-gl=angle", "--use-angle=gl", "--ignore-gpu-blocklist"] : []) : ["--disable-gpu"];
     const browser = spawn(process.env.CHROMIUM || "chromium", ["--headless", "--no-sandbox", ...gpu,
         "--remote-debugging-port=0", "--user-data-dir=" + profile, "about:blank"], {stdio: ["ignore", "ignore", "pipe"]});
-    let socket, sequence = 0;
+    let socket, loading, sequence = 0;
     const pending = new Map(), diagnostics = [];
     const deadline = setTimeout(() => browser.kill(), timeout);
     try {
@@ -33,18 +33,29 @@ export async function withBrowser(run, {graphics = false, timeout = 60000} = {})
                 const call = pending.get(event.id);
                 pending.delete(event.id);
                 event.error ? call.reject(Error(event.error.message)) : call.resolve(event.result);
+            } else if (event.method === "Page.loadEventFired") {
+                loading?.resolve();
+                loading = undefined;
             } else if (event.method === "Runtime.exceptionThrown") {
                 diagnostics.push(event.params.exceptionDetails);
                 if (process.env.DEBUG) console.error(JSON.stringify(event.params.exceptionDetails));
             } else if (process.env.DEBUG && event.method === "Runtime.consoleAPICalled")
                 console.log(event.params.args.map(arg => arg.value ?? arg.description).join(" "));
         };
-        socket.onclose = () => { for (const call of pending.values()) call.reject(Error("DevTools disconnected")); };
+        socket.onclose = () => {
+            loading?.reject(Error("DevTools disconnected"));
+            for (const call of pending.values()) call.reject(Error("DevTools disconnected"));
+        };
         const call = (method, params = {}) => new Promise((resolve, reject) => {
             const id = ++sequence;
             pending.set(id, {resolve, reject});
             socket.send(JSON.stringify({id, method, params}));
         });
+        // Page.reload acknowledges the request before the old JS context disappears.
+        const reload = async () => {
+            loading = Promise.withResolvers();
+            await Promise.all([loading.promise, call("Page.reload")]);
+        };
         const evaluate = async expression => {
             const result = await call("Runtime.evaluate", {expression, returnByValue: true, awaitPromise: true});
             assert(!result.exceptionDetails, JSON.stringify(result.exceptionDetails));
@@ -106,7 +117,7 @@ export async function withBrowser(run, {graphics = false, timeout = 60000} = {})
         await call("Emulation.setDeviceMetricsOverride", {width: 1280, height: 900, deviceScaleFactor: 1, mobile: false});
         // Numeric label assertions use English formatting regardless of the desktop locale.
         await call("Emulation.setLocaleOverride", {locale: "en-US"});
-        return await run({call, evaluate, wait, click, set, selectText, key, diagnostics});
+        return await run({call, reload, evaluate, wait, click, set, selectText, key, diagnostics});
     } finally {
         clearTimeout(deadline);
         socket?.close();

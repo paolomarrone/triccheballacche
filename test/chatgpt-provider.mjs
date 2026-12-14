@@ -91,12 +91,14 @@ globalThis.fetch = async (url, {body, headers, signal, redirect}) => {
     }
     assert.equal(headers.Authorization, mode === "rotated" ? "Bearer fixture-rotated" : "Bearer fixture-access");
     if (url === "https://api.openai.com/v1/models")
-        return Response.json({models: [{slug: "hidden"}, {visibility: "list", slug: "fixture", display_name: "Test model"}]});
+        return Response.json({models: [{slug: "hidden"}, {visibility: "list", slug: "fixture", display_name: "Test model",
+            supported_reasoning_levels: [{effort: "medium"}, {effort: "high"}]}]});
     assert.equal(url, "https://api.openai.com/v1/responses");
     const data = JSON.parse(body);
     assert.equal(data.model, "fixture");
     assert.equal(data.store, false);
     assert.equal(data.stream, true);
+    assert.deepEqual(data.reasoning, mode === "inspect" ? {effort: "high"} : undefined);
     assert(data.instructions);
     const event = obj => "data: " + JSON.stringify(obj) + "\r\n\r\n";
     const delta = text => event({type: "response.output_text.delta", delta: text});
@@ -104,7 +106,9 @@ globalThis.fetch = async (url, {body, headers, signal, redirect}) => {
         const output = [{type: "reasoning", encrypted_content: "opaque", summary: []},
             {type: "function_call", call_id: "abc", name: "inspect_score", arguments: "{}"}];
         if (data.tools) {
-            assert.deepEqual(data.tools, [{type: "function", name: "inspect_score"}]);
+            assert.equal(data.tools[0].type, "namespace");
+            assert.equal(data.tools[0].name, "daw");
+            assert.deepEqual(data.tools[0].tools, [{type: "function", name: "inspect_score"}, {type: "function", name: "listen"}]);
             assert(!data.parallel_tool_calls && data.include.includes("reasoning.encrypted_content"));
             return new Response(event({type: "response.completed", response: {output}}));
         }

@@ -3,8 +3,9 @@
 #include "json_write.h"
 #include "transport.h"
 
-// Shared editor protocol. The revision is the first argument of viewport queries.
-int score_view_needs_revision(const char *op);
+// Shared editor protocol. Revision is the first argument of these queries.
+// capture: revision, from, to, action (1 start, 2 finish, 0 poll, -1 cancel).
+int transport_query(const char *op);
 // score: no arguments; status: time, playing; origin: revision, node, order;
 // excerpt: revision, from, to;
 // automation: revision, node, parameter, from, to, bin count;

@@ -4,7 +4,7 @@
 #include <pthread.h>
 
 // libsecret is optional. Its schema and GLib types live for the process lifetime.
-static const char *const names[] = {"triccheballacche", "triccheballacche/ChatGPT"};
+static const char *const names[] = {"triccheballacche", "triccheballacche/ChatGPT", "triccheballacche/audio"};
 static pthread_once_t once = PTHREAD_ONCE_INIT;
 static void *schema;
 static char *(*lookup)(const void *, void *, void **, ...);

@@ -42,7 +42,7 @@ try {
     const signed = await call("login", "short");
     assert(signed.welcome && signed.account, JSON.stringify(signed));
     account = signed.account;
-    assert.deepEqual(signed.models, [["fixture", "Test model"]]);
+    assert.deepEqual(signed.models, [["fixture", "Test model", ["medium", "high"]]]);
     const encrypted = await readFile(file);
     for (const secret of [key, "fixture-refresh", "fixture-access", "fixture@example.org"]) assert(!encrypted.includes(secret));
     const reply = await call("send", "rotated");
@@ -63,11 +63,11 @@ try {
         assert(!error, error);
         if (text) emit(text);
         return result;
-    }, {account, model: "fixture"});
+    }, {account, model: "fixture", effort: "high"});
     const messages = [{role: "system", content: "Compose."}, {role: "user", content: "Here?"}];
     let text = "";
     const emit = chunk => text += chunk;
-    const tool = await connection.complete(messages, null, emit, {name: "inspect_score"});
+    const tool = await connection.complete(messages, null, emit, [{name: "inspect_score"}, {name: "listen"}]);
     assert.equal(tool.name, "inspect_score");
     assert.equal(tool.args, "{}");
     assert(!await connection.complete([...messages, ...tool.result('{"notes":[]}')], null, emit));

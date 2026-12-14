@@ -41,6 +41,12 @@ typedef struct {
 typedef struct Loop Loop;
 
 typedef struct {
+	float *samples;
+	uint64_t from;
+	size_t frames;
+} Take;
+
+typedef struct {
 	Score score;
 	Sequencer cursor;
 	Loop *loop, *retired_loop;
@@ -59,6 +65,8 @@ typedef struct {
 	uint64_t frames, time, clock; // Musical extent/position and continuous processed samples.
 	int playing;
 	float *audio;
+	Take take;
+	atomic_int capture;
 	_Atomic(Revision *) active, pending, retired;
 	atomic_uint revision;
 	uint64_t next_off;
@@ -88,6 +96,10 @@ int session_midi(Session *s, int node, const uint8_t *data, size_t size);
 void session_midi_panic(Session *s);
 // Prepare a [from, to) playback range off the audio thread. Zero/zero disables it.
 const char *session_loop(Session *s, uint64_t from, uint64_t to, int playing);
+// Control thread. Record the playing mix from the next block or loop start.
+// Poll until take.samples is non-null. The caller owns the interleaved stereo buffer.
+enum { CAPTURE_CANCEL = -1, CAPTURE_POLL, CAPTURE_START, CAPTURE_FINISH };
+const char *session_capture(Session *s, int action, Take *take);
 // Device playback may wrap or return a short block at the end of the score.
 int session_play(Session *s, float *stereo, size_t *frames);
 int session_render(Session *s, float *stereo, size_t frames);

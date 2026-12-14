@@ -17,7 +17,7 @@ unsigned session_rate(Session *s) {
 }
 
 // A seek and a loop both need the musical state immediately before a sample.
-// Only a seek resets the graph. The audio thread borrows an immutable loop.
+// Only a seek resets the graph.
 typedef struct {
 	int node, parameter;
 	double value;
@@ -29,6 +29,8 @@ typedef struct {
 	MidiInput *midi[MAX_NODES];
 	uint64_t next_off;
 } CueState;
+
+enum { CAPTURE_OFF, CAPTURE_ARMED, CAPTURE_WRITING, CAPTURE_ENDING, CAPTURE_READY };
 
 struct Loop {
 	uint64_t from, to;
@@ -80,6 +82,8 @@ void session_collect(Session *s) {
 void session_cancel(Session *s) {
 	if (s->active)
 		accept_loop(s->active);
+	if (s->capture != CAPTURE_READY)
+		s->capture = CAPTURE_OFF;
 	revision_free(atomic_exchange(&s->pending, NULL));
 	session_collect(s);
 }
@@ -325,10 +329,71 @@ const char *session_loop(Session *s, uint64_t from, uint64_t to, int playing) {
 		return error;
 	loop_free(r->retired_loop);
 	r->retired_loop = NULL;
+	atomic_store(&s->capture, CAPTURE_OFF);
 	atomic_store(&r->loop_edit, loop);
 	if (!playing)
 		accept_loop(r);
 	return NULL;
+}
+
+static size_t capture_limit(const Session *s) {
+	return 16 * (s->sample_rate < 96000 ? s->sample_rate : 96000);
+}
+
+const char *session_capture(Session *s, int action, Take *take) {
+	*take = (Take){0};
+	if (action == CAPTURE_CANCEL) {
+		atomic_store(&s->capture, CAPTURE_OFF);
+		return NULL;
+	}
+	if (action == CAPTURE_START) {
+		Revision *r = s->active;
+		if (!r || r->loop_edit || s->pending)
+			return "Wait for playback to settle";
+		size_t limit = capture_limit(s);
+		if (r->loop && r->loop->to - r->loop->from > limit)
+			return "Shorten the loop or turn it off to record from the playhead";
+		if (!s->take.samples && !(s->take.samples = malloc(2 * limit * sizeof(float))))
+			return "Out of memory";
+		atomic_store(&s->capture, CAPTURE_ARMED);
+		return NULL;
+	}
+	int state = atomic_load(&s->capture);
+	if (state == CAPTURE_OFF)
+		return "Mix capture interrupted";
+	if (state == CAPTURE_READY) {
+		*take = s->take;
+		s->take = (Take){0};
+		atomic_store(&s->capture, CAPTURE_OFF);
+	} else if (action == CAPTURE_FINISH && state == CAPTURE_WRITING)
+		atomic_compare_exchange_strong(&s->capture, &state, CAPTURE_ENDING);
+	return NULL;
+}
+
+// The callback owns the samples from arm to publication. A cancelled take
+// can reuse the same storage on the next pass, without allocating here.
+static void capture(Session *s, const Loop *loop, const float *out, size_t frames) {
+	int state = atomic_load(&s->capture);
+	Take *take = &s->take;
+	if (state == CAPTURE_ARMED && (!loop || s->time - frames == loop->from)) {
+		if (!atomic_compare_exchange_strong(&s->capture, &state, CAPTURE_WRITING))
+			return;
+		take->from = s->time - frames;
+		take->frames = 0;
+		state = CAPTURE_WRITING;
+	}
+	if (state == CAPTURE_WRITING) {
+		size_t left = capture_limit(s) - take->frames;
+		size_t n = frames < left ? frames : left;
+		memcpy(take->samples + 2 * take->frames, out, 2 * n * sizeof(float));
+		take->frames += n;
+		if (n < left && s->time < (loop ? loop->to : s->frames))
+			return;
+	} else if (state != CAPTURE_ENDING)
+		return;
+	// Finish can arrive during the last block, when there is no next callback.
+	if (!atomic_compare_exchange_strong(&s->capture, &state, CAPTURE_READY) && state == CAPTURE_ENDING)
+		atomic_compare_exchange_strong(&s->capture, &state, CAPTURE_READY);
 }
 
 int session_seek(Session *s, uint64_t from) {
@@ -347,6 +412,7 @@ int session_seek(Session *s, uint64_t from) {
 		return fail(s, error);
 	}
 	session_cancel(s);
+	s->capture = CAPTURE_OFF;
 	r->at = 0;
 	clear_device_queues(s);
 	s->next_off = at.next_off;
@@ -590,6 +656,7 @@ void session_free(Session *s) {
 		free(s->nodes[i].midi_out);
 	}
 	revision_free(s->active);
+	free(s->take.samples);
 	free(s->audio);
 	free(s->midi_in);
 	free(s->midi_out);
@@ -754,6 +821,7 @@ int session_update(Session *s, Score *next, uint64_t earliest, unsigned revision
 	if (mapping)
 		memcpy(mapping, map, s->nnodes * sizeof(int));
 	*next = (Score){0};
+	atomic_store(&s->capture, CAPTURE_OFF);
 	atomic_store(&s->pending, r);
 	return 0;
 fail:
@@ -936,7 +1004,12 @@ int session_play(Session *s, float *out, size_t *frames) {
 	if (!r->loop || !r->loop->to) {
 		if (s->frames - s->time < *frames)
 			*frames = s->frames - s->time;
-		return *frames ? session_render(s, out, *frames) : 0;
+		if (*frames) {
+			if (session_render(s, out, *frames))
+				return -1;
+			capture(s, NULL, out, *frames);
+		}
+		return 0;
 	}
 	if (s->time < r->loop->from || s->time >= r->loop->to)
 		return_to_start(s, r);
@@ -946,9 +1019,10 @@ int session_play(Session *s, float *out, size_t *frames) {
 		size_t n = until < left ? (size_t)until : left;
 		if (session_render(s, out, n))
 			return -1;
+		r = s->active;
+		capture(s, r->loop, out, n);
 		out += 2 * n;
 		left -= n;
-		r = s->active;
 		if (s->time == r->loop->to) {
 			Revision *pending = atomic_load(&s->pending);
 			if (pending && !atomic_load(&r->loop_edit)) {

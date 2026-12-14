@@ -78,7 +78,19 @@
         </div>
         <div id="chat-error" role="alert" hidden></div>
         <div id="chat-plan" hidden>Using ChatGPT plan <button class="chatgpt-usage">Manage usage</button></div>
+        <div id="attachment" hidden>
+            <div><small id="clip-name" role="status"></small>
+                <button id="clip-stop" class="icon" title="Finish recording" aria-label="Finish recording" hidden>■</button>
+                <button id="clip-remove" class="icon" title="Remove audio" aria-label="Remove audio">×</button>
+            </div>
+            <audio id="clip-preview" controls preload="metadata" hidden></audio>
+            <small id="clip-billing"></small>
+        </div>
         <form id="chat-form">
+            <button type="button" class="icon" id="chat-mic" aria-label="Record microphone" title="Microphone · hold to record or click to start and stop"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2m-7 9v3m-3 0h6"/></svg></button>
+            <button type="button" class="icon" id="chat-file" aria-label="Attach audio file" title="Attach audio file"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11l-9 9a5.66 5.66 0 0 1-8-8l9-9a4 4 0 0 1 6 6l-9 9a2 2 0 0 1-3-3l8-8"/></svg></button>
+            <input id="chat-file-input" type="file" accept=".wav,.mp3,.m4a,.webm,.ogg" hidden>
+            <button type="button" class="icon" id="chat-mix" aria-label="Record mix" title="Record the playing mix or A–B loop"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 10v4m4-8v12m4-16v20m4-13v6m4-10v14m4-9v4"/></svg></button>
             <textarea id="prompt" rows="2" placeholder="Ask about this score…" aria-label="Message"></textarea>
             <button id="send" class="icon" title="Send · Enter" aria-label="Send" disabled>↑</button>
             <button id="cancel" class="icon" type="button" title="Stop generating" aria-label="Stop generating" hidden>■</button>
@@ -145,6 +157,7 @@
             <div id="chatgpt" hidden>
                 <label hidden>Account<select id="chatgpt-account"></select></label>
                 <label hidden>Model<select id="chatgpt-model"></select></label>
+                <label hidden>Reasoning<select id="chatgpt-effort"></select></label>
                 <div class="settings-actions">
                     <button id="chatgpt-login">Continue with ChatGPT</button>
                     <button id="chatgpt-logout" hidden>Sign out</button>
@@ -157,12 +170,23 @@
             <div id="chat-api">
                 <label>Endpoint<input id="chat-endpoint" type="url" autocomplete="off" spellcheck="false" placeholder="https://…/v1/chat/completions"></label>
                 <label>Model<input id="chat-model" type="text" autocomplete="off" spellcheck="false"></label>
+                <label>Reasoning<select id="chat-effort"></select></label>
                 <label>API key<input id="chat-key" type="password" autocomplete="off" placeholder="Optional"></label>
                 <div class="settings-actions">
                     <button id="chat-remember" disabled></button>
                     <button id="chat-forget" hidden>Forget key</button>
                 </div>
             </div>
+            <details id="chat-audio">
+                <summary>Audio · OpenAI API</summary>
+                <p class="settings-note">Astra can request local measurements. Up to <span id="audio-request-limit"></span> API requests per clip, billed separately from ChatGPT.</p>
+                <label>OpenAI API key<input id="audio-key" type="password" autocomplete="off"></label>
+                <label>Reasoning<select id="audio-effort"></select></label>
+                <div class="settings-actions">
+                    <button id="audio-remember" disabled></button>
+                    <button id="audio-forget" hidden>Forget key</button>
+                </div>
+            </details>
             <p id="chat-storage" class="settings-note" role="status"></p>
             <p class="settings-note">Each message sends the score, playhead time when tracking and recent chat.</p>
         </section>

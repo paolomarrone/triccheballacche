@@ -4,7 +4,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-static WCHAR *const names[] = {L"triccheballacche/chat", L"triccheballacche/ChatGPT"};
+static WCHAR *const names[] = {L"triccheballacche/chat", L"triccheballacche/ChatGPT", L"triccheballacche/audio"};
 
 char *keyring_read(Credential id) {
 	CREDENTIALW *item;

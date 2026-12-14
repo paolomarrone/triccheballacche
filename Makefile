@@ -27,7 +27,7 @@ include plugins/library.mk
 SCRIPT_FLAGS = $(JANET_INCLUDES) -DPERONE_SUFFIX='"$(PERONE_SUFFIX)"' -DPERONE_PLATFORM='"$(PERONE_PLATFORM)"'
 PLUGIN_SOURCES = midi.c plugin.c script.c trace.c state.c
 SCORE_SOURCES = score_janet.c score.c score_view.c score_automation.c session.c sequence.c $(PLUGIN_SOURCES)
-VIEW_SOURCES = score_view_json.c json_write.c transport.c
+VIEW_SOURCES = analysis.c clip.c score_view_json.c json_write.c transport.c
 HOST_SOURCES = host/dsp.c host/module.c host/scan.c host/perone.c host/clap.c host/clap_info.c host/lv2.c host/lv2_info.c host/lv2_state.c host/vst3.c host/vst3_info.c host/vst3_host.c
 HOST_PLATFORM_SOURCES = $(addprefix $(PLATFORM)/,host.c files.c thread.c settings.c scan.c clap.c vst3.c) native/lv2.c $(WINDOW_SYSTEM)/info.c
 HOST_OBJECTS = $(addprefix build/obj/native/,$(HOST_SOURCES:.c=.o) $(HOST_PLATFORM_SOURCES:.c=.o))
@@ -139,7 +139,7 @@ build/obj/native/test/%.o: override CFLAGS += -UNDEBUG
 $(addprefix build/obj/native/,score_janet.o script.o trace.o native/files.o native/prepare.o tools/perone-host.o test/dsp.o test/daw.o test/routing.o test/plugins.o test/ui.o): | $(JANET)/Makefile
 SCRIPT_INCLUDES = $(addprefix build/generated/,daw.inc perone.inc plugin.inc library.inc)
 build/obj/native/script.o: $(SCRIPT_INCLUDES)
-$(addprefix build/obj/native/,audio.o player.o native/cli.o native/export.o native/gui.o tools/perone-host.o test/player.o): $(MINIAUDIO)
+$(addprefix build/obj/native/,audio.o player.o native/cli.o native/export.o native/gui.o native/microphone.o tools/perone-host.o test/player.o): $(MINIAUDIO)
 WEBUI_OBJECTS = $(addprefix build/obj/native/,native/gui.o native/controls.o native/assets.o native/chatgpt.o native/versions.o test/webview.o)
 $(WEBUI_OBJECTS): override CPPFLAGS += -I$(WEBUI)/include
 $(WEBUI_OBJECTS): $(WEBUI)/include/webui.h
@@ -151,7 +151,7 @@ $(NATIVE_PROGRAMS) $(NATIVE_TESTS): $(NATIVE_RESOURCES)
 build/cli$(EXE): build/obj/native/native/cli.o build/obj/native/player.o build/obj/native/native/export.o $(SCORE_OBJECTS) build/obj/native/audio.o
 build/gui$(EXE): $(PORTMIDI)/build/libportmidi.a
 build/gui$(EXE): $(addprefix build/obj/native/,$(GUI_LOOP) $(WEBVIEW_OBJECTS) native/chatgpt.o native/versions.o $(PLATFORM)/keyring.o $(PLATFORM)/child.o) $(GUI_RUNTIME)
-build/gui$(EXE): $(addprefix build/obj/native/,native/midi.o native/gui.o native/prepare.o native/files.o native/controls.o native/assets.o player.o audio.o vendor/webui.o vendor/civetweb.o) $(SCORE_OBJECTS) $(VIEW_OBJECTS) $(UI_OBJECTS)
+build/gui$(EXE): $(addprefix build/obj/native/,native/midi.o native/gui.o native/microphone.o native/prepare.o native/files.o native/controls.o native/assets.o player.o audio.o vendor/webui.o vendor/civetweb.o) $(SCORE_OBJECTS) $(VIEW_OBJECTS) $(UI_OBJECTS)
 build/tools/perone-host$(EXE): build/obj/native/tools/perone-host.o $(PLUGIN_OBJECTS) build/obj/native/audio.o
 build/gui$(EXE) build/test/webview$(EXE): private LDLIBS += $(WEBVIEW_LIBS)
 build/gui$(EXE) build/test/ui$(EXE) build/test/clap$(EXE) build/test/lv2$(EXE) build/test/vst3$(EXE): private LDLIBS += $(WINDOW_LIBS)
@@ -367,7 +367,7 @@ PLAYER_OBJECTS = $(addprefix build/obj/web-player/,$(WEB_SOURCES:.c=.o) player.o
 WEB_LINK = -lm --no-entry -sMODULARIZE -sEXPORT_ES6 -sALLOW_MEMORY_GROWTH -sSTACK_SIZE=2097152
 WEB_METHODS = "FS","UTF8ToString","ccall","HEAPU8","HEAPU32","HEAPF32"
 TRANSPORT_EXPORTS = "_transport_new","_transport_free_web","_transport_attach_web","_transport_started","_transport_stopped","_transport_seeked","_transport_collect","_transport_detach","_transport_clear","_transport_json_web"
-VIEW_EXPORTS = "_score_prepare","_score_describe","_score_pack_web","_score_pack_length","_score_import","_web_score_activate","_malloc","_score_take_view","_view_free","_score_view_json","_free",$(TRANSPORT_EXPORTS)
+VIEW_EXPORTS = "_analyze_frames","_score_prepare","_score_describe","_score_pack_web","_score_pack_length","_score_import","_web_score_activate","_malloc","_score_take_view","_view_free","_score_view_json","_free",$(TRANSPORT_EXPORTS)
 SCORE_EXPORTS = "_score_new","_web_score_free","_score_listen","_score_duration","_score_can_seek"
 WEB_EXPORTS = '[$(VIEW_EXPORTS),$(SCORE_EXPORTS),"_score_frames","_score_buffer","_score_render","_score_normalize"]'
 PLAYER_FLAGS = -pthread -sWASM_WORKERS -DMA_ENABLE_AUDIO_WORKLETS -DMA_NO_ENCODING
@@ -462,6 +462,7 @@ test-live: gui test-web
 test-chat: gui test-web
 	node test/versions.mjs
 	node test/chatgpt.mjs
+	node test/analysis.mjs
 	node test/chat.mjs
 
 # Production bundles must already contain their separately compiled wasm32 binaries.

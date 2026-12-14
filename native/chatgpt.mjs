@@ -63,12 +63,14 @@ async function api(token, path, signal, body) {
     throw new ChatError(`ChatGPT request failed (HTTP ${response.status}).`);
 }
 
-async function respond({messages, model, tool}, token, signal, emit) {
+async function respond({messages, model, tools, effort}, token, signal, emit) {
     const [system, ...input] = messages;
     if (system.role !== "system" || !model || !input.length) throw new ChatError("Invalid chat request.");
     const body = {model, instructions: system.content, input, store: false, stream: true};
-    if (tool) {
-        body.tools = [{...tool, type: "function"}];
+    if (effort) body.reasoning = {effort};
+    if (tools?.length) {
+        body.tools = [{type: "namespace", name: "daw", description: "Current score and playback",
+            tools: tools.map(tool => ({...tool, type: "function"}))}];
         body.parallel_tool_calls = false;
         body.include = ["reasoning.encrypted_content"];
     }
@@ -99,7 +101,8 @@ async function run(file, data, unlock, signal, emit) {
         try {
             const response = await api(token, "/models", AbortSignal.any([signal, AbortSignal.timeout(20000)]));
             const {models} = await response.json();
-            status.models = models.filter(m => m.visibility === "list").map(m => [m.slug, m.display_name]);
+            status.models = models.filter(m => m.visibility === "list").map(m =>
+                [m.slug, m.display_name, m.supported_reasoning_levels?.map(level => level.effort)]);
             if (!status.models.length) status.warning = "No models are available for this account.";
         } catch (error) {
             status.warning = error instanceof ChatError ? error.message : "Cannot load ChatGPT models.";

@@ -25,6 +25,7 @@ static void tick(unsigned milliseconds);
 #define ma_device_is_started device_started
 #define host_sleep tick
 #include "../player.c"
+#include "../native/microphone.c"
 #define main cli_main
 #include "../native/cli.c"
 #undef main
@@ -43,6 +44,13 @@ static float *expected;
 
 static ma_result device_init(ma_context *context, const ma_device_config *config, ma_device *out) {
 	assert(!context && !device);
+	if (config->deviceType == ma_device_type_capture) {
+		assert(config->capture.channels == 1 && config->capture.format == ma_format_f32);
+		*out = (ma_device){.type = config->deviceType, .pUserData = config->pUserData, .onData = config->dataCallback};
+		device = out;
+		++opened;
+		return MA_SUCCESS;
+	}
 	assert(config->deviceType == ma_device_type_playback && config->playback.format == ma_format_f32);
 	assert(config->playback.channels == 2 && config->noClip && config->noFixedSizedCallback);
 	if (mode == INIT_FAIL)
@@ -92,6 +100,12 @@ static void pump(size_t frames) {
 
 static void device_free(ma_device *p) {
 	assert(p == device);
+	if (device->type == ma_device_type_capture) {
+		device = NULL;
+		started = 0;
+		++closed;
+		return;
+	}
 	Player *player = p->pUserData;
 	Session *s = player->session;
 	assert(s->audio && s->nnodes && s->nodes[0].dsp[0].dsp);
@@ -465,7 +479,32 @@ static void test_cli(void) {
 	puts("OK: --play CLI, rate/argument validation, export-only options, cancellation and device errors");
 }
 
+static void test_microphone(void) {
+	Microphone mic = {0};
+	mode = START_FAIL;
+	assert(microphone_start(&mic) && !device && !mic.samples);
+	mode = NORMAL;
+	assert(!microphone_start(&mic));
+	float samples[] = {0, 0.25f, -0.5f};
+	assert(!clip_base64(NULL, SIZE_MAX));
+	assert(!clip_wav(samples, SIZE_MAX, MIC_RATE, 1));
+	assert(!clip_wav(samples, 3, UINT32_MAX, 1));
+	device->onData(device, NULL, samples, 3);
+	assert(mic.count == 3 && !memcmp(mic.samples, samples, sizeof(samples)));
+	char *wav = microphone_stop(&mic, 1);
+	assert(wav && !strncmp(wav, "UklGR", 5) && !device && !mic.samples);
+	free(wav);
+	assert(!microphone_start(&mic));
+	mic.count = MIC_LIMIT - 1;
+	device->onData(device, NULL, samples, 3);
+	microphone_poll(&mic);
+	assert(!device && mic.count == MIC_LIMIT);
+	assert(!microphone_stop(&mic, 0) && !mic.samples && opened == closed);
+	puts("OK: microphone input, WAV, start failure, time limit and release");
+}
+
 int main(void) {
+	test_microphone();
 	test_pcm();
 	test_monitoring();
 	test_lifecycle();

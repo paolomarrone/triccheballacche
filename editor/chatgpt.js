@@ -1,9 +1,19 @@
-// The native host owns sign-in, tokens and requests. The page sees account labels and model IDs.
-export function chatGPTConnection(call, {account, model}) {
+// Prefer the model's advertised choices. OpenAI-compatible endpoints may not have a catalog.
+export function setEffort(select, value, {levels, fallback = ""} = {}) {
+    const choices = levels ?? ["low", "medium", "high", "xhigh", "max"];
+    const options = choices.map(level =>
+        new Option(level === "xhigh" ? "Extra high" : level[0].toUpperCase() + level.slice(1), level));
+    if (!fallback) options.unshift(new Option("Default", ""));
+    select.replaceChildren(...options);
+    select.value = choices.includes(value) ? value : fallback;
+}
+
+// The native host owns sign-in, tokens and requests.
+export function chatGPTConnection(call, {account, model, effort}) {
     return {
         id: "chatgpt:" + account,
-        async complete(messages, signal, emit, tool) {
-            const {output} = await call({op: "send", account, model, messages, tool}, signal, emit);
+        async complete(messages, signal, emit, tools) {
+            const {output} = await call({op: "send", account, model, effort, messages, tools}, signal, emit);
             if (!output) return;
             const calls = output.filter(item => item.type === "function_call");
             if (calls.length !== 1 || !calls[0].call_id) throw Error("Expected one tool call.");
@@ -15,16 +25,16 @@ export function chatGPTConnection(call, {account, model}) {
 
 export function chatGPT(call, saved, changed) {
     const get = name => document.getElementById("chatgpt-" + name);
-    const account = get("account"), model = get("model"), status = get("status");
+    const account = get("account"), model = get("model"), effort = get("effort"), status = get("status");
     const login = get("login"), logout = get("logout"), cancel = get("cancel"), retry = get("retry");
-    let selection = saved?.account && saved.model ? saved : undefined, pending;
+    let selection = saved?.account && saved.model ? saved : undefined, pending, models;
     const provider = document.getElementById("chat-provider");
 
     async function run(op) {
         if (pending) return;
         const controller = new AbortController();
         pending = {op, controller};
-        login.disabled = logout.disabled = retry.disabled = account.disabled = model.disabled = true;
+        login.disabled = logout.disabled = retry.disabled = account.disabled = model.disabled = effort.disabled = true;
         provider.disabled = op !== "status";
         cancel.hidden = op !== "login";
         status.textContent = op === "login" ? "Continue in your browser…" : "Connecting…";
@@ -39,10 +49,11 @@ export function chatGPT(call, saved, changed) {
             login.hidden = !!info.account && !info.consent;
             login.textContent = info.consent ? "Enable plan usage" : "Continue with ChatGPT";
             logout.hidden = !info.account;
-            model.replaceChildren(...(info.models || []).map(([id, name]) => new Option(name, id)));
+            models = info.models || [];
+            model.replaceChildren(...models.map(([id, name]) => new Option(name, id)));
             const sameAccount = selection && info.account === selection.account;
             if (sameAccount && info.models?.some(([id]) => id === selection.model)) model.value = selection.model;
-            model.parentElement.hidden = !model.length;
+            model.parentElement.hidden = effort.parentElement.hidden = !model.length;
             retry.hidden = !login.hidden || !!model.length;
             status.textContent = info.warning || (info.account ? "Using ChatGPT plan" : "");
             // A temporary catalog failure must not erase the user's model choice.
@@ -54,17 +65,24 @@ export function chatGPT(call, saved, changed) {
         } finally {
             pending = undefined;
             cancel.hidden = true;
-            provider.disabled = login.disabled = logout.disabled = retry.disabled = model.disabled = false;
+            provider.disabled = login.disabled = logout.disabled = retry.disabled = model.disabled = effort.disabled = false;
             account.disabled = !logout.hidden;
         }
     }
     function select() {
-        if (selection?.account === account.value && selection.model === model.value) return;
+        const same = selection?.account === account.value && selection.model === model.value;
+        setEffort(effort, same ? selection.effort : undefined, {levels: models[model.selectedIndex]?.[2]});
+        effort.parentElement.hidden = !model.length || effort.length === 1;
+        if (same && selection.effort === (effort.value || undefined)) return;
         if (!selection && !model.value) return;
         selection = model.value && account.value ? {account: account.value, model: model.value} : undefined;
         changed();
     }
     model.onchange = select;
+    effort.onchange = () => {
+        selection = {...selection, effort: effort.value || undefined};
+        changed();
+    };
     login.onclick = () => run("login");
     logout.onclick = () => run("logout");
     retry.onclick = () => run("status");

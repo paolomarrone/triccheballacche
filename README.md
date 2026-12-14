@@ -247,7 +247,7 @@ six recent exchanges with that account or endpoint. While tracking, chat also
 receives the playhead time and any A–B range, including whether it's enabled.
 With Loop on, “this part” refers to that range. Models with tool support can
 request its scheduled notes, automation, routing and source lines once per turn.
-Dense passages are summarized. Audio stays local.
+Dense passages are summarized.
 Chat compares edits with the last score in that conversation. The provider also
 receives Janet signatures, plugin names and IDs, available sounds and the input
 parameters of plugins in use or mentioned in the score or request. Large
@@ -264,8 +264,27 @@ catalogs are shortened. Search paths and scan errors stay local.
   Keep a key in the system keyring or browser tab with **Save in keyring** or
   **Keep in tab**. **Forget key** removes it.
 
+**Reasoning** controls chat effort. **Default** lets the provider choose.
+Only override it for models that support reasoning effort.
 Preferences live beside native settings in `chat.json` or in browser local storage.
 URLs with query strings stay in memory.
+
+For audio, add an OpenAI API key under **Settings → Chat → Audio**. Attach one clip per message.
+
+- **Microphone** · Hold or click to start and stop. Speak and hum in one take (60 s).
+- **File** · WAV, MP3, M4A, WebM or Ogg, up to 32 MiB.
+- **Mix** · Record from the playhead or capture the next full A–B loop
+  (up to 16 s or 1,536,000 frames).
+
+Preview locally. **Send** shares the clip with GPT-6.3 Astra. If chat requests
+the mix, choose **Send audio** or **Skip**. For clips up to a minute, Astra
+can inspect the audio twice, choosing a time range, frequency band and
+spectrogram or measurements (spectral peaks and periodicity) each time.
+Each inspection resends the clip with the results. A clip uses one to three
+API requests, billed separately from ChatGPT. **Audio → Reasoning** defaults
+to **Low** (1,024 output tokens per request, including reasoning). Higher
+levels allow up to 25,000. Chat receives a description and spoken microphone
+instructions.
 
 Review **Diff** before **Listen**, which executes the proposed Janet code with
 the same permissions as your score. Compatible live edits switch on the grid.

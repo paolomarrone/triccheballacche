@@ -2,8 +2,8 @@ import {destination} from "./preset.js";
 
 export const saveLabel = "Save", saveTitle = "Save · Ctrl+S";
 
-async function writeChat(op, value = "") {
-    if (await webui.call("chatSettings", op, value) !== "ok") throw Error("Chat storage unavailable.");
+async function writeChat(op, value, slot = "") {
+    if (await webui.call("chatSettings", op, value, slot) !== "ok") throw Error("Chat storage unavailable.");
 }
 
 let stream;
@@ -33,9 +33,9 @@ export const chatStore = {
     label: "Save in keyring",
     load: async () => JSON.parse(await webui.call("chatSettings", "load")),
     save: settings => writeChat("save", JSON.stringify(settings)),
-    remember: (url, key) => writeChat("remember", url + "\n" + key),
-    forget: () => writeChat("forget"),
-    key: url => webui.call("chatSettings", "key", url)
+    remember: (slot, url, key) => writeChat("remember", url + "\n" + key, slot),
+    forget: slot => writeChat("forget", "", slot),
+    key: (slot, url) => webui.call("chatSettings", "key", url, slot)
 };
 
 export async function connect() {
@@ -83,3 +83,23 @@ export const versionStore = {
         await versionCommand("record", doc, row.id, JSON.stringify(row));
     }
 };
+
+export async function analyzeFrames(input, output) {
+    const bytes = atob(await webui.analyzeAudio(new Uint8Array(input.buffer, input.byteOffset, input.byteLength)));
+    if (bytes.length !== output.byteLength) throw Error("Cannot analyze audio.");
+    const view = new Uint8Array(output.buffer, output.byteOffset, output.byteLength);
+    for (let i = 0; i < bytes.length; i++) view[i] = bytes.charCodeAt(i);
+}
+
+// --serve has no recordMic binding. Its microphone belongs to the browser.
+export function microphone() {
+    if (!webui.recordMic) return;
+    return webui.recordMic("start").then(ok => {
+        if (!ok) throw Error("Cannot open the default microphone.");
+        return async cancel => {
+            const wav = await webui.recordMic(cancel ? "cancel" : "stop");
+            if (!cancel && !wav) throw Error("No microphone audio captured.");
+            if (!cancel) return "data:audio/wav;base64," + wav;
+        };
+    });
+}

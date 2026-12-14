@@ -33,11 +33,13 @@ export async function* events(body) {
     } finally { await reader.cancel(); }
 }
 
-export async function complete({url, model, key}, messages, signal, emit, tool) {
+export async function complete({url, model, key, effort}, messages, signal, emit, tools) {
     const headers = {"Content-Type": "application/json"};
     if (key) headers.Authorization = "Bearer " + key;
     const body = {model, messages, stream: true};
-    if (tool) body.tools = [{type: "function", function: tool}];
+    if (effort) body.reasoning_effort = effort;
+    if (tools?.length) body.tools = tools.map(tool => ({type: "function", function: tool}));
+    if (tools?.length > 1) body.parallel_tool_calls = false;
     let response;
     try {
         response = await fetch(url, {

@@ -1,5 +1,7 @@
 #include "score_view_json.h"
+#include "clip.h"
 #include <math.h>
+#include <stdlib.h>
 #include <string.h>
 
 static int integer(double value, double lo, double hi) {
@@ -253,8 +255,9 @@ static const char *excerpt(Json *json, const ScoreView *view, double from, doubl
 	return NULL;
 }
 
-int score_view_needs_revision(const char *op) {
-	return !strcmp(op, "range") || !strcmp(op, "origin") || !strcmp(op, "automation") || !strcmp(op, "excerpt");
+int transport_query(const char *op) {
+	return !strcmp(op, "range") || !strcmp(op, "origin") || !strcmp(op, "automation") || !strcmp(op, "excerpt") ||
+	    !strcmp(op, "capture");
 }
 
 void score_view_write(Json *json, const ScoreView *view, unsigned revision, const char *op, const double args[6]) {
@@ -263,7 +266,7 @@ void score_view_write(Json *json, const ScoreView *view, unsigned revision, cons
 		view = &empty;
 	const char *error = NULL;
 	json_print(json, "{\"revision\":%u", revision);
-	if (score_view_needs_revision(op) && args[0] != revision) {
+	if (transport_query(op) && args[0] != revision) {
 		json_print(json, ",\"stale\":true");
 	} else if (!strcmp(op, "score")) {
 		metadata(json, view, revision);
@@ -297,6 +300,32 @@ void score_view_write(Json *json, const ScoreView *view, unsigned revision, cons
 	json_print(json, "}");
 }
 
+static void capture(Json *json, const Transport *t, const double args[6]) {
+	Take take = {0};
+	const char *error = NULL;
+	double from = t->looping ? t->loop_from : 0, to = t->looping ? t->loop_to : 0;
+	if (!t->session || (!t->playing && args[3] == CAPTURE_START) || t->queued.nnodes || t->revision != args[0] ||
+	    from != args[1] || to != args[2] || !integer(args[3], CAPTURE_CANCEL, CAPTURE_FINISH))
+		error = "Playback, score or loop changed. Try again.";
+	else
+		error = session_capture(t->session, args[3], &take);
+	json_print(json, "{");
+	if (take.samples) {
+		unsigned rate = t->session->sample_rate;
+		char *wav = clip_wav(take.samples, take.frames, rate, 2);
+		free(take.samples);
+		if (wav)
+			json_print(json, "\"from\":%.17g,\"to\":%.17g,\"wav\":\"%s\",", (double)take.from / rate,
+			    (double)(take.from + take.frames) / rate, wav);
+		else
+			error = "Cannot encode audio";
+		free(wav);
+	}
+	json_print(json, "\"error\":");
+	json_string(json, error);
+	json_print(json, "}");
+}
+
 void transport_write(Json *json, const Transport *t, const char *op, double position, const double args[6]) {
 	double time = t->playing ? position : t->time;
 	json_print(json, "{\"prepared\":%s,\"playing\":%s,\"time\":%.17g,\"revision\":%u,\"controlRevision\":%u,",
@@ -310,7 +339,9 @@ void transport_write(Json *json, const Transport *t, const char *op, double posi
 		json_print(json, "\"loop\":null,");
 	json_print(json, "\"queued\":%s,\"live\":%s,\"monitorOnly\":%s,\"view\":", t->queued.nnodes ? "true" : "false",
 	    transport_live(t) ? "true" : "false", t->session && !t->session->frames ? "true" : "false");
-	if (score_view_needs_revision(op))
+	if (!strcmp(op, "capture"))
+		capture(json, t, args);
+	else if (transport_query(op))
 		score_view_write(json, &t->view, t->revision, op, args);
 	else if (!strcmp(op, "score") || !strcmp(op, "status"))
 		score_view_write(json, &t->view, t->revision, op, (double[6]){time, t->playing});
