@@ -340,12 +340,8 @@ static size_t capture_limit(const Session *s) {
 	return 16 * (s->sample_rate < 96000 ? s->sample_rate : 96000);
 }
 
-const char *session_capture(Session *s, int action, Take *take) {
+const char *session_capture(Session *s, int action, const int nodes[MAX_CAPTURE_OUTPUTS], Take *take) {
 	*take = (Take){0};
-	if (action == CAPTURE_CANCEL) {
-		atomic_store(&s->capture, CAPTURE_OFF);
-		return NULL;
-	}
 	if (action == CAPTURE_START) {
 		Revision *r = s->active;
 		if (!r || r->loop_edit || s->pending)
@@ -353,44 +349,82 @@ const char *session_capture(Session *s, int action, Take *take) {
 		size_t limit = capture_limit(s);
 		if (r->loop && r->loop->to - r->loop->from > limit)
 			return "Shorten the loop or turn it off to record from the playhead";
-		if (!s->take.samples && !(s->take.samples = malloc(2 * limit * sizeof(float))))
-			return "Out of memory";
+		if (nodes[0] == nodes[1])
+			return "Expected distinct audio outputs";
+		int count = nodes[1] == -1 ? 1 : 2;
+		for (int i = 0; i < count; ++i) {
+			int id = nodes[i];
+			if (id < 0 || id >= s->nnodes || !r->score.nodes[id].channels)
+				return "Invalid audio output";
+		}
+		for (int i = 0; i < count; ++i)
+			if (!s->take.samples[i] && !(s->take.samples[i] = malloc(2 * limit * sizeof(float))))
+				return "Out of memory";
+		atomic_store(&s->capture, CAPTURE_OFF);
+		for (int i = 0; i < MAX_CAPTURE_OUTPUTS; ++i)
+			atomic_store(&s->capture_nodes[i], nodes[i]);
 		atomic_store(&s->capture, CAPTURE_ARMED);
 		return NULL;
 	}
 	int state = atomic_load(&s->capture);
 	if (state == CAPTURE_OFF)
-		return "Mix capture interrupted";
-	if (state == CAPTURE_READY) {
-		*take = s->take;
-		s->take = (Take){0};
+		return "Audio capture interrupted";
+	for (int i = 0; i < MAX_CAPTURE_OUTPUTS; ++i)
+		if (nodes[i] != atomic_load(&s->capture_nodes[i]))
+			return "Capture outputs changed";
+	if (action == CAPTURE_CANCEL) {
+		atomic_store(&s->capture, CAPTURE_OFF);
+	} else if (state == CAPTURE_READY) {
+		take->frames = s->take.frames;
+		take->from = s->take.from;
+		for (int i = 0; i < MAX_CAPTURE_OUTPUTS && nodes[i] >= 0; ++i) {
+			take->samples[i] = s->take.samples[i];
+			s->take.samples[i] = NULL;
+		}
 		atomic_store(&s->capture, CAPTURE_OFF);
 	} else if (action == CAPTURE_FINISH && state == CAPTURE_WRITING)
 		atomic_compare_exchange_strong(&s->capture, &state, CAPTURE_ENDING);
 	return NULL;
 }
 
-// The callback owns the samples from arm to publication. A cancelled take
-// can reuse the same storage on the next pass, without allocating here.
-static void capture(Session *s, const Loop *loop, const float *out, size_t frames) {
+static void copy_output(const Session *s, const Score *score, int id, float *out, size_t frames) {
+	const float *audio = s->audio + id * BLOCK * 2;
+	if (score->nodes[id].channels == 1)
+		for (size_t i = 0; i < frames; ++i)
+			out[2 * i] = out[2 * i + 1] = audio[i];
+	else
+		memcpy(out, audio, 2 * frames * sizeof(float));
+}
+
+// Copy before the next event or block overwrites the graph's buffers.
+// Cancelling and rearming may change the selection, but never frees storage here.
+static void capture(Session *s, const Revision *r, size_t frames) {
 	int state = atomic_load(&s->capture);
+	if (state == CAPTURE_OFF || state == CAPTURE_READY)
+		return;
+	const Loop *loop = r->loop && r->loop->to ? r->loop : NULL;
 	Take *take = &s->take;
-	if (state == CAPTURE_ARMED && (!loop || s->time - frames == loop->from)) {
+	if (state == CAPTURE_ARMED) {
+		if (loop && s->time != loop->from)
+			return;
 		if (!atomic_compare_exchange_strong(&s->capture, &state, CAPTURE_WRITING))
 			return;
-		take->from = s->time - frames;
+		take->from = s->time;
 		take->frames = 0;
 		state = CAPTURE_WRITING;
 	}
 	if (state == CAPTURE_WRITING) {
 		size_t left = capture_limit(s) - take->frames;
 		size_t n = frames < left ? frames : left;
-		memcpy(take->samples + 2 * take->frames, out, 2 * n * sizeof(float));
+		for (int i = 0; i < MAX_CAPTURE_OUTPUTS; ++i) {
+			int id = atomic_load(&s->capture_nodes[i]);
+			if (id >= 0)
+				copy_output(s, &r->score, id, take->samples[i] + 2 * take->frames, n);
+		}
 		take->frames += n;
-		if (n < left && s->time < (loop ? loop->to : s->frames))
+		if (n < left && s->time + n < (loop ? loop->to : s->frames))
 			return;
-	} else if (state != CAPTURE_ENDING)
-		return;
+	}
 	// Finish can arrive during the last block, when there is no next callback.
 	if (!atomic_compare_exchange_strong(&s->capture, &state, CAPTURE_READY) && state == CAPTURE_ENDING)
 		atomic_compare_exchange_strong(&s->capture, &state, CAPTURE_READY);
@@ -631,16 +665,10 @@ static int render_audio(Session *s, const Score *score, const bw_slew_lim_coeffs
 				return fail(s, "MIDI device output overflow");
 		}
 	}
-	if (!score->has_output) {
-		memset(out, 0, 2 * frames * sizeof(float));
-		return 0;
-	}
-	const float *audio = s->audio + score->output * BLOCK * 2;
-	if (score->nodes[score->output].channels == 1)
-		for (size_t i = 0; i < frames; ++i)
-			out[2 * i] = out[2 * i + 1] = audio[i];
+	if (score->has_output)
+		copy_output(s, score, score->output, out, frames);
 	else
-		memcpy(out, audio, 2 * frames * sizeof(float));
+		memset(out, 0, 2 * frames * sizeof(float));
 	return 0;
 }
 
@@ -656,7 +684,8 @@ void session_free(Session *s) {
 		free(s->nodes[i].midi_out);
 	}
 	revision_free(s->active);
-	free(s->take.samples);
+	for (int i = 0; i < MAX_CAPTURE_OUTPUTS; ++i)
+		free(s->take.samples[i]);
 	free(s->audio);
 	free(s->midi_in);
 	free(s->midi_out);
@@ -957,11 +986,14 @@ static int render(Session *s, float *out, size_t frames, int playing) {
 		size_t n = frames < BLOCK ? frames : BLOCK;
 		if (playing)
 			n = sequence_block(s, n);
-		if (render_audio(s, session_score(s), &slew, out, n))
+		const Revision *r = s->active;
+		if (render_audio(s, &r->score, &slew, out, n))
 			return -1;
-		s->clock += n;
-		if (playing)
+		if (playing) {
+			capture(s, r, n);
 			s->time += n;
+		}
+		s->clock += n;
 		out += 2 * n;
 		frames -= n;
 	}
@@ -1004,12 +1036,7 @@ int session_play(Session *s, float *out, size_t *frames) {
 	if (!r->loop || !r->loop->to) {
 		if (s->frames - s->time < *frames)
 			*frames = s->frames - s->time;
-		if (*frames) {
-			if (session_render(s, out, *frames))
-				return -1;
-			capture(s, NULL, out, *frames);
-		}
-		return 0;
+		return *frames ? session_render(s, out, *frames) : 0;
 	}
 	if (s->time < r->loop->from || s->time >= r->loop->to)
 		return_to_start(s, r);
@@ -1020,7 +1047,6 @@ int session_play(Session *s, float *out, size_t *frames) {
 		if (session_render(s, out, n))
 			return -1;
 		r = s->active;
-		capture(s, r->loop, out, n);
 		out += 2 * n;
 		left -= n;
 		if (s->time == r->loop->to) {

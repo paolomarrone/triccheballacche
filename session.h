@@ -40,8 +40,10 @@ typedef struct {
 
 typedef struct Loop Loop;
 
+enum { MAX_CAPTURE_OUTPUTS = 2 };
+
 typedef struct {
-	float *samples;
+	float *samples[MAX_CAPTURE_OUTPUTS];
 	uint64_t from;
 	size_t frames;
 } Take;
@@ -66,7 +68,7 @@ typedef struct {
 	int playing;
 	float *audio;
 	Take take;
-	atomic_int capture;
+	atomic_int capture, capture_nodes[MAX_CAPTURE_OUTPUTS];
 	_Atomic(Revision *) active, pending, retired;
 	atomic_uint revision;
 	uint64_t next_off;
@@ -96,10 +98,10 @@ int session_midi(Session *s, int node, const uint8_t *data, size_t size);
 void session_midi_panic(Session *s);
 // Prepare a [from, to) playback range off the audio thread. Zero/zero disables it.
 const char *session_loop(Session *s, uint64_t from, uint64_t to, int playing);
-// Control thread. Record the playing mix from the next block or loop start.
-// Poll until take.samples is non-null. The caller owns the interleaved stereo buffer.
+// Control thread. Record one or two node outputs (-1 for an unused slot).
+// Poll with the same nodes until samples[0] is set. Caller owns each stereo buffer.
 enum { CAPTURE_CANCEL = -1, CAPTURE_POLL, CAPTURE_START, CAPTURE_FINISH };
-const char *session_capture(Session *s, int action, Take *take);
+const char *session_capture(Session *s, int action, const int nodes[MAX_CAPTURE_OUTPUTS], Take *take);
 // Device playback may wrap or return a short block at the end of the score.
 int session_play(Session *s, float *stereo, size_t *frames);
 int session_render(Session *s, float *stereo, size_t frames);

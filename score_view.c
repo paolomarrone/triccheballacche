@@ -56,6 +56,7 @@ int score_view_init(ScoreView *view, const Score *score) {
 	for (int i = 0; i < score->nnodes; ++i) {
 		const Node *source = score->nodes + i;
 		ScoreNode *node = view->nodes + i;
+		node->channels = source->channels;
 		node->nparams = source->config.nparams;
 		node->parameters = node->nparams ? malloc(node->nparams * sizeof(Parameter)) : NULL;
 		node->offsets = calloc(node->nparams + 1, sizeof(size_t));

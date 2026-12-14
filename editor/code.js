@@ -4,6 +4,7 @@ import {janetTokens} from "./janet.js";
 export function codeEditor(element, {change, select, keydown}) {
     const numbers = document.getElementById("numbers"), marks = document.getElementById("marks");
     let jar, editable, readonly = true, value = "", cursor = 0, lineCount = 1, active = new Set(), painted = "";
+    let selectedLines;
 
     function highlight(node) {
         const source = node.textContent, tokens = [];
@@ -78,6 +79,7 @@ export function codeEditor(element, {change, select, keydown}) {
         const next = jar.toString();
         if (next === value) return;
         value = next;
+        selectedLines = undefined;
         lineCount = value.split("\n").length;
         paint();
         change();
@@ -85,12 +87,20 @@ export function codeEditor(element, {change, select, keydown}) {
 
     function selection() {
         const s = window.getSelection();
-        if (!s.focusNode || !element.contains(s.focusNode)) return;
+        if (!element.contains(s.focusNode) || !element.contains(s.anchorNode)) return;
         const range = document.createRange();
         range.selectNodeContents(element);
         range.setEnd(s.focusNode, s.focusOffset);
         const next = range.toString().length;
-        if (next === cursor) return;
+        if (s.isCollapsed && next === cursor && !selectedLines) return;
+        // Keep the last code selection when focus moves to the chat.
+        selectedLines = undefined;
+        if (!s.isCollapsed) {
+            const selected = s.getRangeAt(0);
+            range.setEnd(selected.startContainer, selected.startOffset);
+            const first = range.toString().split("\n").length;
+            selectedLines = [first, first + selected.toString().replace(/\n$/, "").split("\n").length - 1];
+        }
         cursor = next;
         select();
     }
@@ -116,6 +126,7 @@ export function codeEditor(element, {change, select, keydown}) {
         jar.onUpdate(changed);
         jar.updateCode(source, false);
         value = source;
+        selectedLines = undefined;
         cursor = 0;
         lineCount = source.split("\n").length;
         element.scrollTop = element.scrollLeft = 0;
@@ -151,6 +162,7 @@ export function codeEditor(element, {change, select, keydown}) {
 
     return {
         get value() { return value; },
+        get selectedLines() { return selectedLines; },
         load, checkpoint,
         replace(source) {
             const top = element.scrollTop;

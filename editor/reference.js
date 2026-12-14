@@ -4,10 +4,24 @@ import {trackName, trackNodes} from "./graph.js";
 const localPath = /^(?:file:|(?:[a-z]:|\.{1,2}|~)?[\\/])/i;
 const words = text => " " + text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim() + " ";
 const byPriority = (a, b) => b.priority - a.priority;
+const label = text => typeof text === "string" && !localPath.test(text) ? text.slice(0, 80) : undefined;
+
+export function audioOutputs(score) {
+    const tracks = new Map(score.tracks.map(track => [track[1], trackName(score, track)]));
+    const outputs = [];
+    score.nodes.forEach(({channels, name, inputs}, id) => {
+        if (!channels) return;
+        const output = {id, name: label(tracks.get(id) || name)};
+        if (tracks.has(id)) output.track = true;
+        if (id === score.output) output.mix = true;
+        if (inputs.length) output.inputs = inputs;
+        outputs.push(output);
+    });
+    return outputs;
+}
 
 // Keep node indices for shared effects. Only resolve source lines in the supplied score.
 export function scoreExcerpt(score, {parts, curves, frames, truncated}, path) {
-    const label = text => typeof text === "string" && !localPath.test(text) ? text.slice(0, 80) : undefined;
     const source = frames.map(([file, line]) => file === path && line);
     const lines = refs => [...new Set(refs.map(i => source[i]).filter(Boolean))];
     const seconds = t => +t.toFixed(6);

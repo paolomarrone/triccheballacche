@@ -242,9 +242,9 @@ its parent and a SHA-256 digest of the text. Identical scores share storage.
 
 ### Chat
 
-Choose a provider in Settings → Chat. Each request includes the score and up to
-six recent exchanges with that account or endpoint. While tracking, chat also
-receives the playhead time and any A–B range, including whether it's enabled.
+Choose a provider in Settings → Chat. Each request includes the score, selected
+line numbers and up to six recent exchanges with that account or endpoint.
+While tracking, chat also receives the playhead time and any A–B range.
 With Loop on, “this part” refers to that range. Models with tool support can
 request its scheduled notes, automation, routing and source lines once per turn.
 Dense passages are summarized.
@@ -274,18 +274,27 @@ For audio, add an OpenAI API key under **Settings → Chat → Audio**. Attach o
 - **Microphone** · Hold or click to start and stop. Speak and hum in one take (60 s).
 - **File** · WAV, MP3, M4A, WebM or Ogg, up to 32 MiB.
 - **Mix** · Record from the playhead or capture the next full A–B loop
-  (up to 16 s or 1,536,000 frames).
+  (up to 16 s or 1,536,000 frames). Starts playback if stopped.
 
-Preview locally. **Send** shares the clip with GPT-6.3 Astra. If chat requests
-the mix, choose **Send audio** or **Skip**. For clips up to a minute, Astra
-can inspect the audio twice, choosing a time range, frequency band and
-spectrogram or measurements (spectral peaks and periodicity) each time.
-Each inspection resends the clip with the results. A clip uses one to three
-API requests, billed separately from ChatGPT. **Audio → Reasoning** defaults
-to **Low** (1,024 output tokens per request, including reasoning). Higher
-levels allow up to 25,000. Chat receives a description and spoken microphone
-instructions.
+Preview locally. **Send** shares the clip with GPT-6.3 Astra. Ask by voice or
+text to hear the mix or up to two separate track, bus or plugin outputs from
+the same pass. If needed, **Prepare** runs the current Janet score locally.
+Review the selection and choose **Play & send** (**Send audio** during playback)
+or **Skip**. Microphone and playback analysis are billed separately.
 
+For clips up to a minute, Astra can inspect two ranges in total, choosing
+the output, frequency band and spectrogram or measurements (spectral peaks
+and periodicity). Each inspection resends all selected audio with the results.
+One listen uses one to three API requests, billed separately from ChatGPT.
+**Audio → Reasoning** defaults to **Low** (1,024 output tokens per request,
+including reasoning). Higher levels allow up to 25,000. Chat receives a
+description and spoken microphone instructions. Follow-ups reuse recent
+reports without resending the recordings.
+
+Replay clips and individual outputs in the conversation. Playback stays
+local. **Clear**, opening a score or reloading releases the recordings.
+
+Ask for revisions before **Keep**. Each request works from the latest draft.
 Review **Diff** before **Listen**, which executes the proposed Janet code with
 the same permissions as your score. Compatible live edits switch on the grid.
 Stop first to change the graph. **Original** switches back, **Discard** drops the

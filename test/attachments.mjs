@@ -73,6 +73,8 @@ export async function attachments({call, click, wait, evaluate, set, ask, last})
     assert.match(await evaluate('document.querySelector("#clip-billing").textContent'), /1–3 paid OpenAI requests/);
     await click("#send");
     await checkSent(3);
+    await click('.recording button[aria-label="Play Microphone"]');
+    await wait('document.querySelector(\'.recording button[aria-label="Pause Microphone"]\')');
     const [initial, followup, final] = await evaluate("recordings.slice(1)");
     assert.equal(await evaluate("audioReads"), 1, "Both ranges share one decode");
     assert.deepEqual(initial.reasoning, {effort: "xhigh"});
@@ -117,6 +119,40 @@ export async function attachments({call, click, wait, evaluate, set, ask, last})
     assert.equal(previous.role, "user");
     assert.equal(JSON.parse(previous.content).audio.report, "Two short rising notes.");
     assert(!JSON.stringify(last()).includes("data:audio"));
+
+    // A spoken request can ask for playback. Sending it only authorizes the microphone.
+    await evaluate('window.voice = {speech: "Compare Keys with its input", music: ""}');
+    await click("#chat-mic");
+    await wait('!document.querySelector("#clip-stop").hidden');
+    await new Promise(resolve => setTimeout(resolve, 200));
+    await click("#clip-stop");
+    await wait(ready);
+    await click("#send");
+    await wait('document.querySelector("#chat-log .settings-actions button")?.textContent === "Play & send"');
+    assert(await evaluate('document.querySelector("#attachment").hidden'));
+    assert.equal(await evaluate('document.querySelectorAll(".recording").length'), 3);
+    assert.equal(last().context.audio, undefined);
+    assert.equal(last().context.listenUnavailable, undefined);
+    assert.equal(last().context.audioOutputs[1].name, "Keys");
+    assert(last().tools.some(t => t.function.name === "listen"));
+    assert.equal(await evaluate("recordings.length"), sent + 1);
+    await click("#chat-log .settings-actions button:first-child");
+    await checkSent(2);
+    assert.deepEqual(JSON.parse(last().messages.at(-3).content).nodes, [1, 0]);
+    assert.deepEqual(await evaluate('recordings.at(-1).input[0].content.map(p => p.type)'),
+        ["input_audio", "input_audio", "input_text"]);
+    await click("#play");
+    await click("#rewind");
+    await click('.recording button[aria-label="Play Keys (#1)"]');
+    await wait('document.querySelector(\'.recording button[aria-label="Pause Keys (#1)"]\')');
+    await click('.recording button[aria-label$="(#0)"]');
+    await wait('document.querySelector(\'.recording button[aria-label$="(#0)"]\').ariaLabel.startsWith("Pause")');
+    assert(await evaluate('document.querySelector(\'.recording button[aria-label="Play Keys (#1)"]\') !== null'));
+    await click("#chat-close");
+    await wait('!document.querySelector(\'.recording button[aria-label^="Pause"]\')');
+    await click("#show-chat");
+    assert.equal(await evaluate('document.querySelectorAll(".recording").length'), 5);
+    assert.equal(await evaluate("recordings.length"), sent);
     await evaluate("source.close()");
 
     // The model can also stop after one inspection or revisit the same passage.
@@ -142,7 +178,7 @@ export async function attachments({call, click, wait, evaluate, set, ask, last})
         const controller = new AbortController();
         const url = recordings[1].input[0].content[0].audio_url;
         try {
-            await analyzeAudio("test", {kind: "file", url}, controller.signal, "low", () => {
+            await analyzeAudio("test", {kind: "file", urls: [url]}, controller.signal, "low", () => {
                 if (!inspections.length) controller.abort();
             });
         } catch (error) { return error.name; }
@@ -169,11 +205,15 @@ export async function attachments({call, click, wait, evaluate, set, ask, last})
     assert.equal(last().context.audio.kind, "file");
     assert.equal(last().context.audio.report, "Short notes.");
     assert(!JSON.stringify(last()).includes("private-name"));
+    await set('.recording input[aria-label="Seek private-name.wav"]', "1");
+    await click('.recording button[aria-label="Play private-name.wav"]');
+    await wait('document.querySelector(\'.recording input[aria-label="Seek private-name.wav"]\').valueAsNumber > 1');
+    assert.equal(await evaluate("recordings.length"), sent);
 
     await click("#loop");
-    await click("#play");
     await click("#chat-mix");
     await wait('!document.querySelector("#clip-stop").hidden');
+    await wait('document.querySelector("#state").textContent === "Playing"');
     await new Promise(resolve => setTimeout(resolve, 350));
     await click("#clip-stop");
     await wait(ready);
@@ -183,7 +223,7 @@ export async function attachments({call, click, wait, evaluate, set, ask, last})
     const {audio} = last().context;
     assert.equal(audio.kind, "mix");
     assert(audio.from >= 0 && audio.to > audio.from && audio.to - audio.from < 3);
-    assert(!last().tools, "No second audio call for a message with an attachment");
+    assert(!last().tools, "An attached mix already contains playback audio");
     await click("#play");
     await click("#rewind");
     await click("#loop");

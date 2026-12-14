@@ -40,18 +40,21 @@ export function proposal({audition, restore}, finish, error, prefix = "") {
         showDiff(false);
         text.replaceChildren();
     }
-    function status(current) {
+    function stale() {
+        return !!draft && (state.path !== draft.path || state.source !== draft.base);
+    }
+    function status(current, locked = false) {
         state = current;
         if (!draft) return false;
-        const stale = current.path !== draft.path || current.source !== draft.base;
         const preview = auditioning(draft.source);
-        const waiting = !current.enabled || current.pending;
-        listen.disabled = waiting || stale || !current.path.trim() || !(preview ? draft.base : draft.source).trim();
+        const waiting = locked || !current.enabled || current.pending;
+        const changed = stale();
+        listen.disabled = waiting || changed || !current.path.trim() || !(preview ? draft.base : draft.source).trim();
         const label = !preview ? "Listen" : draft.source === draft.base && !draft.before.playing ? "Stop" : "Original";
         if (listen.textContent !== label) listen.textContent = label;
-        keep.disabled = waiting || stale;
+        keep.disabled = waiting || changed;
         if (discard) discard.disabled = waiting;
-        const message = stale ? "The document changed. Discard and ask again." : !current.path.trim() ? "Enter a score path." :
+        const message = changed ? "The document changed. Discard and ask again." : !current.path.trim() ? "Enter a score path." :
             current.pending ? "Waiting for the next grid." : "";
         if (note.textContent !== message) note.textContent = message;
         return preview;
@@ -99,19 +102,21 @@ export function proposal({audition, restore}, finish, error, prefix = "") {
         } catch (cause) { error(cause.message); }
     }
     keep.onclick = accept;
-    async function dismiss() {
+    async function dismiss(replacing = false) {
         if (!draft) return true;
         if ((draft.before && state.pending) || auditioning(draft.source) || auditioning(draft.base)) {
             const failure = await restore(draft.before);
             if (failure) { error(failure.message); return false; }
         }
         clear();
-        finish?.("Discarded");
+        if (!replacing) finish?.("Discarded");
         return true;
     }
-    if (discard) discard.onclick = dismiss;
+    if (discard) discard.onclick = () => dismiss();
     return {
         get pending() { return !!draft; },
+        get source() { return draft?.source; },
+        get stale() { return stale(); },
         get comparing() { return !text.hidden; },
         show({path, source}, next, apply, compare = false) {
             draft = {path, base: source, source: next, apply};

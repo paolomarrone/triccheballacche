@@ -37,7 +37,7 @@ const env = {XDG_CONFIG_HOME: config, APPDATA: config, XDG_DATA_HOME: config,
     SECRET_BACKEND: "service", DBUS_SESSION_BUS_ADDRESS: "unix:path=/nonexistent"};
 const source = `(import ../../../lib/pattern :as p)
 (def tone (daw/plugin :tone "build/test/fixture.perone" {:gain 0.02}))
-(daw/output (daw/track tone))
+(daw/output (daw/track tone {:name "Keys" :gain 0.5}))
 (daw/tempo 120)
 (def notes (p/map |[:note tone $ 100] (p/steps 0.5 [60 64 67 nil])))
 (def gain (p/events 2 [[1 1 [:param tone :gain 0.025]]]))
@@ -56,12 +56,20 @@ const model = createServer(async (req, res) => {
     last.context = JSON.parse(last.messages.findLast(message => message.role === "user").content);
     const {request} = last.context;
     const result = last.messages.at(-1).role === "tool";
-    if (request === "hear") {
+    const compare = request === "Compare Keys with its input";
+    if (request === "hear-fail" && result) { res.end("{}"); return; }
+    if (request.startsWith("hear") || compare) {
         res.setHeader("Content-Type", "application/json");
-        const name = result ? "inspect_score" : "listen";
-        const tool_calls = [{id: name, type: "function", function: {name, arguments: "{}"}}];
+        const name = ["prepare_score", "listen", "inspect_score"].find(name => last.tools?.some(t => t.function.name === name));
+        const args = name !== "listen" ? "{}" : compare ? '{"nodes":[1,0]}' : request.startsWith("hear ") ? request.slice(5) : "{}";
+        const tool_calls = [{id: name, type: "function", function: {name, arguments: args}}];
         const message = last.tools ? {tool_calls} : {content: "Heard."};
         res.end(JSON.stringify({choices: [{message}]}));
+        return;
+    }
+    if (request === "explain") {
+        res.setHeader("Content-Type", "application/json");
+        res.end(JSON.stringify({choices: [{message: {content: "**Bass**\n- Try `60` <img>"}}]}));
         return;
     }
     if (request === "question" || (request === "inspect" && result)) {
@@ -86,7 +94,8 @@ const model = createServer(async (req, res) => {
     res.write(": test\r\n\r\n" + data("Lower bass ♫ <img>"));
     reply = () => {
         const code = request === "error" ? '(error "broken proposal")\n' :
-            request === "tempo" ? edit.replace("tempo 120", "tempo 128") : edit;
+            request === "tempo" ? edit.replace("tempo 120", "tempo 128") :
+            request === "refine" ? last.context.score.replace("48 55 60", "36 43 48") : edit;
         res.write(data("\n```janet\n" + code + "```"));
         if (request !== "truncated") res.write(data("", "stop") + "data: [DONE]\n\n");
         res.end();
@@ -107,7 +116,7 @@ try {
     for (const mode of ["web", "native"]) {
         if (mode === "native") app = nativeEditor(entry, env);
         const url = app ? await app.url : `http://127.0.0.1:${server.address().port}/editor/index.html?score=${entry}&project=../${catalog}`;
-        await withBrowser(async ({call, reload, evaluate, wait, set, click, key, diagnostics}) => {
+        await withBrowser(async ({call, reload, evaluate, wait, set, click, key, selectText, diagnostics}) => {
             const code = 'document.querySelector("#code").textContent';
             const time = 'Number(document.querySelector("#time").value)';
             const revision = 'Number(document.querySelector("#timeline").dataset.revision)';
@@ -227,6 +236,16 @@ try {
             await click("#discard");
             assert.equal(await evaluate(code), source + "# manual");
             await set("#code", source);
+            await click("#code");
+            await selectText("#code", source.indexOf("(def notes"), source.indexOf("(daw/score"));
+            await wait('document.querySelector("#chat-context").textContent === "L5–6"');
+            await click("#prompt");
+            await ask("explain");
+            await wait('document.querySelector("#chat-log strong")');
+            assert.deepEqual(last.context.selectedLines, [5, 6]);
+            assert.equal(await evaluate('document.querySelector("#chat-log code").textContent'), "60");
+            assert.equal(await evaluate('document.querySelector("#chat-log img")'), null);
+            await selectText("#code", 0);
             await click("#play");
             await wait(time + " > 0.1");
             const initial = await wait(revision);
@@ -248,6 +267,17 @@ try {
             assert(!last.tools);
             await click("#diff");
             assert.match(await evaluate('document.querySelector("#changes .add").textContent'), /48 55 60/);
+            await ask("question");
+            await wait('document.querySelector("#cancel").hidden');
+            assert(last.context.draft && last.context.score === edit);
+            assert(await evaluate(ready));
+            await ask("truncated");
+            await wait('document.querySelector("#chat-error").textContent.includes("connection closed")');
+            assert(await evaluate(ready));
+            await ask("refine");
+            await wait('document.querySelector("#changes .add")?.textContent.includes("36 43 48")');
+            assert.equal(last.context.score, edit);
+            assert.equal(await evaluate(code), source);
             const before = await evaluate(time);
             await click("#listen");
             await wait(revision + " > " + initial);
@@ -281,6 +311,7 @@ try {
                 const fetch = window.fetch;
                 window.recordings = [];
                 window.inspections = [];
+                window.voice = {speech: "Raddoppia il basso", music: "Two short rising notes."};
                 window.audioReads = 0;
                 window.fetch = async (url, options) => {
                     if (String(url).startsWith("data:audio/")) ++window.audioReads;
@@ -293,7 +324,6 @@ try {
                                 arguments: JSON.stringify(inspections.shift())}
                         ]});
                     }
-                    const voice = {speech: "Raddoppia il basso", music: "Two short rising notes."};
                     const text = recordings.at(-1).text?.format.name === "voice" ? JSON.stringify(voice) : "Short notes.";
                     return Response.json({status: "completed", output: [{type: "message",
                         content: [{type: "output_text", text}]}]});
@@ -303,6 +333,7 @@ try {
             await wait(time + " > 0.1");
             await askLoop();
             assert.equal(last.tools.length, 1, "Audio requires its own key");
+            assert.match(last.context.listenUnavailable, /Configure Audio/);
             await click("#chat-settings");
             await click("#chat-audio summary");
             assert.equal(await evaluate('document.querySelector("#audio-request-limit").textContent'), "3");
@@ -313,15 +344,15 @@ try {
                 assert(!await evaluate('JSON.stringify(localStorage).includes("audio-secret")'));
             }
             await click("#settings-dialog [data-close]");
-            const approve = "#chat-log button:first-child", done = 'document.querySelector("#cancel").hidden';
+            const approve = "#chat-log .settings-actions button:first-child", done = 'document.querySelector("#cancel").hidden';
             const current = await evaluate(revision);
             await ask("hear");
-            await wait('document.querySelector("#chat-log button")');
+            await wait('document.querySelector("#chat-log .settings-actions button")');
             assert.match(await evaluate('document.querySelector("#chat-log").textContent'), /1–3 paid OpenAI requests/);
             assert.deepEqual(last.tools.map(tool => tool.function.name), ["inspect_score", "listen"]);
             assert.equal(last.parallel_tool_calls, false);
             assert.equal(last.auth, undefined);
-            await click("#chat-log button:last-child");
+            await click("#chat-log .settings-actions button:last-child");
             await wait(done);
             assert.deepEqual(JSON.parse(last.messages.at(-3).content), {skipped: true});
             await ask("hear");
@@ -330,7 +361,7 @@ try {
             await click("#cancel");
             await wait(done);
             await ask("hear");
-            await wait('document.querySelector("#chat-log button")');
+            await wait('document.querySelector("#chat-log .settings-actions button")');
             await click("#loop");
             await click(approve);
             await wait('document.querySelector("#chat-error").textContent.includes("loop changed")');
@@ -371,9 +402,63 @@ try {
             await click("#play");
             await click("#rewind");
             await askLoop();
-            assert.equal(last.tools.length, 1, "Stop disables capture");
-            assert(!JSON.stringify(last).includes("Short notes."));
+            assert.deepEqual(last.tools.map(t => t.function.name), ["inspect_score", "listen"]);
+            await ask("hear");
+            await wait('document.querySelector("#chat-log .settings-actions button")?.textContent === "Play & send"');
+            await click("#chat-log .settings-actions button:last-child");
+            await wait(done);
+            assert.equal(await evaluate(time), 0);
+            assert.equal(await evaluate("recordings.length"), 1);
+            const heard = JSON.parse(last.messages.find(m => m.role === "user" && m.content.includes('"playback"')).content);
+            assert.deepEqual(heard.playback.outputs, ["Mix"]);
+            assert.equal(heard.playback.report, "Short notes.");
+            assert.equal(heard.playback.scoreHash, last.context.scoreHash);
+            assert(!JSON.stringify(last).includes("data:audio"));
+            await click('.recording button[aria-label="Play Mix"]');
+            await wait('document.querySelector(\'.recording button[aria-label="Pause Mix"]\')');
+            await wait('Number(document.querySelector(".recording input").value) > 0');
+            await click('.recording button[aria-label="Pause Mix"]');
+            assert.equal(await evaluate("recordings.length"), 1);
             await attachments({call, click, wait, evaluate, set, ask, last: () => last});
+            await click("#play");
+            await wait(time + " > 0.1");
+            const sent = await evaluate("recordings.length");
+            for (const nodes of [[1, 1], [0, 1, 2], [-1], ["0"], null]) {
+                await ask("hear " + JSON.stringify({nodes}));
+                await wait(done);
+                assert.match(await evaluate('document.querySelector("#chat-error").textContent'), /audio output/);
+            }
+            await evaluate(`window.inspections = [0, 1].map(node => ({
+                node, view: "measurements", from: 0, to: .1, lowHz: 0, highHz: 8000
+            }))`);
+            await ask('hear {"nodes":[1,0]}');
+            await wait('document.querySelector("#chat-log .settings-actions button")');
+            assert.deepEqual(last.context.audioOutputs[1], {id: 1, name: "Keys", track: true, mix: true, inputs: [0]});
+            assert.match(await evaluate('document.querySelector("#chat-log").lastElementChild.textContent'),
+                /Keys \(#1\) and .* \(#0\) separately, A–B/);
+            assert.equal(await evaluate("recordings.length"), sent);
+            await click(approve);
+            await wait(done);
+            assert.equal(await evaluate("recordings.length"), sent + 3);
+            const pair = await evaluate("recordings.at(-3)");
+            assert.deepEqual(pair.tools[0].parameters.properties.node.enum, [1, 0]);
+            assert.deepEqual(pair.input[0].content.map(p => p.type), ["input_audio", "input_audio", "input_text"]);
+            const [track, dry] = pair.input[0].content.slice(0, 2).map(p => Buffer.from(p.audio_url.split(",")[1], "base64"));
+            assert.equal(track.length, wav.length);
+            assert.equal(dry.length, wav.length);
+            assert(track.readInt16LE(44) > 0);
+            assert(Math.abs(2 * track.readInt16LE(44) - dry.readInt16LE(44)) <= 1);
+            assert.deepEqual(JSON.parse(last.messages.at(-3).content), {from: 0, to: 2, nodes: [1, 0], report: "Short notes."});
+            assert(!/data:audio|audio-secret/.test(JSON.stringify(last)));
+            await ask('hear {"nodes":[0]}');
+            await click(approve);
+            await wait(done);
+            assert.equal(await evaluate("recordings.length"), sent + 4);
+            const single = await evaluate("recordings.at(-1).input[0].content");
+            assert.deepEqual(single.map(p => p.type), ["input_audio", "input_text"]);
+            assert(single[0].audio_url === pair.input[0].content[1].audio_url);
+            await click("#play");
+            await click("#rewind");
             await ask("inspect");
             await wait('document.querySelector("#chat-log").lastElementChild.textContent === "Checking."');
             const ruler = await evaluate('document.querySelector("#loop-ruler").getBoundingClientRect().toJSON()');
@@ -384,7 +469,8 @@ try {
             reply();
             await wait('document.querySelector("#cancel").hidden');
             assert.equal(await evaluate('document.querySelector("#chat-log").lastElementChild.textContent'), "Six notes.");
-            assert(!last.tools && last.messages.at(-2).tool_calls[0].function.arguments === "{}");
+            assert.deepEqual(last.tools.map(t => t.function.name), ["listen"]);
+            assert.equal(last.messages.at(-2).tool_calls[0].function.arguments, "{}");
             assert.equal(last.messages.at(-2).content, "Checking.");
             assert.equal(last.messages.at(-1).tool_call_id, "abc");
             const excerpt = JSON.parse(last.messages.at(-1).content);
@@ -403,8 +489,12 @@ try {
             await set("#code", source + "# draft");
             assert.equal(await askLoop(), undefined, "The range belongs to the evaluated score");
             assert.equal(last.context.playheadSeconds, undefined);
-            assert(!last.tools);
+            assert.deepEqual(last.tools.map(t => t.function.name), ["prepare_score"]);
+            await ask("hear");
+            await wait('document.querySelector("#chat-log .settings-actions button")?.textContent === "Prepare"');
             await set("#code", source);
+            await click(approve);
+            await wait('document.querySelector("#chat-error").textContent.includes("score or playback changed")');
 
             // A replacement score must never answer an inspection of the previous revision.
             await ask("inspect");
@@ -428,7 +518,7 @@ try {
             await evaluate('document.querySelector("#loop").click(); document.querySelector("#send").click()');
             await wait(ready);
             assert.deepEqual(last.context.loop, {from: 1, to: 3, enabled: false});
-            assert(!last.tools);
+            assert.deepEqual(last.tools.map(t => t.function.name), ["listen"]);
 
             // From rest the two versions may have different tempos. Discard must still stop playback.
             await click("#listen");
@@ -446,6 +536,10 @@ try {
             await wait(ready);
             await click("#listen");
             await wait('document.querySelector("#state").textContent.includes("preview")');
+            await ask("question");
+            await wait(done);
+            assert(last.context.draft && last.context.score === edit);
+            assert(last.tools.some(t => t.function.name === "listen"));
             await click("#keep");
             await wait('document.querySelector("#proposal").hidden');
             assert.equal(await evaluate(code), edit);
@@ -505,6 +599,8 @@ try {
             await wait('!document.querySelector("#cancel").hidden');
             await wait('document.querySelector("#chat-log").lastElementChild.textContent.includes("Lower bass")');
             const manualChanges = last.context.comparison;
+            assert.match(last.messages.at(-4).content, /Lower bass.*\[Kept\]$/);
+            assert.equal(last.messages.at(-2).content, "A loop.");
             assert.match(manualChanges.id, /^[a-f0-9]{64}$/);
             assert.match(manualChanges.diff, /- .*48 55 60.*\n\+ .*60 64 67/);
             await evaluate('document.querySelector("#path").focus()');
@@ -516,6 +612,34 @@ try {
             assert.equal(last.messages.length, 2);
             assert(!last.context.comparison);
             assert.equal(last.context.loop, undefined);
+            // From a fresh document, prepare only after approval. Arm before the
+            // first device block and rewind a finished score just like Play.
+            await set("#code", source.replace(":quantum 0.5", ":duration 0.25"));
+            await ask("hear");
+            await wait('document.querySelector("#chat-log .settings-actions button")?.textContent === "Prepare"');
+            await click(approve);
+            await wait('document.querySelector("#chat-log .settings-actions button")?.textContent === "Play & send"');
+            assert.equal(JSON.parse(last.messages.at(-1).content).audioOutputs[1].name, "Keys");
+            assert.equal(await evaluate(time), 0);
+            for (let pass = 0; pass < 2; ++pass) {
+                if (pass) {
+                    await ask("hear");
+                    await wait('document.querySelector("#chat-log .settings-actions button")?.textContent === "Play & send"');
+                    assert.match(await evaluate('document.querySelector("#chat-log").lastElementChild.textContent'), /from the start/);
+                }
+                await click(approve);
+                await wait(done);
+                assert.equal(await evaluate('document.querySelector("#chat-error").textContent'), "");
+                assert.deepEqual(JSON.parse(last.messages.at(-1).content), {from: 0, to: .25, report: "Short notes."});
+                await wait('document.querySelector("#state").textContent === "Ready"');
+            }
+            await ask("hear-fail");
+            await click(approve);
+            await wait(done);
+            assert(await evaluate('!document.querySelector("#chat-error").hidden'));
+            assert.equal(await evaluate('document.querySelectorAll(".recording").length'), 3);
+
+            await set("#code", source);
             await click("#chat-close");
             await click("#show-history");
             await wait('document.querySelectorAll("#version-list button").length === 2');
@@ -608,7 +732,7 @@ try {
             await click("#history-close");
             assert.deepEqual(diagnostics, []);
             await call("Page.navigate", {url: "about:blank"});
-            console.log(`OK: ${mode} chat, voice, file, mix, A-B selection, cancellation, live preview, keep, discard, checkout, folded saves, undo and mobile`);
+            console.log(`OK: ${mode} chat, voice, file, mix, separate outputs, A-B selection, cancellation, live preview, keep, discard, checkout, folded saves, undo and mobile`);
         }, {graphics: true});
         if (app) { await app.close(); app = undefined; }
     }

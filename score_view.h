@@ -28,7 +28,7 @@ typedef struct {
 } ScoreEvent;
 
 typedef struct {
-	int inputs[MAX_NODES], ninputs;
+	int inputs[MAX_NODES], ninputs, channels;
 	int midi_inputs[MAX_NODES], nmidi_inputs, midi_in, midi_out;
 	unsigned upstream, downstream;
 	char *label;

@@ -5,7 +5,7 @@ import {files} from "./files.js";
 import {codeEditor} from "./code.js";
 import {workspace} from "./workspace.js";
 import {chat} from "./chat.js";
-import {scoreExcerpt} from "./reference.js";
+import {audioOutputs, scoreExcerpt} from "./reference.js";
 import {versions} from "./versions.js";
 import {history} from "./history.js";
 
@@ -55,7 +55,9 @@ function update() {
     const tracked = tracking();
     const state = {
         path: path.value, source: code.value, active: prepared ? tracedSource : undefined, activePath: tracedPath,
-        enabled: ready && !busy, pending: !!pending, playing, live
+        enabled: ready && !busy, pending: !!pending, playing, live,
+        canCapture: prepared && !pending && !monitorOnly && scoreView?.output >= 0,
+        loop: loop?.enabled ? loop : undefined
     };
     const chatPreview = assistant.status(state), historyPreview = past.status(state);
     const preview = chatPreview || historyPreview;
@@ -216,31 +218,64 @@ function currentDocument() {
 
 const editor = {
     preferences,
+    get selectedLines() { return code.selectedLines; },
     microphone: () => backend.microphone?.(),
     analyzeFrames: (...args) => backend.analyzeFrames(...args),
-    async transport({source, path}) {
+    async transport({source: original, path: file}, source = original) {
         await queue; // Include a loop edit released just before Send.
-        if (!prepared || !tracking(source, path)) return {};
-        const context = {time: seconds, loop};
+        if (pending) return {unavailable: "Wait for the pending revision."};
+        if (!prepared || !tracking(source, file)) {
+            if (source !== original)
+                return {loop, unavailable: "Click Listen to preview the draft first."};
+            if (playing) return {unavailable: "Apply the editor changes before listening."};
+            if (!file.trim() || !source.trim()) return {unavailable: "Open a score first."};
+            return {prepare: async () => {
+                if (busy || playing || code.value !== source || path.value !== file)
+                    throw Error("The score or playback changed. Ask again.");
+                const error = await action("prepare", file, {source});
+                if (error) throw error;
+            }};
+        }
+        const context = {time: seconds, loop, playing};
         const view = scoreView, {from, to} = loop?.enabled ? loop : {from: 0, to: 0};
         if (to) context.inspect = async () => {
             const result = await request("excerpt", view.revision, String(from), String(to));
             if (result.stale) throw Error("The score changed. Ask again.");
-            return scoreExcerpt(view, result, path);
+            return scoreExcerpt(view, result, file);
         };
-        if (playing && !pending) context.capture = async (signal, finish = () => false) => {
-            const take = action => request("capture", view.revision, String(from), String(to), action);
+        if (view.output < 0 || monitorOnly) {
+            context.unavailable = view.output < 0 ? "This score has no audio output." : "This score has no timeline.";
+            return context;
+        }
+        context.outputs = audioOutputs(view);
+        context.rewind = !playing && !to && view.end > 0 && seconds >= view.end;
+        context.capture = async (signal, {nodes = [], finish} = {}) => {
+            const [first = view.output, second = -1] = nodes;
+            const take = action => request("capture", view.revision, String(from), String(to), action, first, second);
             const deadline = performance.now() + (to ? 2000 * (to - from) : 16000) + 5000;
             signal.throwIfAborted();
-            await take(1);
+            if (busy || view !== scoreView || !tracking(source, file) || code.value !== original || path.value !== file || playing !== context.playing ||
+                (!playing && seconds !== context.time))
+                throw Error("The score or playback changed. Ask again.");
+            if (context.rewind) {
+                if (loop?.enabled) throw Error("The loop changed. Ask again.");
+                await request("seek", 0);
+            }
+            signal.throwIfAborted();
+            const started = await take(1);
             try {
+                if (!started.playing) {
+                    if (context.playing) throw Error("Playback stopped. Ask again.");
+                    signal.throwIfAborted();
+                    await request("play");
+                }
                 for (;;) {
                     await new Promise(resolve => setTimeout(resolve, 100));
                     signal.throwIfAborted();
-                    const result = await take(finish() ? 2 : 0);
-                    if (result.wav) return {kind: "mix", from: result.from, to: result.to,
-                        url: "data:audio/wav;base64," + result.wav};
-                    if (performance.now() > deadline) throw Error("Timed out recording the mix.");
+                    const result = await take(finish?.() ? 2 : 0);
+                    if (result.wavs) return {from: result.from, to: result.to, nodes: nodes.length ? nodes : undefined,
+                        urls: result.wavs.map(wav => "data:audio/wav;base64," + wav)};
+                    if (performance.now() > deadline) throw Error("Timed out recording audio.");
                 }
             } catch (error) {
                 await take(-1).catch(() => {}); // The score may already be gone.

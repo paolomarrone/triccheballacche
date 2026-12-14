@@ -109,6 +109,49 @@ static void test_solo(void) {
 	puts("OK: nested bus and source solo, shared dry/wet branches, mute precedence and restart");
 }
 
+static void test_capture(void) {
+	Score score = {.sample_rate = 48000};
+	Session s = {0};
+	int a = score_track(&score, plugin(&score, 0, .25f), NULL, 0, 0);
+	int b = score_track(&score, plugin(&score, 0, .5f), NULL, 0, 0);
+	int midi = score_midi(&score);
+	assert(score_midi_output(&score, midi) >= 0);
+	assert(!score_param(&score, b, 321, 0, .25f));
+	assert(score_output(&score, mix(&score, a, b)) >= 0 && !start_score(&s, &score, 1024));
+	assert(!session_loop(&s, 32, 800, 0));
+	Take take;
+	int pair[] = {b, a}, single[] = {a, -1};
+	assert(session_capture(&s, CAPTURE_START, (int[]){a, a}, &take));
+	assert(session_capture(&s, CAPTURE_START, (int[]){midi, -1}, &take));
+	assert(session_capture(&s, CAPTURE_START, (int[]){a, MAX_NODES}, &take));
+	assert(!session_capture(&s, CAPTURE_START, pair, &take));
+	float audio[1536];
+	size_t n = 768;
+	assert(!session_play(&s, audio, &n));
+	assert(session_capture(&s, CAPTURE_POLL, single, &take));
+	assert(!session_capture(&s, CAPTURE_POLL, pair, &take));
+	assert(take.from == 32 && take.frames == n);
+	for (size_t i = 0; i < 2 * n; ++i) {
+		float sign = i % 2 ? -1 : 1;
+		assert(take.samples[0][i] == sign * (i / 2 < 321 - 32 ? .5f : .125f));
+		assert(take.samples[1][i] == sign * .25f);
+		assert(audio[i] == take.samples[0][i] + take.samples[1][i]);
+	}
+	free(take.samples[0]);
+	free(take.samples[1]);
+	assert(!session_capture(&s, CAPTURE_START, pair, &take));
+	assert(!session_capture(&s, CAPTURE_CANCEL, pair, &take));
+	assert(!session_capture(&s, CAPTURE_START, single, &take));
+	assert(!session_monitor(&s, audio, n));
+	assert(!session_capture(&s, CAPTURE_POLL, single, &take) && !take.samples[0]);
+	assert(!session_play(&s, audio, &n));
+	assert(!session_capture(&s, CAPTURE_POLL, single, &take));
+	assert(take.samples[0][0] == .25f && !take.samples[1]);
+	free(take.samples[0]);
+	session_free(&s);
+	puts("OK: synchronized track captures, unchanged mix, output validation and cancellation");
+}
+
 static void test_invalid(void) {
 	Score s = {0};
 	int source = plugin(&s, 0, .25f), fx = plugin(&s, 1, 1);
@@ -146,6 +189,7 @@ static void test_invalid(void) {
 int main(void) {
 	test_shared();
 	test_solo();
+	test_capture();
 	test_invalid();
 	return 0;
 }

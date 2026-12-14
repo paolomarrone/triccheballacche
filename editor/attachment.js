@@ -48,7 +48,7 @@ async function browserMicrophone(task) {
     }
 }
 
-export function attachment(editor, update, error) {
+export function attachment(editor, update, error, pauseReplay) {
     const get = id => document.getElementById(id);
     const mic = get("chat-mic"), file = get("chat-file"), input = get("chat-file-input"), mix = get("chat-mix");
     const panel = get("attachment"), preview = get("clip-preview"), label = get("clip-name");
@@ -64,21 +64,22 @@ export function attachment(editor, update, error) {
         preview.load();
         update();
     }
-    function status(current, busy) {
+    function status(current, {blocked, sending, canCapture}) {
         state = current;
         const recording = job?.kind === "microphone" && !job.signal.aborted;
         mic.setAttribute("aria-pressed", String(recording));
-        mic.disabled = busy || !!clip || (!!job && !recording);
-        file.disabled = busy || !!clip || !!job;
-        mix.disabled = file.disabled || !state.playing || state.pending || state.active !== state.source || state.activePath !== state.path;
-        panel.hidden = !clip && (!job || job.signal.aborted);
+        mic.disabled = blocked || !!clip || (!!job && !recording);
+        file.disabled = blocked || !!clip || !!job;
+        mix.disabled = file.disabled || !canCapture;
+        panel.hidden = sending || (!clip && (!job || job.signal.aborted));
         preview.hidden = !clip;
         get("clip-billing").hidden = !clip || !!clip.analysis;
-        remove.disabled = busy;
+        remove.disabled = blocked;
         stop.hidden = !job?.finish;
     }
     async function prepare(kind, name, read) {
         if (clip || job) return;
+        pauseReplay();
         error("");
         const task = job = new AbortController();
         task.kind = kind;
@@ -88,8 +89,8 @@ export function attachment(editor, update, error) {
             const result = await read(task);
             if (task.signal.aborted) return;
             clip = {kind, name, ...result};
-            label.textContent = clip.name;
-            preview.src = clip.url;
+            label.textContent = kind === "mix" ? `Mix · ${clip.from.toFixed(2)}–${clip.to.toFixed(2)} s` : clip.name;
+            preview.src = clip.urls[0];
         } catch (cause) {
             if (!task.signal.aborted) error(cause.message);
         } finally {
@@ -121,7 +122,8 @@ export function attachment(editor, update, error) {
             const timer = setInterval(tick, 250);
             await stopped;
             clearInterval(timer);
-            return {name: "Microphone", url: await finish(task.signal.aborted)};
+            const duration = (performance.now() - start) / 1000;
+            return {name: "Microphone", duration, urls: [await finish(task.signal.aborted)]};
         });
     }
     mic.onpointerdown = event => {
@@ -141,20 +143,24 @@ export function attachment(editor, update, error) {
         const selected = input.files[0];
         input.value = "";
         if (selected) prepare("file", selected.name, async () => ({
-            url: await audioURL(selected, formats[selected.name.split(".").pop().toLowerCase()])
+            urls: [await audioURL(selected, formats[selected.name.split(".").pop().toLowerCase()])]
         }));
     };
     mix.onclick = () => prepare("mix", "Recording mix…", async task => {
-        const transport = await editor.transport(state);
-        if (!transport.capture) throw Error("Play the current score first.");
+        const transport = await editor.transport(state, state.active);
+        if (!transport.capture) throw Error("The score changed. Try again.");
         let finish = false;
         if (transport.loop?.enabled) label.textContent = "Capturing A–B…";
         else task.finish = () => { finish = true; };
         update();
-        const take = await transport.capture(task.signal, () => finish);
-        return {...take, name: `Mix · ${take.from.toFixed(2)}–${take.to.toFixed(2)} s`};
+        const take = await transport.capture(task.signal, {finish: () => finish});
+        return {...take, name: "Mix"};
     });
     stop.onclick = () => job?.finish();
+    preview.onplay = pauseReplay;
+    preview.ondurationchange = () => {
+        if (clip && Number.isFinite(preview.duration)) clip.duration = preview.duration;
+    };
     remove.onclick = clear;
     const dismiss = () => {
         if (job) clear();

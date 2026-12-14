@@ -161,7 +161,15 @@ dialog h3 { margin: 0 0 8px; font-size: 12px; font-weight: 600; }
 #chat-log, .changes { user-select: text; -webkit-user-select: text; white-space: pre-wrap; overflow-wrap: anywhere; }
 #chat-log p { margin: 12px 0; }
 #chat-log .question { margin-left: 10%; padding: 6px 10px; background: var(--active); border-radius: 8px 8px 0 8px; }
+#chat-log code { font: 12px monospace; color: var(--accent); }
+#chat-log .question > small { display: block; margin-top: 4px; font-variant-numeric: tabular-nums; }
+#chat-log .settings-actions button:first-child { color: var(--accent); border-color: currentColor; }
 #chat-log small, .proposal small, #version-proposal-note { color: var(--muted); }
+.recording { display: flex; align-items: center; gap: 6px; font-size: 12px; font-variant-numeric: tabular-nums; }
+.recording .icon { color: var(--accent); margin-left: -5px; }
+.recording span { max-width: 46%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.recording input { flex: 1; min-width: 0; margin: 0; accent-color: var(--accent); }
+.recording small { min-width: 5ch; text-align: right; font-size: 11px; }
 #attachment { margin: 8px 8px 0; border: 1px solid var(--border); border-radius: 5px; padding: 3px 6px 6px; }
 #attachment > div { display: flex; align-items: center; }
 #clip-name { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
@@ -169,9 +177,10 @@ dialog h3 { margin: 0 0 8px; font-size: 12px; font-weight: 600; }
 #clip-billing { color: var(--accent); }
 #chat-mic { touch-action: none; }
 #chat-mic[aria-pressed=true], #clip-stop { color: light-dark(#a32e20, #ff9b8e); }
-#chat-form { display: flex; gap: 6px; align-items: flex-end; border: 1px solid var(--border); border-radius: 5px; margin: 8px; padding: 5px; }
+#chat-form { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; border: 1px solid var(--border); border-radius: 6px; margin: 8px; padding: 5px; }
 #chat-form:focus-within { border-color: var(--accent); }
-#prompt { flex: 1; min-width: 0; font: inherit; line-height: 1.5; resize: none; background: none; color: inherit; outline: none; border: 0; }
+#prompt { flex: 0 0 100%; min-width: 0; field-sizing: content; min-height: 2em; max-height: min(9em, 22dvh); padding: 3px 5px; font: inherit; line-height: 1.5; resize: none; background: none; color: inherit; outline: none; border: 0; }
+#chat-context { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--accent); font-variant-numeric: tabular-nums; }
 #send { background: var(--active); color: var(--accent); font-size: 18px; }
 .proposal { display: flex; flex-direction: column; max-height: 56%; padding: 0 10px; border-top: 1px solid var(--border); }
 .proposal small:empty, #version-proposal-note:empty { display: none; }

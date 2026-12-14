@@ -18,6 +18,7 @@ static void metadata(Json *json, const ScoreView *view, unsigned revision) {
 		json_string(json, node->name);
 		json_print(json, ",\"label\":");
 		json_string(json, node->label);
+		json_print(json, ",\"channels\":%d", node->channels);
 		json_print(json, ",\"midiIn\":%s,\"midiOut\":%s,\"midiInputs\":[", node->midi_in ? "true" : "false",
 		    node->midi_out ? "true" : "false");
 		for (int j = 0; j < node->nmidi_inputs; ++j)
@@ -304,22 +305,28 @@ static void capture(Json *json, const Transport *t, const double args[6]) {
 	Take take = {0};
 	const char *error = NULL;
 	double from = t->looping ? t->loop_from : 0, to = t->looping ? t->loop_to : 0;
-	if (!t->session || (!t->playing && args[3] == CAPTURE_START) || t->queued.nnodes || t->revision != args[0] ||
-	    from != args[1] || to != args[2] || !integer(args[3], CAPTURE_CANCEL, CAPTURE_FINISH))
+	// Arm before Play so a stopped transport records the very first block.
+	if (!t->session || !t->session->frames || t->queued.nnodes || t->revision != args[0] || from != args[1] ||
+	    to != args[2] || !integer(args[3], CAPTURE_CANCEL, CAPTURE_FINISH))
 		error = "Playback, score or loop changed. Try again.";
+	else if (!integer(args[4], 0, MAX_NODES - 1) || !integer(args[5], -1, MAX_NODES - 1))
+		error = "Invalid capture source";
 	else
-		error = session_capture(t->session, args[3], &take);
+		error = session_capture(t->session, args[3], (int[]){args[4], args[5]}, &take);
 	json_print(json, "{");
-	if (take.samples) {
+	if (take.samples[0]) {
 		unsigned rate = t->session->sample_rate;
-		char *wav = clip_wav(take.samples, take.frames, rate, 2);
-		free(take.samples);
-		if (wav)
-			json_print(json, "\"from\":%.17g,\"to\":%.17g,\"wav\":\"%s\",", (double)take.from / rate,
-			    (double)(take.from + take.frames) / rate, wav);
-		else
-			error = "Cannot encode audio";
-		free(wav);
+		json_print(json, "\"from\":%.17g,\"to\":%.17g,\"wavs\":[", (double)take.from / rate,
+		    (double)(take.from + take.frames) / rate);
+		for (int i = 0; i < MAX_CAPTURE_OUTPUTS && take.samples[i]; ++i) {
+			char *wav = clip_wav(take.samples[i], take.frames, rate, 2);
+			free(take.samples[i]);
+			if (!wav)
+				error = "Cannot encode audio";
+			json_print(json, "%s\"%s\"", i ? "," : "", wav ? wav : "");
+			free(wav);
+		}
+		json_print(json, "],");
 	}
 	json_print(json, "\"error\":");
 	json_string(json, error);
