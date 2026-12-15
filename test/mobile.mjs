@@ -156,6 +156,14 @@ try {
             await tap("#plugins-close");
             assert.equal(await evaluate('document.querySelector("#views").checked'), false);
             assert(await evaluate('document.querySelector("#plugins").hidden'));
+            await tap("#views");
+            await tap('.plugin button[aria-label="Janet sound"]');
+            await wait('document.querySelector("#sound-dialog").open');
+            await tap("#sound-chat");
+            await wait('document.querySelector("#chat").matches(":modal") && !document.querySelector("#plugins").open');
+            assert.equal(await evaluate('document.querySelector("#chat-sounds").childElementCount'), 1);
+            await tap("#chat-sounds button");
+            await tap("#chat-close");
             assert(await evaluate('document.documentElement.scrollWidth <= innerWidth'), "The phone layout fits without horizontal scrolling");
             await tap("#settings");
             assert(await evaluate('document.querySelector("#settings-dialog").matches(":modal")'));

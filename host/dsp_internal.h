@@ -17,6 +17,7 @@ int message_pop(Messages *queue, size_t *size, void *data);
 void watch_dsp(DSP *dsp, int watching);
 void edit_dsp(DSP *dsp, size_t parameter, double value);
 int send_dsp(DSP *dsp, size_t size, const void *data);
+// Read the latest value. A zero return means the edit is still queued for the DSP.
 int read_dsp(DSP *dsp, size_t parameter, double *value);
 int receive_dsp(DSP *dsp, size_t *size, void *data);
 void dsp_message(void *dsp, size_t size, const void *data);

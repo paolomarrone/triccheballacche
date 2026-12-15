@@ -5,9 +5,10 @@ import {files} from "./files.js";
 import {codeEditor} from "./code.js";
 import {workspace} from "./workspace.js";
 import {chat} from "./chat.js";
-import {audioOutputs, scoreExcerpt} from "./reference.js";
+import {audioOutputs, pluginTarget, scoreExcerpt} from "./reference.js";
 import {versions} from "./versions.js";
 import {history} from "./history.js";
+import {dictionary, soundDialog} from "./sound.js";
 
 const byId = id => document.getElementById(id);
 const path = byId("path"), views = byId("views"), errors = byId("errors");
@@ -236,8 +237,9 @@ const editor = {
                 if (error) throw error;
             }};
         }
-        const context = {time: seconds, loop, playing};
         const view = scoreView, {from, to} = loop?.enabled ? loop : {from: 0, to: 0};
+        const context = {time: seconds, loop, playing, revision: view.revision};
+        context.pluginChanges = selected => view === scoreView ? controls.changes(file, selected) : undefined;
         if (to) context.inspect = async () => {
             const result = await request("excerpt", view.revision, String(from), String(to));
             if (result.stale) throw Error("The score changed. Ask again.");
@@ -303,10 +305,13 @@ const editor = {
         try { row = await document.record(source, {author: "ai", before, message}); }
         finally { busy = false; update(); }
         if (byId("chat").matches(":modal")) layout.chat(false);
+        editor.apply(source);
+        return row;
+    },
+    apply(source) {
         editor.checkpoint();
         code.replace(source);
         code.checkpoint();
-        return row;
     },
     checkpoint() {
         layout.view("code");
@@ -316,6 +321,24 @@ const editor = {
 };
 const assistant = chat(editor);
 const past = history(editor);
+
+function showSound(id, params) {
+    const view = scoreView, node = view.nodes[id];
+    const target = pluginTarget(view, id, tracedPath);
+    const current = () => view === scoreView && tracking() && !busy && !pending && !assistant.pending;
+    soundDialog(node, params, {
+        nodes: view.nodes, listed: preferences.listed(node), source: current() && code.value, path: path.value,
+        apply(source) {
+            if (!current()) return showError("The score changed. Open the sound again.");
+            if (byId("plugins").matches(":modal")) controls.show(false);
+            editor.apply(source);
+        },
+        attach() {
+            assistant.attachSound(view.revision, {...target, settings: dictionary(params.sound), overrides: dictionary(params.changes)});
+            layout.chat(true);
+        }
+    });
+}
 
 const projection = timeline(request, origins => {
     if (!tracking()) return;
@@ -397,7 +420,7 @@ async function poll() {
 export async function startEditor(adapter) {
     backend = adapter;
     busy = true;
-    controls = plugins(request, adapter, showError, layout.plugins);
+    controls = plugins(request, adapter, showError, layout.plugins, showSound);
     byId("save").setAttribute("aria-label", backend.saveLabel);
     byId("save").title = backend.saveTitle;
     try {

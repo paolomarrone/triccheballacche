@@ -29,6 +29,20 @@ static void metadata(Json *json, const ScoreView *view, unsigned revision) {
 			json_print(json, "%s%d", j ? "," : "", node->inputs[j]);
 		json_print(json, "],\"bundle\":");
 		json_string(json, node->bundle);
+		if (node->product) {
+			json_print(json, ",\"key\":");
+			json_string(json, node->key);
+			json_print(json, ",\"initial\":[");
+			for (int j = 0; j < node->nparams; ++j)
+				json_print(json, "%s%.17g", j ? "," : "", node->parameters[j].value);
+			json_print(json, "]");
+			if (node->site >= 0 && view->origins[node->site].count) {
+				const ScoreFrame *site = view->origins[node->site].frames;
+				json_print(json, ",\"site\":[");
+				json_string(json, site->file);
+				json_print(json, ",%d,%d]", site->line, site->column);
+			}
+		}
 		json_print(json, ",\"product\":%s,\"low\":%d,\"high\":%d,\"automation\":[",
 		    node->product ? node->product : "null", summary.low, summary.high);
 		int count = 0;

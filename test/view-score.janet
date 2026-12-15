@@ -1,6 +1,6 @@
 (import ./trace-helper :as external)
 (import ../lib/pattern :as p)
-(def synth (daw/plugin "build/test/fixture.perone" {:gain 0.001}))
+(def synth (daw/plugin :tone ;[{:format :perone :path "build/test/fixture.perone"} {:gain 0.2}] {:gain 0.001}))
 (def fx (daw/plugin "build/test/effect.perone"))
 (def track (daw/track (daw/through synth fx)))
 (daw/output (daw/master track))

@@ -498,6 +498,7 @@ test-editor-ui: gui test-web test-parameter-ui
 # Shared parameter controls can be checked without compiling either audio backend.
 test-parameter-ui:
 	node test/parameters.mjs
+	node test/sound.mjs
 	node test/parameter-ui.mjs
 
 .PHONY: test-code

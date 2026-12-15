@@ -146,6 +146,9 @@ export function library(request, open, fail) {
     };
     return {
         load,
+        listed({product, bundle}) {
+            return data?.plugins.find(p => !p.error && p.format === product.format && p.id === product.id)?.path === bundle;
+        },
         reference(source, query) { return scoreReference(data, source, query, count); },
         status(value) { enabled = value; status(); },
         score(score) {

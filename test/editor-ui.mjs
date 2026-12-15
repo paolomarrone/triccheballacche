@@ -60,6 +60,19 @@ try {
             await wait(`${synthRoot}?.querySelectorAll(".parameter-controls label").length === 3`);
             await presets({evaluate, wait, click}, mode === "native", directory);
             await click("#play");
+            const original = await evaluate('document.querySelector("#code").textContent');
+            await click('.plugin[data-node="0"] button[aria-label="Janet sound"]');
+            await wait('document.querySelector("#sound-dialog").open');
+            assert.equal(await evaluate('document.querySelector("#sound-code").textContent'), "{:gain 0.625}");
+            assert.match(await evaluate('document.querySelector("#sound-diff .add").textContent'), /def s .*:gain 0.625/);
+            await click("#sound-full");
+            assert.match(await evaluate('document.querySelector("#sound-code").textContent'), /^\[\{:format :perone .*\n \{:gain 0.625\}\]$/);
+            await click("#sound-edits");
+            await click("#sound-apply");
+            assert.equal(await evaluate('document.querySelector("#code").textContent'), original.replace(":gain 0.01", ":gain 0.625"));
+            assert(await evaluate('document.querySelector("#play").getAttribute("aria-label") === "Restart with changes"'));
+            await key("z", "KeyZ", 2);
+            await wait('document.querySelector("#code").textContent === ' + JSON.stringify(original));
             const toggle = async (track, bit, pressed) => {
                 const button = `document.querySelector('#track-list .track:nth-child(${track + 1}) [data-listen="${bit}"]')`;
                 await wait(`${button} && !${button}.disabled`);

@@ -95,6 +95,7 @@ const model = createServer(async (req, res) => {
     reply = () => {
         const code = request === "error" ? '(error "broken proposal")\n' :
             request === "tempo" ? edit.replace("tempo 120", "tempo 128") :
+            request === "use this sound" ? edit.replace("{:gain 0.02}", "{:gain 0.02} " + last.context.selectedSounds?.[0]?.overrides) :
             request === "refine" ? last.context.score.replace("48 55 60", "36 43 48") : edit;
         res.write(data("\n```janet\n" + code + "```"));
         if (request !== "truncated") res.write(data("", "stop") + "data: [DONE]\n\n");
@@ -275,8 +276,20 @@ try {
             await click("#play");
             await wait(time + " > 0.1");
             const initial = await wait(revision);
+            await click("#views");
+            const setMode = async value => {
+                const mode = 'document.querySelector(".plugin-body > div:not([inert])")?.shadowRoot?.querySelectorAll("input")[1]';
+                await wait(`Boolean(${mode})`);
+                await evaluate(`(() => { const input = ${mode}; input.value = ${value};
+                    input.dispatchEvent(new Event("input")); input.dispatchEvent(new Event("change")); })()`);
+            };
+            await setMode(1);
+            await click("#show-chat");
             await ask("error");
             await wait(ready);
+            const target = {node: 0, key: "tone", name: "Perone host fixture", format: "perone", plugin: "fixture", line: 2};
+            assert.deepEqual(last.context.pluginChanges, [{...target, parameters: "{:mode 3}"}],
+                "Closed panels retain edits, without output or automation values");
             assert(await evaluate('document.querySelector("#errors").hidden'));
             await click("#listen");
             await wait('document.querySelector("#errors").textContent.includes("broken proposal")');
@@ -284,8 +297,36 @@ try {
             assert.equal(await evaluate(revision), initial);
             await click("#discard");
 
+            const attachSound = async () => {
+                await click("#views");
+                await click('.plugin button[aria-label="Janet sound"]');
+                await wait('document.querySelector("#sound-dialog").open');
+                await click("#sound-chat");
+                await wait('document.querySelector("#chat").open && !document.querySelector("#plugins").open');
+            };
+            await set("#prompt", "use this sound");
+            await attachSound();
+            await click('#chat-sounds button[aria-label="Remove sound :tone"]');
+            assert.equal(await evaluate('document.querySelector("#chat-sounds").childElementCount'), 0);
+            await attachSound();
+            assert.equal(await evaluate('document.querySelector("#prompt").value'), "use this sound");
+            await click("#views");
+            await setMode(0);
+            await click("#show-chat");
+            await click("#send");
+            await wait(ready);
+            assert.deepEqual(last.context.selectedSounds, [{...target, settings: "{:gain 0.02 :mode 3}", overrides: "{:mode 3}"}]);
+            assert.equal(last.context.pluginChanges, undefined);
+            assert.equal(await evaluate('document.querySelector("#chat-sounds").childElementCount'), 0);
+            assert.equal(await evaluate(code), source);
+            await click("#diff");
+            assert.match(await evaluate('document.querySelector("#changes").textContent'), /:mode 3/);
+            await click("#discard");
+
             await ask("bass");
             await wait(ready);
+            assert.equal(last.context.selectedSounds, undefined);
+            assert(!last.messages.slice(1, -1).some(m => m.content.includes('"selectedSounds"')));
             assert.match(last.messages.at(-2).content, /\[Discarded\]$/);
             assert.equal(await evaluate(revision), initial);
             assert(last.context.playheadSeconds > 0);
@@ -293,9 +334,14 @@ try {
             assert(!last.tools);
             await click("#diff");
             assert.match(await evaluate('document.querySelector("#changes .add").textContent'), /48 55 60/);
+            await attachSound();
             await ask("question");
             await wait('document.querySelector("#cancel").hidden');
             assert(last.context.draft && last.context.score === edit);
+            const [reference] = last.context.selectedSounds;
+            assert.equal(reference.settings, "{:gain 0.02}");
+            for (const field of ["node", "line", "overrides"])
+                assert(!(field in reference), "An unplayed draft cannot inherit " + field);
             assert(await evaluate(ready));
             await ask("truncated");
             await wait('document.querySelector("#chat-error").textContent.includes("connection closed")');

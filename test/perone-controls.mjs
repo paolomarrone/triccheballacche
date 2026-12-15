@@ -11,14 +11,17 @@ const left = perone.open(config), right = perone.open(config);
 const a = perone.instances.get(left), b = perone.instances.get(right);
 const process = p => { p.x[0].fill(.25); p.api.process(p.instance, p.inputs, p.outputs, 1); };
 try {
+    assert.equal(perone.control("inputs", left).values[1], .5);
     perone.control("watch", left, true);
     perone.control("watch", right, true);
     perone.control("parameter", left, 1, .2);
     perone.control("parameter", left, 1, .3);
     assert.equal(perone.control("controls", left).values[1], null);
+    assert.equal(perone.control("inputs", left).values[1], Math.fround(.3));
     perone.control("message", left, [0, 127, 255]);
     perone.sync(left, right);
     process(a); process(b);
+    perone.control("inputs", left); // Reading a sound must not consume the messages below.
     for (const id of [left, right]) {
         const data = perone.control("controls", id);
         assert(Math.abs(data.values[0] - .3) < 1e-7);

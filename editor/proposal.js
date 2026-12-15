@@ -22,6 +22,17 @@ export function changes(before, after) {
     return diff;
 }
 
+export function showChanges(text, before, after) {
+    text.replaceChildren();
+    for (const block of changes(before, after)) {
+        const span = document.createElement("span");
+        span.className = block[0] === "+" ? "add" : block[0] === "-" ? "remove" : "line";
+        span.textContent = block;
+        text.append(span);
+    }
+    if (!text.childNodes.length) text.textContent = "No changes";
+}
+
 // Chat edits and past versions share the same audition and transport rollback.
 export function proposal({audition, restore}, finish, error, prefix = "") {
     const get = id => document.getElementById(prefix + id);
@@ -62,15 +73,7 @@ export function proposal({audition, restore}, finish, error, prefix = "") {
     function showDiff(visible) {
         text.hidden = !visible;
         diff.setAttribute("aria-expanded", String(visible));
-        if (visible && !text.childNodes.length) {
-            for (const block of changes(draft.base, draft.source)) {
-                const span = document.createElement("span");
-                span.className = block[0] === "+" ? "add" : block[0] === "-" ? "remove" : "line";
-                span.textContent = block;
-                text.append(span);
-            }
-            if (!text.childNodes.length) text.textContent = "No changes";
-        }
+        if (visible && !text.childNodes.length) showChanges(text, draft.base, draft.source);
     }
     diff.onclick = () => showDiff(text.hidden);
     listen.onclick = async () => {

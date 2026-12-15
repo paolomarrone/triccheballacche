@@ -15,6 +15,7 @@
   (def annotations @{})
   (def locations @[])
   (def location-ids @{})
+  (def plugins @[])
   (def emitted @[])
   (def appended @{})
   (def started (os/clock))
@@ -125,6 +126,13 @@
         (put orders node (+ order 1))))
     result)
 
+  (replace 'daw/plugin
+    (fn [plugin]
+      (fn [& args]
+        (def source (origin))
+        (def node (plugin ;args))
+        (array/push plugins [node source])
+        node)))
   (replace 'daw/schedule
     (fn [schedule]
       (fn [start bpm pattern]
@@ -145,6 +153,6 @@
           result))))
 
   (fn []
-    {:locations locations :events emitted
+    {:locations locations :plugins plugins :events emitted
      :captures captures :patterns (length annotations) :fallback-events fallback-events :pushed-events pushed-events
      :seconds (- (os/clock) started)}))

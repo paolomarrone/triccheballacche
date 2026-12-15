@@ -31,7 +31,8 @@ typedef struct {
 	int inputs[MAX_NODES], ninputs, channels;
 	int midi_inputs[MAX_NODES], nmidi_inputs, midi_in, midi_out;
 	unsigned upstream, downstream;
-	char *label;
+	char *label, *key;
+	int site;                      // Origin of the plugin call, or -1.
 	char *name, *bundle, *product; // Product JSON is encoded by Janet before teardown.
 	Parameter *parameters;
 	int nparams;

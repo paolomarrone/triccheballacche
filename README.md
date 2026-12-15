@@ -138,7 +138,8 @@ Save as `score.janet` in the repository root after building the library:
 
 [lib/sounds.janet](lib/sounds.janet) includes `sub`, `acid-bass`, `soft-keys`, `organ-stab`,
 `glass-bell` and `slow-pad`. Each holds a plugin reference and its initial parameters.
-Janet's `;` passes the pair as two arguments.
+Janet's `;` passes the pair as two arguments. Later dictionaries override earlier
+values, e.g. `(daw/plugin :bass ;s/acid-bass {:vcf_cutoff 820})`.
 
 Run `./build/cli --play score.janet` or `./build/gui score.janet`. Imports are
 relative to the score; plugin paths are relative to the host's working directory.
@@ -188,6 +189,7 @@ files. A web reload restores published files.
 | Routing node | Inspect its signal path in the plugin panel. Background/Escape clears selection. Routing is read-only. |
 | M / S | Mute/solo tracks and routed groups for audition. |
 | Plugin window icon | Detach controls/web UI into a floating window, fullscreen on small screens. Native-only UIs open their original window. Closing returns web controls to the panel. |
+| Plugin `{}` | Copy changed inputs or a reusable Janet sound. Review the diff and **Apply to score** for a unique `daw/plugin` call in the current file. |
 | Plugin ↓ / ↑ | Import/export `.tbpreset.json` (up to 16 MiB). Both pause playback. |
 
 At B, playback returns to A. Notes spanning A restart and effect tails continue.
@@ -215,9 +217,13 @@ The CodeJar editor provides Janet highlighting, indentation, paired brackets and
 undo/redo. Known limits: whole-document paste can append a newline, and delayed
 highlighting can reclaim focus immediately after typing.
 
-Manual edits and presets affect the prepared plugin, not Janet; seek/reevaluation
-restores score parameters. Knobs in library UIs support vertical drag, Shift for
-fine adjustment, double-click reset and numeric entry (normalized 0–1 for MDA).
+Seeking or reevaluating can reset manual edits. **Apply to score** makes one
+undoable edit. Save separately. **Sound** shows the plugin reference and input
+settings, with automated inputs at their initial values. Use presets for private
+plugin state.
+
+Knobs in library UIs support vertical drag, Shift for fine adjustment,
+double-click reset and numeric entry (normalized 0–1 for MDA).
 
 In Settings → Audio, turn audio off to change sample rate.
 The next evaluation rebuilds the graph. Native plugin paths accept `~/`, folders
@@ -246,7 +252,11 @@ its parent and a SHA-256 digest of the text. Identical scores share storage.
 
 Choose a provider in Settings → Chat. Each request includes the score, selected
 line numbers and up to six recent exchanges with that account or endpoint.
-While tracking, chat also receives the playhead time and any A–B range.
+While tracking, chat also receives the playhead time, any A–B range and changes
+to visible plugin inputs without automation. Ask it to use the current setup, or
+choose **{} → Use in chat** on one or more plugins to attach their settings to
+the next message. Attachments keep their values even if you move a knob later.
+Only **Send** shares them. No audio is included unless requested separately.
 With Loop on, “this part” refers to that range. Models with tool support can
 request its scheduled notes, automation, routing and source lines once per turn.
 Dense passages are summarized.

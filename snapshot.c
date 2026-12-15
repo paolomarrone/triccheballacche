@@ -3,7 +3,7 @@
 #include <string.h>
 
 #define SNAPSHOT_LIMIT (256u * 1024u * 1024u)
-#define SNAPSHOT_MAGIC UINT32_C(0x54424337)
+#define SNAPSHOT_MAGIC UINT32_C(0x54424338)
 
 typedef struct {
 	unsigned char *data;
@@ -193,6 +193,9 @@ static void annotations(Transfer *t, ScoreView *view) {
 			t->failed = 1;
 	for (int i = 0; i < view->nnodes && !t->failed; ++i) {
 		ScoreNode *n = view->nodes + i;
+		FIELD(t, n->site);
+		if (n->site < -1 || (n->site >= 0 && (size_t)n->site >= view->norigins))
+			t->failed = 1;
 		for (size_t j = 0; j < n->count && !t->failed; ++j) {
 			// New projections start in emission order; existing ones are indexed by time.
 			ScoreEvent *e = n->events + (t->reading ? j : n->by_order[j]);

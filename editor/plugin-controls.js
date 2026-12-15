@@ -13,10 +13,11 @@ export function pluginControls(product, request, fail) {
             while (!closed && (edits.size || messages.length)) {
                 for (const index of [...edits.keys()]) {
                     if (closed) return;
-                    const value = edits.get(index), change = changes[index];
-                    // One request in flight leaves room for status and feedback between edits.
-                    await request("parameter", index, value);
-                    if (changes[index] === change) edits.delete(index);
+                    const value = edits.get(index);
+                    // Keep the index pending for feedback. A new edit replaces the in-flight marker.
+                    edits.set(index, null);
+                    try { await request("parameter", index, value); }
+                    finally { if (edits.get(index) === null) edits.delete(index); }
                 }
                 if (!closed && messages.length) await request("message", messages.shift());
             }
@@ -93,6 +94,11 @@ export function pluginControls(product, request, fail) {
             const error = await sending;
             if (error) throw error;
         },
-        close() { closed = true; ui = undefined; edits.clear(); messages.length = 0; }
+        close() {
+            // Queue the last value of each gesture before the panel detaches the UI.
+            if (ui) for (const [index, value] of edits)
+                if (value !== null) request("parameter", index, value).catch(fail);
+            closed = true; ui = undefined; edits.clear(); messages.length = 0;
+        }
     };
 }

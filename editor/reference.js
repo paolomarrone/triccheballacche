@@ -6,6 +6,14 @@ const words = text => " " + text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").
 const byPriority = (a, b) => b.priority - a.priority;
 const label = text => typeof text === "string" && !localPath.test(text) ? text.slice(0, 80) : undefined;
 
+// Relate a live instrument to its score call without exposing bundle or import paths.
+export function pluginTarget(score, id, path) {
+    const {name, product, site, key} = score.nodes[id];
+    return {node: id, key: key && !localPath.test(key) ? key : undefined, name: label(name), format: product.format,
+        plugin: localPath.test(product.id) ? undefined : product.id,
+        line: site && site[0] === path ? site[1] : undefined};
+}
+
 export function audioOutputs(score) {
     const tracks = new Map(score.tracks.map(track => [track[1], trackName(score, track)]));
     const outputs = [];

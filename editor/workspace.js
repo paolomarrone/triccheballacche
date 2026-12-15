@@ -70,15 +70,16 @@ export function workspace(closePlugins) {
 
     for (const name of ["code", "score"]) get(`view-${name}`).onclick = () => view(name);
     const showPlugins = sidebar("plugins", "views", closePlugins);
-    const chat = sidebar("chat", "show-chat", () => chat(false));
+    const showChat = sidebar("chat", "show-chat", () => chat(false));
+    function chat(value) {
+        if (value) closePlugins();
+        showChat(value);
+        if (value && !compact.matches) get("prompt").focus();
+    }
     const panel = get("chat"), divider = get("chat-split");
     splitter(divider, dx => panel.style.setProperty("--chat-width", panel.offsetWidth - dx + "px"));
     divider.ondblclick = () => panel.style.removeProperty("--chat-width");
-    get("show-chat").onchange = event => {
-        if (event.target.checked) closePlugins();
-        chat(event.target.checked);
-        if (event.target.checked && !compact.matches) get("prompt").focus();
-    };
+    get("show-chat").onchange = event => chat(event.target.checked);
     compact.addEventListener("change", () => { view(active); resize(); });
     viewport?.addEventListener("resize", resize);
     viewport?.addEventListener("scroll", resize);

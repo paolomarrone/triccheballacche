@@ -100,7 +100,7 @@ static void test_controls(void) {
 	assert(!send_dsp(&a, sizeof(second), &second));
 	edit_dsp(&a, 0, 3);
 	double value;
-	assert(!left.parameters && !left.count && !read_dsp(&a, 0, &value));
+	assert(!left.parameters && !left.count && !read_dsp(&a, 0, &value) && value == 3);
 	sync_dsp(&a, &b);
 	assert(read_dsp(&a, 0, &value) && value == 3);
 	for (int i = 0; i < 2; ++i) {

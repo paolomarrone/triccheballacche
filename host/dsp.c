@@ -64,10 +64,9 @@ int send_dsp(DSP *dsp, size_t size, const void *data) {
 }
 
 int read_dsp(DSP *dsp, size_t parameter, double *value) {
-	if (atomic_load(&dsp->applied[parameter]) != atomic_load(&dsp->requested[parameter]))
-		return 0;
-	*value = atomic_load(&dsp->values[parameter]);
-	return 1;
+	int applied = atomic_load(&dsp->applied[parameter]) == atomic_load(&dsp->requested[parameter]);
+	*value = applied ? atomic_load(&dsp->values[parameter]) : atomic_load(&dsp->wanted[parameter]);
+	return applied;
 }
 
 int receive_dsp(DSP *dsp, size_t *size, void *data) {

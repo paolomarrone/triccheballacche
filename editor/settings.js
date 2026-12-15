@@ -69,7 +69,7 @@ export function settings(request, open, fail) {
     }
     return {
         chat, open: openSettings,
-        load: catalog.load, reference: catalog.reference,
+        load: catalog.load, reference: catalog.reference, listed: catalog.listed,
         status(value, current) {
             if (state.prepared && !current.prepared) { catalog.score(null); midi.score(null); }
             enabled = value; state = current; update();

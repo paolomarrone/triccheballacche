@@ -30,18 +30,18 @@
   (or p (error (string "unknown parameter " key))))
 
 (defn daw/plugin
-  "Pass a plugin reference or path, then optional initial parameters. A leading keyword gives a stable live identity."
+  "Pass a plugin reference or path, then parameter dictionaries in override order. A leading keyword gives a stable live identity."
   [id-or-path & args]
   (def named (keyword? id-or-path))
-  (assert (<= (length args) (if named 2 1)) "too many plugin arguments")
   (def path (if named (args 0) id-or-path))
-  (def params (or (get args (if named 1 0)) {}))
-  (assert (dictionary? params) "expected initial parameter dictionary")
   (def plugin (plugin/read path))
   (def defaults (array ;(plugin :defaults)))
-  (eachp [key value] params
-    (def p (daw/parameter (plugin :parameters) key))
-    (put defaults (p :index) (plugin/value p value)))
+  (for i (if named 1 0) (length args)
+    (def params (or (args i) {}))
+    (assert (dictionary? params) "expected initial parameter dictionary")
+    (eachp [key value] params
+      (def p (daw/parameter (plugin :parameters) key))
+      (put defaults (p :index) (plugin/value p value))))
   (def id (native/plugin plugin defaults (string (json/encode (plugin :product)))))
   (when named (native/key id (string id-or-path)))
   (put daw/nodes id (plugin :parameters))

@@ -70,22 +70,26 @@ static const char *preset(Session *s, int node, State *state, const char *text, 
 	return state->length > 16 * 1024 * 1024 ? "Preset exceeds 16 MiB" : NULL;
 }
 
-// Each view keeps its own error within a shared snapshot.
-static void snapshot(Json *json, Controls *c, Session *s, int id) {
+// A read-only snapshot includes queued edits and leaves UI messages for their owner.
+static void snapshot(Json *json, Controls *c, Session *s, int id, int inputs) {
 	DSP *dsp = s->nodes[id].dsp[0].dsp;
-	const char *error = !dsp ? "Invalid module" : !c->watched[id] ? "Web view not attached" : NULL;
+	const char *error = !dsp ? "Invalid module" : !inputs && !c->watched[id] ? "Web view not attached" : NULL;
 	json_print(json, "{");
 	if (!error) {
 		json_print(json, "\"values\":[");
 		for (int i = 0; i < dsp->config.nparams; ++i) {
 			double value;
+			int applied = read_dsp(dsp, i, &value);
 			json_print(json, "%s", i ? "," : "");
-			if (read_dsp(dsp, i, &value) && isfinite(value))
+			if ((applied || inputs) && isfinite(value))
 				json_print(json, "%.17g", value);
 			else
 				json_print(json, "null");
 		}
-		json_print(json, "],\"messages\":[");
+		json_print(json, "],");
+	}
+	if (!error && !inputs) {
+		json_print(json, "\"messages\":[");
 		size_t size;
 		unsigned char bytes[MAX_MESSAGE];
 		for (int i = 0; i < MESSAGE_SLOTS; ++i) {
@@ -118,6 +122,7 @@ void controls_command(Controls *c, Session *s, unsigned revision, webui_event_t 
 	}
 	if (!strcmp(op, "controls")) {
 		const char *text = webui_get_string_at(event, 2);
+		int inputs = webui_get_count(event) > 3 && !strcmp(webui_get_string_at(event, 3), "inputs");
 		int ids[MAX_NODES], count = 0;
 		while (*text) {
 			char *end;
@@ -133,7 +138,7 @@ void controls_command(Controls *c, Session *s, unsigned revision, webui_event_t 
 		json_print(&json, "\"controls\":[");
 		for (int i = 0; i < count; ++i) {
 			json_print(&json, "%s", i ? "," : "");
-			snapshot(&json, c, s, ids[i]);
+			snapshot(&json, c, s, ids[i], inputs);
 		}
 		json_print(&json, "],");
 		goto done;

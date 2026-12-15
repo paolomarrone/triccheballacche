@@ -6,6 +6,7 @@ void score_view_free(ScoreView *view) {
 	for (int i = 0; i < view->nnodes; ++i) {
 		free(view->nodes[i].name);
 		free(view->nodes[i].label);
+		free(view->nodes[i].key);
 		free(view->nodes[i].bundle);
 		free(view->nodes[i].product);
 		free(view->nodes[i].events);
@@ -56,6 +57,7 @@ int score_view_init(ScoreView *view, const Score *score) {
 	for (int i = 0; i < score->nnodes; ++i) {
 		const Node *source = score->nodes + i;
 		ScoreNode *node = view->nodes + i;
+		node->site = -1;
 		node->channels = source->channels;
 		node->nparams = source->config.nparams;
 		node->parameters = node->nparams ? malloc(node->nparams * sizeof(Parameter)) : NULL;
@@ -77,6 +79,8 @@ int score_view_init(ScoreView *view, const Score *score) {
 		node->upstream = source->upstream;
 		node->downstream = source->downstream;
 		if (source->name && !(node->label = copy_string(source->name)))
+			return -1;
+		if (source->key && !(node->key = copy_string(source->key)))
 			return -1;
 		const char *name = source->path ? strrchr(source->path, '/') : NULL;
 		node->name = copy_string(source->info.name ? source->info.name

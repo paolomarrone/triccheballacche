@@ -22,6 +22,8 @@ The request may combine typed and spoken instructions. audio.report or listen de
 When asked to hear the score, call prepare_score if offered, then listen for the requested outputs. This also applies to spoken requests. A microphone report describes only the microphone. Earlier playback reports refer to the indicated score and time range. Use them for follow-up questions unless asked to listen again. Never claim to hear a source without its report. Respect skipped requests. If listening is unavailable, use listenUnavailable.
 Use reference.api for signatures. daw is built in. Import pattern, music and sounds relative to the score, preserving aliases, e.g. (import ../lib/pattern :as p) in examples/. Patterns use quarter-note beats. Notes occupy intervals, parameters and MIDI are points. Example: (p/map |[:note bass $ 100] (p/steps 0.5 [36 nil 43 39])).
 Use reference.plugins for available plugins. Pass {:format :FORMAT :id "ID"} to daw/plugin. A listed sound supplies both the reference and initial values, e.g. (daw/plugin :bass ;s/NAME) with lib/sounds imported as s.
+pluginChanges lists live input overrides relative to the score. When asked to use the current setup, include the relevant overrides in the proposal. Leave unrelated settings and automation alone.
+selectedSounds are the user's snapshots for "this sound". Preserve their settings when composing with them. Use overrides on the existing instrument when available, e.g. (daw/plugin :bass ;s/NAME {:volume 50}). A snapshot without a node is a reference from another revision. Never infer that you heard audio from settings.
 Use input IDs as Janet keywords, respect ranges, choices and integer flags. Never automate a parameter marked automatable=false. Inputs can be omitted or partial. Use defaults or daw/info for missing or sample-rate-dependent values. Never guess IDs or paths.`;
 
 function parse(reply) {
@@ -39,7 +41,7 @@ function parse(reply) {
 export function chat(editor) {
     const get = id => document.getElementById(id);
     const log = get("chat-log"), prompt = get("prompt"), send = get("send"), cancel = get("cancel");
-    const settings = editor.preferences.chat;
+    const settings = editor.preferences.chat, sounds = new Map();
     const billing = `1–${maxAudioRequests} paid OpenAI requests`;
     get("clip-billing").textContent = `Send uses ${billing}`;
     let state = {}, request, provider, history = [], previous, proposed;
@@ -65,6 +67,20 @@ export function chat(editor) {
         get("chat-error").textContent = value;
         get("chat-error").hidden = !value;
     }
+    function attachSound(revision, sound) {
+        const id = sound.key ?? sound.node;
+        const name = sound.key ? ":" + sound.key : (sound.name || "Plugin") + " #" + sound.node;
+        const button = document.createElement("button");
+        button.type = "button";
+        button.textContent = name + " ×";
+        button.title = (sound.name || name) + " " + sound.settings;
+        button.setAttribute("aria-label", "Remove sound " + name);
+        button.onclick = () => { sounds.delete(id); button.remove(); update(); };
+        sounds.get(id)?.button.remove();
+        sounds.set(id, {id, name, revision, sound, button});
+        get("chat-sounds").append(button);
+        update();
+    }
     function update() {
         send.hidden = !!request;
         cancel.hidden = !request;
@@ -73,7 +89,7 @@ export function chat(editor) {
         const current = state.activePath === state.path && state.active === (draft.source ?? state.source);
         audio.status(state, {blocked, sending: !!request, canCapture: current && state.canCapture});
         send.disabled = blocked || audio.busy || (!audio.clip && !prompt.value.trim());
-        get("chat-clear").disabled = !!request || draft.pending || (!log.childElementCount && !audio.clip && !audio.busy);
+        get("chat-clear").disabled = !!request || draft.pending || (!log.childElementCount && !sounds.size && !audio.clip && !audio.busy);
         const lines = editor.selectedLines;
         let target = "";
         if (draft.pending) target = "Draft";
@@ -91,6 +107,8 @@ export function chat(editor) {
         provider = previous = proposed = undefined;
         draft.clear();
         history.length = 0;
+        sounds.clear();
+        get("chat-sounds").replaceChildren();
         prompt.value = "";
         player.clear();
         log.replaceChildren();
@@ -220,6 +238,8 @@ export function chat(editor) {
         if (!settings.modelName()) { editor.preferences.open("chat"); return; }
         const base = state, question = prompt.value.trim(), clip = audio.clip;
         const score = draft.source ?? base.source;
+        const attached = [...sounds.values()];
+        const soundNames = attached.length ? attached.map(item => item.name) : undefined;
         const selectedLines = draft.pending ? undefined : editor.selectedLines;
         if (clip && !settings.audio.available && !clip.analysis) {
             editor.preferences.open("chat");
@@ -241,6 +261,11 @@ export function chat(editor) {
             ]);
             controller.signal.throwIfAborted();
             if (draft.pending && provider !== connection.id) throw Error("Keep or discard the draft before switching providers.");
+            // Only the captured revision owns the node index, source line and parameter delta.
+            const selectedSounds = soundNames && attached.map(({sound, revision}) =>
+                revision === transport.revision ? sound : {...sound, node: undefined, line: undefined, overrides: undefined});
+            const pluginChanges = await transport.pluginChanges?.(selectedSounds);
+            controller.signal.throwIfAborted();
             const analysis = clip && await analyze(clip, answer, controller.signal);
             controller.signal.throwIfAborted();
             const requestText = [question, analysis?.speech].filter(Boolean).join("\n");
@@ -249,6 +274,11 @@ export function chat(editor) {
                 ask.textContent = requestText;
                 player.add(ask, clip);
                 answer.textContent = "…";
+            }
+            if (soundNames) {
+                const names = document.createElement("small");
+                names.textContent = soundNames.join(" · ");
+                ask.append(names);
             }
             const recent = connection.id === provider ? history.slice(-12) : [];
             const from = recent.length ? previous : undefined;
@@ -265,7 +295,7 @@ export function chat(editor) {
                 {role: "system", content: instructions}, ...recent,
                 {role: "user", content: JSON.stringify({
                     file: base.path.split(/[\\/]/).at(-1), score, scoreHash: content, comparison,
-                    draft: draft.pending || undefined, selectedLines,
+                    draft: draft.pending || undefined, selectedLines, selectedSounds, pluginChanges,
                     reference: editor.preferences.reference(score, requestText),
                     playheadSeconds: transport.time, loop: transport.loop ?? undefined, request: requestText,
                     audio: recording, audioOutputs: listenUnavailable ? undefined : transport.outputs, listenUnavailable
@@ -283,10 +313,15 @@ export function chat(editor) {
             previous = {source: score, content};
             const {take} = turn;
             const playback = take && {...take.analysis, scoreHash: content, outputs: take.names};
-            const contentText = recording || playback ? JSON.stringify({request: requestText, audio: recording, playback}) : requestText;
+            const contentText = recording || playback || soundNames ?
+                JSON.stringify({request: requestText, sounds: soundNames, audio: recording, playback}) : requestText;
             const assistant = {role: "assistant", content: response};
             history = [...recent, {role: "user", content: contentText}, assistant];
             if (clip) audio.clear();
+            for (const item of attached) if (sounds.get(item.id) === item) {
+                sounds.delete(item.id);
+                item.button.remove();
+            }
             if (changed) {
                 proposed = source !== base.source ? assistant : undefined;
                 const title = answer.textContent.split("\n")[0] || "AI edit";
@@ -319,5 +354,5 @@ export function chat(editor) {
     };
     get("chat-form").onsubmit = event => { event.preventDefault(); submit(); };
     cancel.onclick = () => request?.abort();
-    return {clear, get pending() { return !!request || draft.pending; }, status(value) { state = value; return update(); }};
+    return {clear, attachSound, get pending() { return !!request || draft.pending; }, status(value) { state = value; return update(); }};
 }

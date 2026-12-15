@@ -123,7 +123,6 @@ static int perone_open_ui(void **out, Session *session, int id) {
 	if (!ui->instance || !(ui->widget = (Window)(uintptr_t)a->get_widget(ui->instance)))
 		goto fail;
 	for (int i = 0; i < node->config.nparams; ++i) {
-		ui->shown[i] = node->config.parameters[i].value;
 		read_dsp(session->nodes[id].dsp[0].dsp, i, &ui->shown[i]);
 		a->set_parameter(ui->instance, i, ui->shown[i]);
 	}

@@ -3,14 +3,17 @@ import {pluginControls} from "./plugin-controls.js";
 import {readPreset, writePreset, presetLimit} from "./preset.js";
 import {trackNodes} from "./graph.js";
 import {fit, floating} from "./plugin-layout.js";
+import {dictionary, soundParameters} from "./sound.js";
+import {pluginTarget} from "./reference.js";
 
 // Views belong to the prepared project and survive transport stop/restart.
-export function plugins(request, adapter, fail, showPanel) {
+export function plugins(request, adapter, fail, showPanel, showSound) {
     const list = document.getElementById("plugin-list");
     const entries = new Map();
     let score, availableProject = false, busy = false, visible = false, track = 0, node;
     let chain = [];
     let available = new Set(), native = new Set();
+    const controlRevision = (view = score) => view.controlRevision ?? view.revision;
 
     function unmount(entry) {
         const old = entry.token;
@@ -88,20 +91,20 @@ export function plugins(request, adapter, fail, showPanel) {
             return;
         }
         entry.pending = true;
-        const opening = !native.has(entry.id), revision = score.controlRevision ?? score.revision;
+        const opening = !native.has(entry.id), revision = controlRevision();
         entry.details.open = false;
         unmount(entry);
         buttons(entry);
         try {
             await request("watch", revision, entry.id, opening ? "native" : "off");
-            if ((score.controlRevision ?? score.revision) === revision) opening ? native.add(entry.id) : native.delete(entry.id);
+            if (controlRevision() === revision) opening ? native.add(entry.id) : native.delete(entry.id);
         } catch (error) { fail(error); }
         finally { entry.pending = false; buttons(entry); }
     }
 
     async function preset(entry, file) {
         if (!availableProject || busy || entry.pending) return;
-        const revision = score.controlRevision ?? score.revision, product = score.nodes[entry.id].product;
+        const revision = controlRevision(), product = score.nodes[entry.id].product;
         entry.pending = true; buttons(entry); entry.body.inert = true;
         let detached = false;
         try {
@@ -113,7 +116,7 @@ export function plugins(request, adapter, fail, showPanel) {
                 if (file.size > presetLimit * 2 + 4096) throw Error("Preset file too large");
                 data = readPreset(product, await file.text());
             }
-            if ((score.controlRevision ?? score.revision) !== revision || entries.get(entry.id) !== entry)
+            if (controlRevision() !== revision || entries.get(entry.id) !== entry)
                 throw Error("Stale plugin view");
             if (file) { unmount(entry); detached = true; }
             const result = await request(file ? "state-load" : "state-save", revision, entry.id, ...(file ? [data] : []));
@@ -126,6 +129,27 @@ export function plugins(request, adapter, fail, showPanel) {
             entry.pending = false; entry.body.inert = false; buttons(entry);
             if (detached) await mount(entry);
         }
+    }
+
+    async function sounds(ids) {
+        const view = score;
+        await Promise.all(ids.map(id => entries.get(id)?.token?.controls.flush()));
+        const result = await request("controls", controlRevision(view), ids, "inputs");
+        if (view !== score) throw Error("The score changed.");
+        return result.controls.map(({values, error}, i) => {
+            if (error) throw Error(error);
+            return soundParameters(view.nodes[ids[i]], values);
+        });
+    }
+
+    async function capture(entry) {
+        if (entry.pending || busy || !availableProject) return;
+        entry.pending = true; buttons(entry);
+        try {
+            const [sound] = await sounds([entry.id]);
+            showSound(entry.id, sound);
+        } catch (error) { fail(error); }
+        finally { entry.pending = false; buttons(entry); }
     }
 
     function render() {
@@ -152,7 +176,7 @@ export function plugins(request, adapter, fail, showPanel) {
             }
             const button = (text, title, action) => {
                 const control = document.createElement("button");
-                control.textContent = text; control.setAttribute("aria-label", title);
+                control.textContent = text; control.title = title; control.setAttribute("aria-label", title);
                 control.onclick = event => { event.preventDefault(); event.stopPropagation(); action(); };
                 summary.append(control);
                 return control;
@@ -166,6 +190,8 @@ export function plugins(request, adapter, fail, showPanel) {
             input.type = "file"; input.accept = ".tbpreset.json,.json"; input.hidden = true;
             input.onchange = () => { const file = input.files[0]; input.value = ""; if (file) preset(entry, file).catch(fail); };
             details.append(input);
+            if (score.nodes[id].product.parameters.some(p => p.direction === "input"))
+                button("{}", "Janet sound", () => capture(entry));
             button("↓", "Import preset", () => input.click()).title = "Import preset · pauses playback";
             button("↑", "Export preset", () => preset(entry).catch(fail)).title = "Export preset · pauses playback";
             entry.window = button("↗", "Toggle plugin window", () => windowView(entry));
@@ -194,7 +220,7 @@ export function plugins(request, adapter, fail, showPanel) {
         if (entries.get(entry.id) !== entry || !score.nodes[entry.id].product || !availableProject || busy || !shown(entry) || entry.pending) return;
         unmount(entry);
         const id = entry.id, node = score.nodes[id];
-        const token = entry.token = {revision: score.controlRevision ?? score.revision};
+        const token = entry.token = {revision: controlRevision()};
         token.controls = pluginControls(node.product, (op, ...args) => request(op, token.revision, id, ...args),
             error => failed(entry, token, error));
         try {
@@ -248,6 +274,23 @@ export function plugins(request, adapter, fail, showPanel) {
     }
 
     return {
+        async changes(path, selected) {
+            const pinned = new Set(selected?.map(sound => sound.node));
+            const ids = score.nodes.flatMap((node, id) => node.product && !pinned.has(id) ? [id] : []);
+            if (!ids.length) return;
+            const snapshots = await sounds(ids), edits = [];
+            let budget = 4000;
+            for (const [i, id] of ids.entries()) {
+                const {changes} = snapshots[i];
+                if (!changes.size) continue;
+                const item = {...pluginTarget(score, id, path), parameters: dictionary(changes)};
+                const size = JSON.stringify(item).length;
+                if (size > budget) continue;
+                budget -= size;
+                edits.push(item);
+            }
+            return edits.length ? edits : undefined;
+        },
         score(next, nativeAvailable = []) {
             dispose(); entries.clear(); list.replaceChildren();
             score = next;

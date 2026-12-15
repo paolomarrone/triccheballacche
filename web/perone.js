@@ -261,6 +261,8 @@ export class Perone {
     control(op, id, index, value) {
         const p = this.instances.get(id);
         if (!p) throw Error("Unknown Perone instance");
+        if (op === "inputs")
+            return {values: Array.from(p.config.parameters, (value, i) => p.dirty[i] ? p.wanted[i] : value)};
         if (op === "watch") {
             p.watching = Boolean(index);
             p.toUi.read = p.toUi.write;

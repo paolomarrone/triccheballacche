@@ -262,6 +262,16 @@ static Janet project(int32_t argc, Janet *argv) {
 				janet_panic("Cannot copy source path");
 		}
 	}
+	Janet plugins = janet_get(argv[0], janet_ckeywordv("plugins"));
+	JanetView sites = janet_getindexed(&plugins, 0);
+	for (int i = 0; i < sites.len; ++i) {
+		int id = handle(janet_getindex(sites.items[i], 0));
+		Janet source = janet_getindex(sites.items[i], 1);
+		int index = janet_getinteger(&source, 0);
+		if (index < 0 || index >= origins.len)
+			janet_panic("Invalid plugin origin");
+		view->nodes[id].site = index;
+	}
 	Janet events = janet_get(argv[0], janet_ckeywordv("events"));
 	JanetView emitted = janet_getindexed(&events, 0);
 	for (int i = 0; i < emitted.len; ++i) {

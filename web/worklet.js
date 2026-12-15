@@ -11,7 +11,7 @@ registerProcessor("perone-setup", class extends AudioWorkletProcessor {
                 if (data.type === "close") host.perone?.closeAll();
                 else if (data.type === "controls") {
                     result = data.dsps.map(id => {
-                        try { return host.perone.control("controls", id); }
+                        try { return host.perone.control(data.inputs ? "inputs" : "controls", id); }
                         catch (error) { return {error: String(error)}; }
                     });
                 } else if (data.type === "control") {

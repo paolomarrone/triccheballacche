@@ -189,18 +189,26 @@ dialog h3 { margin: 0 0 8px; font-size: 12px; font-weight: 600; }
 #chat-mic[aria-pressed=true], #clip-stop { color: light-dark(#a32e20, #ff9b8e); }
 #chat-form { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; border: 1px solid var(--border); border-radius: 6px; margin: 8px; padding: 5px; }
 #chat-form:focus-within { border-color: var(--accent); }
+#chat-sounds { display: flex; flex: 0 0 100%; gap: 4px; min-width: 0; overflow-x: auto; }
+#chat-sounds:empty { display: none; }
+#chat-sounds button { flex: none; max-width: 100%; text-overflow: ellipsis; white-space: nowrap; overflow: hidden; color: var(--accent); background: var(--active); border: 0; border-radius: 3px; font-size: 12px; }
 #prompt { flex: 0 0 100%; min-width: 0; field-sizing: content; min-height: 2em; max-height: min(9em, 22dvh); padding: 3px 5px; font: inherit; line-height: 1.5; resize: none; background: none; color: inherit; outline: none; border: 0; }
 #chat-context { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--accent); font-variant-numeric: tabular-nums; }
 #send { background: var(--active); color: var(--accent); font-size: 18px; }
 .proposal { display: flex; flex-direction: column; max-height: 56%; padding: 0 10px; border-top: 1px solid var(--border); }
 .proposal small:empty, #version-proposal-note:empty { display: none; }
 .proposal button, #version-proposal button { font-size: 12px; }
-.settings-actions button[aria-expanded=true], .proposal button:first-child { color: var(--accent); border-color: currentColor; }
+.settings-actions button:is([aria-expanded=true], [aria-pressed=true]), .proposal button:first-child { color: var(--accent); border-color: currentColor; }
 .proposal [aria-expanded] { margin-left: auto; }
 .changes { margin: 0 0 8px; overflow: auto; font: 12px/1.5 monospace; }
 .changes span { display: block; }
 .changes .add { background: light-dark(#e2f5e5, #173923); }
 .changes .remove { background: light-dark(#ffe9e6, #49201e); }
+#sound-dialog { width: min(540px, calc(100vw - 24px)); }
+#sound-dialog > :not(header) { margin: 10px; }
+#sound-dialog small:not(:empty) { display: block; color: var(--muted); }
+#sound-copy { margin-left: auto; }
+#sound-code { padding: 8px; border: 1px solid var(--border); border-radius: 3px; }
 #chat-error { max-height: 20%; overflow: auto; }
 #history { width: min(400px, calc(100vw - 12px)); height: calc(var(--app-height, 100dvh) - 12px); margin-right: 6px; }
 #history::backdrop { background: #0003; }

@@ -143,7 +143,7 @@ export async function attachPlayer(host, score, previous) {
                 if (!Number.isInteger(track) || !Number.isInteger(flags) || track < 0 || track >= 32 || flags < 0 || flags > 3 ||
                     host._score_listen(score, track, flags)) throw Error("Invalid track state");
             },
-            controls(ids) {
+            controls(ids, inputs = false) {
                 if (stopping) throw Error("Player closing or closed");
                 const dsps = ids.map(id => {
                     if (!Number.isInteger(id) || id < 0 || id > 0x7fffffff) throw Error("Invalid plugin node");
@@ -151,7 +151,7 @@ export async function attachPlayer(host, score, previous) {
                     if (!dsp) throw Error("Invalid plugin node");
                     return dsp;
                 });
-                return workletReply(setup, "controls", {send: true, payload: {dsps}});
+                return workletReply(setup, "controls", {send: true, payload: {dsps, inputs}});
             },
             control(op, id, ...args) {
                 if (stopping) throw Error("Player closing or closed");

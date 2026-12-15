@@ -21,8 +21,23 @@ import {pluginControls} from "../editor/plugin-controls.js";
     reject(error);
     await assert.rejects(pending, error);
     assert.deepEqual(failures, [error]);
+    assert(await controls.poll(async () => ({values: [.5], messages: []})), "A rejected edit releases feedback");
     controls.close();
     console.log("OK: preset capture waits for edits and propagates write failures");
+}
+
+// Switching straight from a gesture to another panel must publish the final edit before detach.
+{
+    const sent = [], pending = Promise.withResolvers();
+    const controls = pluginControls({parameters: [{direction: "input", minimum: 0, maximum: 1}]},
+        (op, index, value) => { sent.push(value); return pending.promise; }, assert.fail);
+    controls.attach({});
+    controls.callbacks.set_parameter_begin(0, .1);
+    controls.callbacks.set_parameter(0, .2);
+    controls.callbacks.set_parameter_end(0, .3);
+    controls.close();
+    assert.deepEqual(sent, [.1, .3]);
+    pending.resolve();
 }
 
 // Repeated snapshots do not repaint unchanged controls, but local edits invalidate feedback.

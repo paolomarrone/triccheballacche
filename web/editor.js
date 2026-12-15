@@ -219,7 +219,7 @@ export async function command(op, ...args) {
         } else if (["watch", "controls", "parameter", "message"].includes(op)) {
             const [version, node, ...values] = args;
             if (!player || version !== state.controlRevision) throw Error("Stale plugin view");
-            if (op === "controls") return {controls: await player.controls(node)};
+            if (op === "controls") return {controls: await player.controls(node, values[0] === "inputs")};
             if (op === "watch") {
                 if (!["off", "web"].includes(values[0])) throw Error("Invalid view type");
                 values[0] = values[0] === "web";
