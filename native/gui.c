@@ -58,6 +58,14 @@ static bool close_window(size_t window) {
 	return false;
 }
 
+static void window_action(webui_event_t *event) {
+	const char *action = webui_get_string(event);
+	if (!strcmp(action, "minimize"))
+		webui_minimize(event->window);
+	else if (!strcmp(action, "maximize"))
+		webui_maximize(event->window);
+}
+
 static void request(webui_event_t *event) {
 	mutex_lock(&mutex);
 	// A reloaded page can connect while its predecessor's last command is finishing.
@@ -570,8 +578,11 @@ int main(int argc, char **argv) {
 	webui_bind(window, "chatSettings", chat_settings);
 	webui_bind(window, "chatgpt", chatgpt_request);
 	webui_bind(window, "analyzeAudio", analyze_audio);
-	if (!serve)
+	if (!serve) {
+		webui_set_frameless(window, true);
+		webui_bind(window, "windowAction", window_action);
 		webui_bind(window, "recordMic", request);
+	}
 	webui_bind(window, "versions", versions_request);
 	webui_set_file_handler(window, assets_read);
 	webui_set_size(window, 1000, 760);

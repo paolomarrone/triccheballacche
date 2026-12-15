@@ -3,8 +3,15 @@
 input, textarea, [contenteditable], #errors, #file-error { -webkit-user-select: text; user-select: text; }
 body { margin: 0; padding: 6px; height: 100dvh; display: flex; flex-direction: column; gap: 5px; }
 nav, footer { display: flex; align-items: center; gap: 5px; }
-#toolbar { display: flex; gap: 5px; }
-#file-tools { flex: 1; min-width: 0; }
+#toolbar { display: flex; align-items: center; gap: 5px; }
+#transport, #file-tools { display: contents; }
+#transport > label, #settings, #window-controls { order: 1; }
+#window-drag { flex: 0 1 16%; min-width: 50px; align-self: stretch; display: grid; place-items: center; -webkit-app-region: drag; --webui-app-region: drag; }
+#window-drag::before { content: ""; width: 30px; height: 3px; border-block: 1px solid var(--border); }
+#window-controls { display: flex; padding-left: 5px; border-left: 1px solid var(--border); }
+#window-controls button { width: 34px; flex-basis: 34px; }
+#window-controls svg { width: 14px; height: 14px; stroke-width: 1.4; }
+#window-close:hover { background: #c42b36; color: white; }
 .compact-view { display: none; }
 input[type=text], button, select { font: inherit; padding: 3px 7px; }
 #file-bar { display: flex; align-items: center; flex: 1; min-width: 16rem; border: 1px solid var(--border); border-radius: 4px; }
@@ -36,7 +43,10 @@ footer { color: var(--muted); font-size: 12px; }
 :focus-visible { outline: 2px solid #559bd1; outline-offset: -2px; }
 
 #split { flex: 0 0 5px; margin: -3px 0; cursor: row-resize; touch-action: none; }
-#split:hover, #split:focus-visible { background: var(--border); }
+#chat-split { flex: 0 0 7px; margin: 0 -6px; cursor: col-resize; touch-action: none; position: relative; }
+#chat-split::after { content: ""; position: absolute; inset: 0; margin: auto; width: 3px; height: 28px; background: var(--muted); border-radius: 2px; }
+#chat-split:not(:has(+ #chat[open])) { display: none; }
+:is(#split, #chat-split):is(:hover, :focus-visible, :active) { background: var(--border); }
 #timeline { --min-row: 44; display: flex; flex-direction: column; flex: 0 1 var(--timeline-height, 240px); min-height: 100px; border: 1px solid var(--border); }
 #timeline-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 3px; border-bottom: 1px solid var(--border); }
 #note-info { margin-left: auto; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--muted); font-size: 12px; }
@@ -55,6 +65,7 @@ footer { color: var(--muted); font-size: 12px; }
 
 #workspace { display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; gap: 5px; }
 main > dialog { position: static; display: flex; flex-direction: column; flex: 0 0 360px; min-width: 0; width: auto; height: auto; max-width: 65%; max-height: none; margin: 0; padding: 0; border: 1px solid var(--border); border-radius: 0; box-shadow: none; }
+#chat:not(:modal) { flex-basis: clamp(300px, var(--chat-width, 360px), 100% - 365px); max-width: none; }
 #plugins > header { display: none; }
 #plugin-list { overflow: auto; min-height: 0; }
 .plugin { border-bottom: 1px solid var(--border); }
@@ -106,7 +117,6 @@ main > dialog { position: static; display: flex; flex-direction: column; flex: 0
 .icon:has(:focus-visible) { outline: 2px solid #559bd1; outline-offset: -2px; }
 .icon:disabled, .icon:has(:disabled) { color: var(--muted); opacity: .5; cursor: default; }
 #examples { max-width: 12rem; }
-#settings { margin-left: auto; }
 dialog { width: min(720px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); padding: 0; border: 1px solid var(--border); border-radius: 6px; color: CanvasText; background: Canvas; box-shadow: 0 8px 40px #0004; }
 dialog::backdrop { background: #0006; }
 dialog header { display: flex; align-items: center; justify-content: space-between; padding: 6px 10px; border-bottom: 1px solid var(--border); }
@@ -261,11 +271,13 @@ dialog h3 { margin: 0 0 8px; font-size: 12px; font-weight: 600; }
     #automation-parameters label, .settings-switch { min-height: 44px; }
     #routing-split { width: 16px; margin-left: -8px; }
     #split { flex-basis: 12px; }
+    #chat-split { flex-basis: 15px; margin: 0 -10px; }
 }
 
 @media (max-width: 760px), (pointer: coarse) and (max-height: 500px) {
     body { position: fixed; top: var(--app-top, 0px); left: 0; right: 0; height: var(--app-height, 100dvh); padding: max(4px, env(safe-area-inset-top)) max(4px, env(safe-area-inset-right)) max(4px, env(safe-area-inset-bottom)) max(4px, env(safe-area-inset-left)); }
     #toolbar { display: contents; }
+    #transport, #file-tools { display: flex; }
     #file-tools { order: -1; flex: none; }
     #file-bar { min-width: 0; }
     input[type=text], input[type=search], input[type=number], .plugin-source textarea { font-size: 16px; }
@@ -279,12 +291,13 @@ dialog h3 { margin: 0 0 8px; font-size: 12px; font-weight: 600; }
     #state { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     #time { min-height: 24px; }
     #position { min-width: 3.5em; }
-    #split, body[data-view=code] #timeline, body[data-view=score] #sheet { display: none; }
+    #split, #chat-split, body[data-view=code] #timeline, body[data-view=score] #sheet { display: none; }
     #timeline { flex: 1; }
     #sheet { font-size: 16px; }
     #note-info { flex: 1; min-width: 0; }
     dialog { top: var(--app-top, 0px); bottom: auto; margin-top: 6px; max-height: calc(var(--app-height, 100dvh) - 12px); }
     main > dialog { position: fixed; inset: calc(var(--app-top, 0px) + 6px) 6px auto auto; width: min(360px, calc(100vw - 12px)); max-width: none; height: calc(var(--app-height, 100dvh) - 12px); max-height: none; border-radius: 6px; box-shadow: 0 8px 40px #0004; }
+    #chat { width: calc(100vw - 12px); }
     #plugins > header, #chat > header { display: flex; flex-shrink: 0; }
     #settings-chat input, #prompt { font-size: 16px; }
     .plugin-window { inset: var(--app-top, 0px) 0 auto; width: 100%; height: var(--app-height, 100dvh); max-height: none; margin: 0; border: 0; border-radius: 0; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
@@ -295,4 +308,10 @@ dialog h3 { margin: 0 0 8px; font-size: 12px; font-weight: 600; }
     #settings-body section { padding: 10px; }
     #file-list { height: min(360px, calc(var(--app-height, 100dvh) - 190px)); }
     .midi-device { grid-template-columns: 1fr; gap: 6px; }
+}
+
+@media (max-width: 560px) {
+    #file-tools:has(#window-controls:not([hidden])) { flex-wrap: wrap; }
+    #file-tools:has(#window-controls:not([hidden])) #file-bar { order: 2; flex-basis: 100%; }
+    #window-drag { flex-grow: 1; }
 }

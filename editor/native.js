@@ -41,12 +41,18 @@ export const chatStore = {
 export async function connect() {
     // The bridge creates its socket at DOMContentLoaded; readiness is separate from script loading.
     for (let attempt = 0; ; ++attempt) {
-        try { await command("status"); return; }
+        try { await command("status"); break; }
         catch (error) {
             if (attempt === 30) throw error;
             await new Promise(resolve => setTimeout(resolve, 100));
         }
     }
+    if (!webui.windowAction) return; // --serve uses the browser's window.
+    const drag = document.getElementById("window-drag");
+    drag.hidden = document.getElementById("window-controls").hidden = false;
+    document.getElementById("minimize").onclick = () => webui.windowAction("minimize");
+    document.getElementById("maximize").onclick = drag.ondblclick = () => webui.windowAction("maximize");
+    document.getElementById("window-close").onclick = () => window.dispatchEvent(new Event("close-request"));
 }
 
 export async function command(op, ...args) {

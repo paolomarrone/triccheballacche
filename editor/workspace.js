@@ -1,5 +1,31 @@
 export const compact = matchMedia("(max-width: 760px), (pointer: coarse) and (max-height: 500px)");
 
+// Measure from the grab point so dragging back from a limit never jumps.
+export function splitter(handle, move) {
+    const vertical = handle.getAttribute("aria-orientation") === "vertical";
+    const keys = vertical ? ["ArrowLeft", "ArrowRight"] : ["ArrowUp", "ArrowDown"];
+    function offset(event) {
+        const rect = handle.getBoundingClientRect();
+        return vertical ? event.clientX - rect.left : event.clientY - rect.top;
+    }
+    let grab;
+    handle.onpointerdown = event => {
+        if (event.button || !event.isPrimary) return;
+        event.preventDefault();
+        handle.focus({preventScroll: true});
+        handle.setPointerCapture(event.pointerId);
+        grab = offset(event);
+    };
+    handle.onpointermove = event => {
+        if (handle.hasPointerCapture(event.pointerId)) move(offset(event) - grab);
+    };
+    handle.onkeydown = event => {
+        if (!keys.includes(event.key)) return;
+        event.preventDefault();
+        move(event.key === keys[0] ? -20 : 20);
+    };
+}
+
 // Rearrange the existing views without replacing their contents or session.
 export function workspace(closePlugins) {
     const get = id => document.getElementById(id);
@@ -45,6 +71,9 @@ export function workspace(closePlugins) {
     for (const name of ["code", "score"]) get(`view-${name}`).onclick = () => view(name);
     const showPlugins = sidebar("plugins", "views", closePlugins);
     const chat = sidebar("chat", "show-chat", () => chat(false));
+    const panel = get("chat"), divider = get("chat-split");
+    splitter(divider, dx => panel.style.setProperty("--chat-width", panel.offsetWidth - dx + "px"));
+    divider.ondblclick = () => panel.style.removeProperty("--chat-width");
     get("show-chat").onchange = event => {
         if (event.target.checked) closePlugins();
         chat(event.target.checked);

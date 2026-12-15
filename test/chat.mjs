@@ -124,7 +124,33 @@ try {
             const ask = async text => { await set("#prompt", text); await click("#send"); };
             await call("Page.navigate", {url});
             await wait('document.querySelector("#show-chat")?.disabled === false');
+            const rect = id => evaluate(`document.getElementById("${id}").getBoundingClientRect().toJSON()`);
+            assert.equal((await rect("window-controls")).width, 0, "Browsers have their own window controls");
+            assert((await rect("views")).left >= (await rect("examples")).right);
+            assert((await rect("show-chat")).left > (await rect("views")).left);
+            assert.equal((await rect("chat-split")).width, 0);
             await click("#show-chat");
+            const originalWidth = (await rect("chat")).width;
+            const dragChat = async dx => {
+                const divider = await rect("chat-split");
+                const x = divider.left + divider.width / 2, y = divider.top + divider.height / 2;
+                await call("Input.dispatchMouseEvent", {type: "mousePressed", x, y, button: "left", clickCount: 1});
+                await call("Input.dispatchMouseEvent", {type: "mouseMoved", x: x + dx, y, button: "left", buttons: 1});
+                await call("Input.dispatchMouseEvent", {type: "mouseReleased", x: x + dx, y, button: "left", clickCount: 1});
+            };
+            await dragChat(-150);
+            assert.equal((await rect("chat")).width, originalWidth + 150);
+            await key("ArrowRight");
+            assert.equal((await rect("chat")).width, originalWidth + 130);
+            await click("#chat-close");
+            await click("#show-chat");
+            assert.equal((await rect("chat")).width, originalWidth + 130);
+            await dragChat(400);
+            assert.equal((await rect("chat")).width, 300);
+            await dragChat(-900);
+            assert.equal((await rect("workspace")).width, 360);
+            await click("#chat-split", 2);
+            assert.equal((await rect("chat")).width, originalWidth);
             await click("#chat-settings");
             if (app) {
                 assert.equal(await evaluate('document.querySelector("#chat-provider").value'), "chatgpt");
@@ -664,6 +690,8 @@ try {
             await call("Emulation.setDeviceMetricsOverride", {width: 375, height: 660, deviceScaleFactor: 1, mobile: true});
             await click("#show-chat");
             await wait('document.querySelector("#chat").matches(":modal")');
+            assert.equal((await rect("chat-split")).width, 0);
+            assert((await rect("chat")).width >= 360);
             await click("#chat-clear");
             assert.equal(await evaluate('document.querySelector("#chat-log").childElementCount'), 0);
             await ask("bass");

@@ -179,6 +179,8 @@ files. A web reload restores published files.
 | --- | --- |
 | ▶ / ↻ / ■ · Ctrl/Command+Space | Play from rest, apply edits during playback, or stop. Esc stops even with unapplied edits. Stopping a timeline holds position and keeps MIDI and effect tails active. |
 | Ctrl/Command+Enter | Evaluate the code and its imports while keeping the transport stopped or playing. |
+| Desktop window | Drag the grip beside Examples to move the window. Double-click to maximize or restore. |
+| Chat | Drag the left edge or use the arrow keys to resize. Double-click the edge to reset its width. |
 | Ruler / time field | Click or enter seconds to seek. Seeking resets effects, restores controls and disables the loop if you leave its range. |
 | Loop | Drag on the 2D ruler to loop a range. Drag either edge to resize or the middle to move. Hold Shift to snap to beats. The button recalls the last range or sets four beats at the playhead. |
 | Follow | Keep the playhead visible. |

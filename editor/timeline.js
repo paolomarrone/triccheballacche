@@ -3,6 +3,7 @@ import {automation} from "./automation.js";
 import {trackName} from "./graph.js";
 import {loopRuler} from "./loop.js";
 import {trackGraph} from "./track-graph.js";
+import {splitter} from "./workspace.js";
 
 export function timeline(request, select, inspect, seek, error) {
     const get = id => document.getElementById(id);
@@ -380,31 +381,15 @@ export function timeline(request, select, inspect, seek, error) {
             else { follow.checked = false; move(from + (event.key === "ArrowLeft" ? -1 : 1) * (viewport().to - from) / 2); }
         }
     };
-    const split = get("split"), main = panel.parentElement;
-    const size = value => { panel.style.setProperty("--timeline-height", `${Math.max(110, Math.min(main.clientHeight - 100, value))}px`); };
-    split.onpointerdown = event => { split.setPointerCapture(event.pointerId); };
-    split.onpointermove = event => { if (split.hasPointerCapture(event.pointerId)) size(panel.getBoundingClientRect().bottom - event.clientY); };
-    split.onkeydown = event => {
-        if (event.key === "ArrowUp" || event.key === "ArrowDown") {
-            event.preventDefault(); size(panel.clientHeight + (event.key === "ArrowUp" ? 20 : -20));
-        }
-    };
+    splitter(get("split"), dy => {
+        const height = Math.max(110, Math.min(panel.parentElement.clientHeight - 100, panel.offsetHeight - dy));
+        panel.style.setProperty("--timeline-height", height + "px");
+    });
     new ResizeObserver(resize).observe(roll);
-    const divider = get("routing-split");
-    divider.onpointerdown = event => {
-        if (!event.button) divider.setPointerCapture(event.pointerId);
-    };
-    divider.onpointermove = event => {
-        if (!divider.hasPointerCapture(event.pointerId)) return;
-        labelWidth = Math.max(140, Math.min(width - 180, point(event)[0]));
+    splitter(get("routing-split"), dx => {
+        labelWidth = Math.max(140, Math.min(width - 180, label + dx));
         resize();
-    };
-    divider.onkeydown = event => {
-        if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
-        event.preventDefault();
-        labelWidth = Math.max(140, Math.min(width - 180, label + (event.key === "ArrowLeft" ? -20 : 20)));
-        resize();
-    };
+    });
     matchMedia("(prefers-color-scheme: dark)").addEventListener("change", draw);
 
     import("./score-space.js").then(({scoreSpace}) => {

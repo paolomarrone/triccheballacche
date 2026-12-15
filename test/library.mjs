@@ -72,7 +72,7 @@ try {
             }
             assert(await evaluate('["open", "save", "settings"].every(id => !document.getElementById(id).textContent.trim())'));
             assert(await evaluate('["open", "save"].every(id => document.getElementById(id).parentElement.id === "file-bar")'));
-            assert.equal(await evaluate('document.querySelector("#file-tools").lastElementChild.id'), "settings");
+            assert(await evaluate('document.querySelector("#settings").getBoundingClientRect().right === document.querySelector("#toolbar").getBoundingClientRect().right'));
             await click("#play");
             await wait('Number(document.querySelector("#time").value) > 0');
             await click("#settings");
