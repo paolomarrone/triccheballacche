@@ -187,6 +187,8 @@ static void reply(
 	Json json = {0};
 	json_print(&json, "{\"audio\":%s,\"text\":", editor->player && player_active(editor->player) ? "true" : "false");
 	json_string(&json, text);
+	if (text && !strcmp(op, "save"))
+		json_print(&json, ",\"conflict\":true");
 	json_print(&json, ",\"path\":");
 	json_string(&json, path);
 	json_print(&json, ",\"nativeOpen\":[");
@@ -446,7 +448,9 @@ static void command(Editor *editor, webui_event_t *event) {
 		error = "File too large";
 	} else if (!strcmp(op, "open")) {
 		error = file_read(path, &text);
-	} else if (!strcmp(op, "save") || !strcmp(op, "preset-file")) {
+	} else if (!strcmp(op, "save")) {
+		error = file_save_checked(path, source, webui_get_count(event) > 3 ? webui_get_string_at(event, 3) : NULL, &text);
+	} else if (!strcmp(op, "preset-file")) {
 		error = file_save(path, source);
 	} else if (!strcmp(op, "run") || !strcmp(op, "prepare") || !strcmp(op, "update")) {
 		int live = !strcmp(op, "update");

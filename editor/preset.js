@@ -30,21 +30,3 @@ export function readPreset(product, text) {
     validateState(preset.data);
     return preset.data;
 }
-
-// Native WebViews need an explicit file destination; the browser uses Downloads.
-export function destination(name) {
-    return new Promise(resolve => {
-        const dialog = document.createElement("dialog"), form = document.createElement("form");
-        const label = document.createElement("label"), path = document.createElement("input");
-        const save = document.createElement("button"), cancel = document.createElement("button");
-        dialog.className = "preset-dialog";
-        form.method = "dialog";
-        label.textContent = "Export preset";
-        path.value = name; path.required = true; path.setAttribute("aria-label", "Preset path");
-        save.textContent = "Save"; save.value = "save";
-        cancel.textContent = "Cancel"; cancel.type = "button"; cancel.onclick = () => dialog.close();
-        label.append(path); form.append(label, cancel, save); dialog.append(form); document.body.append(dialog);
-        dialog.onclose = () => { resolve(dialog.returnValue === "save" ? path.value : null); dialog.remove(); };
-        dialog.showModal(); path.focus(); path.select();
-    });
-}

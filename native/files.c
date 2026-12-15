@@ -7,11 +7,11 @@
 #include <errno.h>
 #include <stdio.h>
 
-const char *file_read(const char *path, char **text) {
+static const char *read_text(const char *path, char **text, int optional) {
 	*text = NULL;
 	HostFileInfo info;
 	if (host_file_info(path, &info))
-		return strerror(errno);
+		return optional && errno == ENOENT ? NULL : strerror(errno);
 	if (info.directory)
 		return "Path is not a regular file";
 	if (info.size > MAX_SOURCE)
@@ -34,6 +34,10 @@ const char *file_read(const char *path, char **text) {
 	}
 	fclose(file);
 	return error;
+}
+
+const char *file_read(const char *path, char **text) {
+	return read_text(path, text, 0);
 }
 
 const char *file_save(const char *path, const char *text) {
@@ -59,6 +63,22 @@ const char *file_save(const char *path, const char *text) {
 	free(temporary);
 	free(resolved);
 	return result ? "Cannot save file; the previous file is preserved" : NULL;
+}
+
+// A new destination has no expected contents. Return any conflicting text
+// to the editor so it can offer a backup and retry against that exact version.
+const char *file_save_checked(const char *path, const char *text, const char *expected, char **conflict) {
+	*conflict = NULL;
+	char *current;
+	const char *error = read_text(path, &current, 1);
+	if (error)
+		return error;
+	if (current && (!expected || strcmp(current, expected))) {
+		*conflict = current;
+		return NULL;
+	}
+	free(current);
+	return file_save(path, text);
 }
 
 const char *settings_save(const char *name, const char *text) {

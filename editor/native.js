@@ -1,6 +1,6 @@
-import {destination} from "./preset.js";
+import {destination} from "./files.js";
 
-export const saveLabel = "Save", saveTitle = "Save · Ctrl+S";
+export const saveLabel = "Save", saveTitle = "Save · Ctrl+S · Save As · Ctrl+Shift+S";
 
 async function writeChat(op, value, slot = "") {
     if (await webui.call("chatSettings", op, value, slot) !== "ok") throw Error("Chat storage unavailable.");
@@ -69,7 +69,7 @@ export function uiUrl(node, revision, id) {
 }
 
 export async function exportPreset(request, name, text) {
-    const path = await destination(name);
+    const path = await destination(name, "Export preset");
     if (path) await request("preset-file", path, text);
 }
 

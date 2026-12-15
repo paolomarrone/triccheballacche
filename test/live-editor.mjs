@@ -70,7 +70,8 @@ try {
             await call("Input.dispatchKeyEvent", {type: "keyDown", key: " ", code: "Space", windowsVirtualKeyCode: 32, modifiers: 2, autoRepeat: true});
             await call("Input.dispatchKeyEvent", {type: "keyUp", key: " ", code: "Space", windowsVirtualKeyCode: 32, modifiers: 2});
             assert.equal(await evaluate('document.querySelector("#play").getAttribute("aria-label")'), "Stop", "Holding the shortcut does not toggle repeatedly");
-            await set("#code", source.replace('[60 64 67 nil]', '[48 55 60 67]'));
+            const changed = source.replace('[60 64 67 nil]', '[48 55 60 67]');
+            await set("#code", changed);
             await click("#save");
             await wait('!document.querySelector("#modified").textContent');
             await click("#play");
@@ -79,10 +80,22 @@ try {
             assert(await evaluate(`parseFloat(document.querySelector('#time').value) >= ${time}`));
             assert(await evaluate('window.savedUI === document.querySelector(".plugin-body > div")'), "UI instance survives live revision");
             assert(await evaluate('document.querySelector("#errors").hidden'));
+            await set("#code", source.replace("tempo 120", "tempo 130"));
+            await click("#play");
+            await wait('document.querySelector("#errors").textContent.includes("Tempo changed")');
+            assert.equal(await evaluate('document.querySelector("#state").textContent'), "Playing previous version");
             await set("#code", '(gccollect) (repeat 10000 (table 1 2)) (error "live error")');
             await click("#play");
             await wait('document.querySelector("#errors").textContent.includes("live error")');
             assert.equal(await evaluate('document.querySelector("#play").getAttribute("aria-label")'), "Stop", "Evaluation failure leaves audio running");
+            await click("#play");
+            await wait('document.querySelector("#state").textContent === "Ready"');
+            assert.match(await evaluate('document.querySelector("#errors").textContent'), /live error/);
+            await click("#errors .icon");
+            assert(await evaluate('document.querySelector("#errors").hidden'));
+            await set("#code", changed);
+            await click("#play");
+            await wait('document.querySelector("#state").textContent === "Playing"');
             await set("#code", '(gccollect) (while true nil)');
             const preparationStart = performance.now();
             await click("#play");
@@ -95,7 +108,7 @@ try {
             await wait('document.querySelector("#state").textContent.includes("queued")');
             await key(" ", "Space", 2);
             await wait('document.querySelector("#state").textContent === "Ready"');
-            await set("#code", source.replace('[60 64 67 nil]', '[48 55 60 67]'));
+            await set("#code", changed);
             await click("#play");
             await wait('document.querySelector("#play").getAttribute("aria-label") === "Stop"');
             await click('#play[aria-label="Stop"]');
@@ -211,8 +224,9 @@ try {
             const finiteRevision = await evaluate('Number(document.querySelector("#timeline").dataset.revision)');
             await set("#path", `${directory}/renamed.janet`);
             await click("#play");
-            await wait(`Number(document.querySelector('#timeline').dataset.revision) > ${finiteRevision}`);
-            assert(await evaluate('document.querySelector("#errors").hidden'), "Changing the path evaluates even when the text is unchanged");
+            await wait('document.querySelector("#state").textContent === "Playing"');
+            assert.equal(await evaluate('Number(document.querySelector("#timeline").dataset.revision)'), finiteRevision,
+                "A path typed in the navigation bar does not change the playing document");
 
             // A different file also replaces a live session with a revision still queued.
             await open(entry);

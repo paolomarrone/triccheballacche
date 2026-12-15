@@ -6,7 +6,9 @@ const char *transport_loop(Transport *t, double from, double to, double enabled)
 	if (!s || !s->frames)
 		return "Prepare a timeline before looping";
 	uint64_t a = session_frame(s, from), b = session_frame(s, to);
-	if (a >= b || b == UINT64_MAX || (enabled != 0 && enabled != 1))
+	// Disabling keeps the range. An empty disabled range clears it.
+	int clear = !enabled && from == 0 && to == 0;
+	if ((!clear && a >= b) || b == UINT64_MAX || (enabled != 0 && enabled != 1))
 		return "Invalid loop range";
 	const char *error = session_loop(s, enabled ? a : 0, enabled ? b : 0, t->playing);
 	if (!error) {

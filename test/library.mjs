@@ -111,7 +111,8 @@ try {
             await wait('!document.querySelector("#errors").hidden && !document.querySelector("#play").disabled');
             assert.equal(await evaluate('document.querySelector("#code").textContent'), draft);
             assert.equal(await evaluate('Number(document.querySelector("#timeline").dataset.revision)'), keptRevision);
-            assert.equal(await evaluate('document.querySelector("#play").getAttribute("aria-label")'), "Restart with changes");
+            assert.equal(await evaluate('document.querySelector("#path").value'), entry);
+            assert.equal(await evaluate('document.querySelector("#play").getAttribute("aria-label")'), "Update live score");
             const failedTime = await evaluate('Number(document.querySelector("#time").value)');
             await wait(`Number(document.querySelector('#time').value) > ${failedTime}`);
             await set("#examples", "examples/patterns.janet");

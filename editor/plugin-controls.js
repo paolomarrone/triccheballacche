@@ -49,6 +49,7 @@ export function pluginControls(product, request, fail) {
     }
 
     return {
+        values: received,
         callbacks: {product,
             set_parameter_begin(index, value) { if (!closed) { gestures.add(index); parameter(index, value); } },
             set_parameter: parameter,

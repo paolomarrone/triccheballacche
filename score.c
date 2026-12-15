@@ -15,6 +15,15 @@ unsigned score_rate(Score *s) {
 	return s->sample_rate <= 384000 ? s->sample_rate : 0;
 }
 
+int score_find_node(const Score *s, const char *key) {
+	if (!key)
+		return -1;
+	for (int i = 0; i < s->nnodes; ++i)
+		if (s->nodes[i].key && !strcmp(s->nodes[i].key, key))
+			return i;
+	return -1;
+}
+
 static int valid(Score *s, int id, int param, double value) {
 	if (s->sealed || id < 0 || id >= s->nnodes)
 		return fail(s, "sealed score or invalid handle");

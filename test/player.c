@@ -355,6 +355,8 @@ static void test_live_clock(void) {
 		transport_seeked(&transport);
 		assert(transport.time == .25 && transport.view.active_from == 0);
 		assert(transport_loop(&transport, .25, .25, 1));
+		assert(transport_loop(&transport, 0, 0, 1));
+		assert(transport_loop(&transport, .25, .25, 0));
 		assert(transport_loop(&transport, .25, INFINITY, 1));
 		assert(!transport_loop(&transport, .25, .5, 1));
 		assert(!player_start(p));
@@ -370,6 +372,8 @@ static void test_live_clock(void) {
 		assert(!player_seek(p, .5));
 		transport_seeked(&transport);
 		assert(!transport.looping && transport.loop_from == .25 && transport.loop_to == .5);
+		assert(!transport_loop(&transport, 0, 0, 0));
+		assert(!transport.looping && !transport.loop_from && !transport.loop_to);
 		Json json = {0};
 		transport_write(&json, &transport, "status", 123, NULL);
 		char *state = json_take(&json);

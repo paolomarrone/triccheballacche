@@ -23,7 +23,7 @@ export function replay(log, error, audio) {
         if (!active) return;
         const {button, seek, clock, name} = active;
         const playing = !player.paused && !player.ended;
-        button.textContent = playing ? "Ⅱ" : "▶";
+        button.querySelector("use").setAttribute("href", playing ? "#icon-pause" : "#icon-play");
         button.setAttribute("aria-label", (playing ? "Pause " : "Play ") + name);
         const t = player.ended ? 0 : player.currentTime;
         if (Number.isFinite(player.duration) && player.duration > 0) {
@@ -56,11 +56,10 @@ export function replay(log, error, audio) {
     }
 
     function addRow(parent, name, url, duration) {
-        const row = document.createElement("span"), button = document.createElement("button");
+        const row = document.createElement("span");
+        const button = document.getElementById("replay-button").content.firstElementChild.cloneNode(true);
         const label = document.createElement("span"), seek = document.createElement("input"), clock = document.createElement("small");
         row.className = "recording";
-        button.className = "icon";
-        button.textContent = "▶";
         button.setAttribute("aria-label", "Play " + name);
         label.textContent = label.title = name;
         seek.type = "range";

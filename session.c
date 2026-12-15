@@ -772,49 +772,51 @@ static int same_config(const PluginConfig *a, const PluginConfig *b) {
 	return 1;
 }
 
-int session_update(Session *s, Score *next, uint64_t earliest, unsigned revision, int *mapping) {
-	const char *error = "live update requires the same graph, duration and tempo, with no pending revision";
-	if (atomic_load(&s->pending))
-		goto fail;
-	session_collect(s);
-	const Score *active = session_score(s);
-	if (!active || !active->live || !next->live || !next->sealed || s->sample_rate != next->sample_rate ||
-	    s->frames != next->frames || active->has_master != next->has_master || s->nnodes != next->nnodes ||
-	    s->ntracks != next->ntracks || active->sequence.bpm != next->sequence.bpm)
-		goto fail;
-	int map[MAX_NODES];
+static const char *match_live_score(const Score *active, const Score *next, int *map) {
+	if (!active || !active->live || !next->live || !next->sealed || active->sample_rate != next->sample_rate)
+		return "Score type changed. Restart playback to apply";
+	if (active->sequence.bpm != next->sequence.bpm)
+		return "Tempo changed. Restart playback to apply";
+	if (active->frames != next->frames)
+		return "Duration changed. Restart playback to apply";
+	if (active->has_master != next->has_master || active->nnodes != next->nnodes || active->ntracks != next->ntracks)
+		return "Graph changed. Restart playback to apply";
+
 	unsigned char used[MAX_NODES] = {0};
 	for (int i = 0; i < next->nnodes; ++i) {
-		const Node *a = next->nodes + i;
-		map[i] = -1;
-		if (a->key)
-			for (int j = 0; j < s->nnodes; ++j)
-				if (same(a->key, active->nodes[j].key))
-					map[i] = j;
-		error = "live nodes require unique, matching :id keys";
-		if (map[i] < 0 || used[map[i]])
-			goto fail;
-		used[map[i]] = 1;
+		int j = score_find_node(active, next->nodes[i].key);
+		if (j < 0 || used[j])
+			return "Live updates need matching node IDs. Restart playback to apply";
+		used[j] = 1;
+		map[i] = j;
 	}
-	error = "live update changes the audio output";
 	if (next->has_output != active->has_output || (next->has_output && map[next->output] != active->output))
-		goto fail;
+		return "Output changed. Restart playback to apply";
 	for (int i = 0; i < next->nnodes; ++i) {
 		const Node *a = next->nodes + i, *b = active->nodes + map[i];
-		error = "live update changes a node; stop before changing the graph";
 		if (!same(a->path, b->path) || !same(a->name, b->name) || a->channels != b->channels || a->track != b->track ||
 		    a->midi_source != b->midi_source || a->midi_output != b->midi_output ||
 		    a->nmidi_inputs != b->nmidi_inputs || a->ninputs != b->ninputs || !same_config(&a->config, &b->config))
-			goto fail;
+			return "Node changed. Restart playback to apply";
 		for (int j = 0; j < a->nmidi_inputs; ++j)
 			if (map[a->midi_inputs[j]] != b->midi_inputs[j])
-				goto fail;
-		for (int j = 0; j < a->ninputs; ++j) {
-			error = "live update changes routing; stop before changing the graph";
+				return "MIDI routing changed. Restart playback to apply";
+		for (int j = 0; j < a->ninputs; ++j)
 			if (map[a->inputs[j]] != b->inputs[j])
-				goto fail;
-		}
+				return "Routing changed. Restart playback to apply";
 	}
+	return NULL;
+}
+
+int session_update(Session *s, Score *next, uint64_t earliest, unsigned revision, int *mapping) {
+	const char *error = "Wait for the pending update";
+	if (atomic_load(&s->pending))
+		goto fail;
+	session_collect(s);
+	int map[MAX_NODES];
+	error = match_live_score(session_score(s), next, map);
+	if (error)
+		goto fail;
 	Revision *current = s->active;
 	const Loop *loop = atomic_load(&current->loop_edit);
 	if (!loop)

@@ -66,3 +66,20 @@ export function download(name, text, type) {
     link.href = url; link.download = name; link.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
+
+export function destination(name, title, action = "Save") {
+    return new Promise(resolve => {
+        const dialog = document.createElement("dialog"), form = document.createElement("form");
+        const label = document.createElement("label"), path = document.createElement("input");
+        const save = document.createElement("button"), cancel = document.createElement("button");
+        dialog.className = "destination";
+        form.method = "dialog";
+        label.textContent = title;
+        path.value = name; path.required = true; path.spellcheck = false;
+        save.textContent = action; save.value = "save";
+        cancel.textContent = "Cancel"; cancel.type = "button"; cancel.onclick = () => dialog.close();
+        label.append(path); form.append(label, cancel, save); dialog.append(form); document.body.append(dialog);
+        dialog.onclose = () => { resolve(dialog.returnValue === "save" ? path.value : null); dialog.remove(); };
+        dialog.showModal(); path.focus(); path.select();
+    });
+}

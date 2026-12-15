@@ -61,7 +61,7 @@ export function proposal({audition, restore}, finish, error, prefix = "") {
         const waiting = locked || !current.enabled || current.pending;
         const changed = stale();
         listen.disabled = waiting || changed || !current.path.trim() || !(preview ? draft.base : draft.source).trim();
-        const label = !preview ? "Listen" : draft.source === draft.base && !draft.before.playing ? "Stop" : "Original";
+        const label = !preview ? "Preview" : draft.source === draft.base && !draft.before.playing ? "Stop" : "Original";
         if (listen.textContent !== label) listen.textContent = label;
         keep.disabled = waiting || changed;
         if (discard) discard.disabled = waiting;

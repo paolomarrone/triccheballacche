@@ -68,25 +68,40 @@ export function chat(editor) {
         get("chat-error").textContent = value;
         get("chat-error").hidden = !value;
     }
-    function attach(id, name, title, item) {
+    function takeButton(take, name) {
         const button = document.createElement("button");
         button.type = "button";
-        button.textContent = name + " ×";
-        button.title = title;
-        button.setAttribute("aria-label", item.sound ? "Remove sound " + name : "Remove " + name);
-        button.onclick = () => { selections.delete(id); button.remove(); update(); };
-        selections.get(id)?.button.remove();
-        selections.set(id, {id, name, button, ...item});
-        get("chat-selections").append(button);
+        button.className = "review-take";
+        button.textContent = name;
+        button.onclick = () => editor.reviewTake(take);
+        return button;
+    }
+    function attach(id, name, title, item) {
+        const chip = document.createElement("span"), remove = document.createElement("button");
+        chip.title = title;
+        if (item.take) chip.append(takeButton(item.take, name));
+        remove.type = "button";
+        remove.textContent = item.take ? "×" : name + " ×";
+        remove.setAttribute("aria-label", item.sound ? "Remove sound " + name : "Remove " + name);
+        remove.onclick = () => {
+            if (item.take) editor.releaseTake(item.take);
+            selections.delete(id);
+            chip.remove();
+            update();
+        };
+        chip.append(remove);
+        selections.get(id)?.chip.remove();
+        selections.set(id, {id, name, chip, ...item});
+        get("chat-selections").append(chip);
         update();
     }
     function attachSound(revision, sound) {
         const name = sound.key ? ":" + sound.key : (sound.name || "Plugin") + " #" + sound.node;
         attach(sound.key ?? sound.node, name, (sound.name || name) + " " + sound.settings, {revision, sound});
     }
-    function attachTake(revision, take, summary) {
-        const name = "Take · " + summary;
-        attach(take, name, `${take.from.toFixed(2)}–${take.to.toFixed(2)} s · Janet`, {revision, take});
+    function attachTake(take) {
+        const name = "Take · " + take.summary;
+        attach(take, name, `${take.from.toFixed(2)}–${take.to.toFixed(2)} s · Janet`, {revision: take.revision, take});
     }
     function update() {
         send.hidden = !!request;
@@ -102,7 +117,7 @@ export function chat(editor) {
         let target = "";
         if (draft.pending) target = "Draft";
         else if (lines) target = "L" + (lines[0] === lines[1] ? lines[0] : lines.join("–"));
-        const loop = (current || draft.pending) && state.loop;
+        const loop = (current || draft.pending) && state.loop?.enabled && state.loop;
         const context = [target, loop && `A–B ${loop.from.toFixed(2)}–${loop.to.toFixed(2)} s`].filter(Boolean).join(" · ");
         if (get("chat-context").textContent !== context) get("chat-context").textContent = context;
         const hint = draft.pending ? "Refine this draft…" : "Ask about this score…";
@@ -115,6 +130,7 @@ export function chat(editor) {
         provider = previous = proposed = undefined;
         draft.clear();
         history.length = 0;
+        editor.releaseTake();
         selections.clear();
         get("chat-selections").replaceChildren();
         prompt.value = "";
@@ -273,8 +289,10 @@ export function chat(editor) {
             const selectedSounds = [], selectedTakes = [];
             for (const {sound, take, revision} of attached) {
                 const current = revision === transport.revision;
-                if (take) selectedTakes.push(current ? take : {...take, referenceOnly: true});
-                else selectedSounds.push(current ? sound : {...sound, node: undefined, line: undefined, overrides: undefined});
+                if (take) {
+                    const {from, to, text: janet} = take;
+                    selectedTakes.push({from, to, janet, referenceOnly: current ? undefined : true});
+                } else selectedSounds.push(current ? sound : {...sound, node: undefined, line: undefined, overrides: undefined});
             }
             const pluginChanges = await transport.pluginChanges?.(selectedSounds);
             controller.signal.throwIfAborted();
@@ -289,7 +307,10 @@ export function chat(editor) {
             }
             if (names) {
                 const label = document.createElement("small");
-                label.textContent = names.join(" · ");
+                for (const {take, name} of attached) {
+                    if (label.childNodes.length) label.append(" · ");
+                    label.append(take ? takeButton(take, name) : name);
+                }
                 ask.append(label);
             }
             const recent = connection.id === provider ? history.slice(-12) : [];
@@ -334,7 +355,7 @@ export function chat(editor) {
             if (clip) audio.clear();
             for (const item of attached) if (selections.get(item.id) === item) {
                 selections.delete(item.id);
-                item.button.remove();
+                item.chip.remove();
             }
             if (changed) {
                 proposed = source !== base.source ? assistant : undefined;
@@ -358,7 +379,12 @@ export function chat(editor) {
     }
 
     get("chat-settings").onclick = () => editor.preferences.open("chat");
-    get("chat-clear").onclick = clear;
+    function unsaved() {
+        return !!audio.clip || audio.busy || [...selections.values()].some(item => item.take);
+    }
+    get("chat-clear").onclick = () => {
+        if (!unsaved() || confirm("Clear chat and discard unsent recordings?")) clear();
+    };
     prompt.oninput = update;
     prompt.onkeydown = event => {
         if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
@@ -368,5 +394,10 @@ export function chat(editor) {
     };
     get("chat-form").onsubmit = event => { event.preventDefault(); submit(); };
     cancel.onclick = () => request?.abort();
-    return {clear, attachSound, attachTake, get pending() { return !!request || draft.pending; }, status(value) { state = value; return update(); }};
+    return {
+        clear, attachSound, attachTake,
+        get pending() { return !!request || draft.pending; },
+        get unsaved() { return unsaved() || draft.pending; },
+        status(value) { state = value; return update(); }
+    };
 }

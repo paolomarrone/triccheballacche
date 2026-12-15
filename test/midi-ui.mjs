@@ -114,7 +114,7 @@ Object.defineProperty(navigator, "requestMIDIAccess", {value: async () => ({
                 await click("#take-listen");
                 await wait('document.querySelector("#take-listen").textContent === "Stop"');
                 await click("#take-listen");
-                await wait('document.querySelector("#take-listen").textContent === "Listen"');
+                await wait('document.querySelector("#take-listen").textContent === "Replay"');
                 const after = await evaluate('midiBackend.command("status")');
                 assert(!after.replaying && !after.playing);
                 assert.equal(after.time, stopped.time);
@@ -189,7 +189,7 @@ Object.defineProperty(navigator, "requestMIDIAccess", {value: async () => ({
             assert.match(take, /daw\/end /);
             await click("#take-listen");
             await wait('document.querySelector("#take-listen").textContent === "Stop"');
-            await wait('document.querySelector("#take-listen").textContent === "Listen"');
+            await wait('document.querySelector("#take-listen").textContent === "Replay"');
             assert.equal(await evaluate('document.querySelector("#code").textContent'), graph);
             if (mode === "web") {
                 assert.match(take, /daw\/node :keys/);

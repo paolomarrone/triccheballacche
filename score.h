@@ -33,6 +33,7 @@ typedef struct {
 } Score;
 
 unsigned score_rate(Score *s);
+int score_find_node(const Score *s, const char *key);
 int score_plugin(Score *s, const char *path, const PluginConfig *config);
 int score_midi(Score *s); // A MIDI stream: accepts score/device events and forwards them.
 int score_midi_through(Score *s, int source, int target);

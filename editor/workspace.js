@@ -58,7 +58,7 @@ export function workspace(closePlugins) {
             }
         }
         compact.addEventListener("change", () => {
-            if (panel.hidden) return;
+            if (panel.hidden || panel.matches(":modal") === compact.matches) return;
             // A sidebar turning into a modal must not cover an open dialog.
             if (compact.matches && document.querySelector("dialog:modal")) close();
             else show(true);

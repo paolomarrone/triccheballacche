@@ -23,8 +23,8 @@ export async function presets({evaluate, wait, click}, native, directory, node =
     await wait('document.querySelector("#play").getAttribute("aria-label") === "Play"');
     const path = `${directory}/roundtrip.tbpreset.json`;
     if (native) {
-        await wait('document.querySelector(".preset-dialog")?.open');
-        await evaluate(`(() => { const form = document.querySelector('.preset-dialog form');
+        await wait('document.querySelector(".destination")?.open');
+        await evaluate(`(() => { const form = document.querySelector('.destination form');
             form.querySelector('input').value = ${JSON.stringify(path)}; form.requestSubmit(form.querySelector('button[value=save]')); })()`);
     }
     await wait(`${input} && !document.querySelector('${plugin} .plugin-body > div').inert && !document.querySelector('${plugin} button[aria-label="Export preset"]').disabled`);

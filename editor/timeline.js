@@ -400,6 +400,7 @@ export function timeline(request, select, inspect, seek, error) {
     }).catch(renderError);
 
     return {
+        get listening() { return listening; },
         status({prepared, busy, loop: range, monitorOnly, queued}) {
             const value = prepared && !busy;
             loop.status(value && !monitorOnly, range, queued);

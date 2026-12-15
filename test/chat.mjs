@@ -386,6 +386,16 @@ try {
             };
             await set("#prompt", "question");
             const take = await attachTake(1);
+            assert(await evaluate(`(() => {
+                const event = new Event("beforeunload", {cancelable: true});
+                window.dispatchEvent(event);
+                return event.defaultPrevented;
+            })()`), "An unsent take must survive cancelling a close");
+            await click("#chat-selections .review-take");
+            await wait('document.querySelector("#take-dialog").open');
+            assert.equal(await evaluate('document.querySelector("#take-code").textContent'), take);
+            assert(await evaluate('!document.querySelector("#take-listen").hidden'));
+            await click("#take-discard");
             assert.equal(await evaluate('document.querySelector("#prompt").value'), "question");
             await ask("truncated");
             await wait('document.querySelector("#chat-error").textContent.includes("connection closed")');
@@ -397,6 +407,9 @@ try {
             assert(performance.to > 0);
             assert.deepEqual(performance, {from: 0, to: performance.to, janet: take});
             assert(!last.context.audio && !last.context.selectedSounds);
+            await click("#chat-log .review-take");
+            assert.equal(await evaluate('document.querySelector("#take-code").textContent'), take);
+            await click("#take-discard");
             assert.equal(await evaluate('document.querySelector("#chat-selections").childElementCount'), 0);
             await ask("question");
             await wait('document.querySelector("#cancel").hidden');
@@ -419,6 +432,18 @@ try {
                 await wait('document.querySelector("#cancel").hidden');
                 return last.context.loop;
             };
+            // A range created during a preview belongs to the preview.
+            await ask("bass");
+            await wait(ready);
+            await click("#listen");
+            await wait('document.querySelector("#state").textContent.includes("preview")');
+            await click("#loop");
+            await wait('document.querySelector("#loop").checked');
+            await click("#discard");
+            await wait('document.querySelector("#proposal").hidden');
+            assert(await evaluate('document.querySelector("#loop-range").hidden'));
+            assert.equal(await askLoop(), undefined);
+
             await click("#loop");
             assert.deepEqual(await askLoop(), {from: 0, to: 2, enabled: true});
             assert.equal(last.context.playheadSeconds, 0);
@@ -643,12 +668,12 @@ try {
             await click("#listen");
             await wait('document.querySelector("#state").textContent.includes("preview")');
             await click("#listen");
-            await wait(ready + ' && document.querySelector("#listen").textContent === "Listen"');
+            await wait(ready + ' && document.querySelector("#listen").textContent === "Preview"');
             await click("#listen");
             await wait('document.querySelector("#state").textContent.includes("preview")');
             await click("#discard");
             await wait('document.querySelector("#proposal").hidden');
-            assert.equal(await evaluate('document.querySelector("#state").textContent'), "Audio off");
+            assert.equal(await evaluate('document.querySelector("#state").textContent'), "Ready");
             assert.equal(await evaluate(code), source);
 
             await ask("bass");
@@ -674,6 +699,13 @@ try {
             assert.equal(await evaluate(code), edit);
             await click("#play");
             await wait('document.querySelector("#code").isContentEditable');
+            await evaluate('document.querySelector("#time").focus(); document.querySelector("#time").value = "1.5"');
+            await key("Enter");
+            await wait(time + " === 1.5");
+            await click("#loop");
+            await wait('document.querySelector("#loop").checked');
+            await click('[data-listen="2"]');
+            await wait('document.querySelector(\'[data-listen="2"]\').getAttribute("aria-pressed") === "true"');
             await click("#show-history");
             await wait('document.querySelectorAll("#version-list button").length === 2');
             assert.match(await evaluate('document.querySelector("#version-list button").textContent'), /Lower bass.*AI/);
@@ -685,7 +717,7 @@ try {
             await click("#version-listen");
             await wait('document.querySelector("#version-listen").textContent === "Stop"');
             await click("#version-listen");
-            await wait('document.querySelector("#state").textContent === "Audio off"');
+            await wait('document.querySelector("#state").textContent === "Ready"');
             await click("#version-list button:last-child");
             await wait('document.querySelector("#version-list button:last-child[aria-pressed=true]")');
             await wait('document.querySelector("#version-changes .add")');
@@ -696,7 +728,11 @@ try {
             assert.equal(await evaluate(code), edit);
             await click("#history-close");
             await wait('!document.querySelector("#history").open');
-            assert.equal(await evaluate('document.querySelector("#state").textContent'), "Audio off");
+            assert.equal(await evaluate('document.querySelector("#state").textContent'), "Ready");
+            assert.equal(await evaluate(time), 1.5);
+            assert(await evaluate('document.querySelector("#loop").checked'));
+            assert(await evaluate('!!document.querySelector(\'[data-listen="2"][aria-pressed="true"]\')'));
+            await click("#loop");
             await click("#code");
             await key("z", "KeyZ", 2);
             await wait(code + " === " + JSON.stringify(source));

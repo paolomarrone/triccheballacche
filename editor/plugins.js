@@ -3,7 +3,7 @@ import {pluginControls} from "./plugin-controls.js";
 import {readPreset, writePreset, presetLimit} from "./preset.js";
 import {trackNodes} from "./graph.js";
 import {fit, floating} from "./plugin-layout.js";
-import {dictionary, soundParameters} from "./sound.js";
+import {dictionary, hasChanges, manualInputs, parameterKey, soundParameters} from "./sound.js";
 import {pluginTarget} from "./reference.js";
 
 // Views belong to the prepared project and survive transport stop/restart.
@@ -147,7 +147,15 @@ export function plugins(request, adapter, fail, showPanel, showSound) {
         entry.pending = true; buttons(entry);
         try {
             const [sound] = await sounds([entry.id]);
-            showSound(entry.id, sound);
+            const {token, id} = entry;
+            const revert = token?.watching && (() => {
+                if (entry.token !== token) return;
+                const node = score.nodes[id];
+                for (const i of entry.inputs)
+                    if (sound.changes.has(parameterKey(node.product.parameters[i], i)))
+                        token.controls.callbacks.set_parameter(i, node.initial[i]);
+            });
+            showSound(id, sound, revert);
         } catch (error) { fail(error); }
         finally { entry.pending = false; buttons(entry); }
     }
@@ -190,8 +198,9 @@ export function plugins(request, adapter, fail, showPanel, showSound) {
             input.type = "file"; input.accept = ".tbpreset.json,.json"; input.hidden = true;
             input.onchange = () => { const file = input.files[0]; input.value = ""; if (file) preset(entry, file).catch(fail); };
             details.append(input);
+            entry.inputs = manualInputs(score.nodes[id]);
             if (score.nodes[id].product.parameters.some(p => p.direction === "input"))
-                button("{}", "Janet sound", () => capture(entry));
+                entry.sound = button("{}", "Janet sound", () => capture(entry));
             button("↓", "Import preset", () => input.click()).title = "Import preset · pauses playback";
             button("↑", "Export preset", () => preset(entry).catch(fail)).title = "Export preset · pauses playback";
             entry.window = button("↗", "Toggle plugin window", () => windowView(entry));
@@ -267,7 +276,15 @@ export function plugins(request, adapter, fail, showPanel, showSound) {
                 pending ||= request("controls", token.revision, active.map(view => view.entry.id));
                 return (await pending).controls[i];
             });
-            if (ready && entry.token === token && token.host.inert) {
+            if (!ready || entry.token !== token) return;
+            if (entry.sound) {
+                const changed = hasChanges(score.nodes[entry.id], entry.inputs, token.controls.values);
+                if (entry.sound.hasAttribute("data-changed") !== changed) {
+                    entry.sound.toggleAttribute("data-changed", changed);
+                    entry.sound.title = changed ? "Temporary changes · Apply or revert" : "Janet sound";
+                }
+            }
+            if (token.host.inert) {
                 token.host.style.visibility = ""; token.host.inert = false;
             }
         }));
@@ -305,6 +322,8 @@ export function plugins(request, adapter, fail, showPanel, showSound) {
         },
         revise(next) {
             score = next;
+            for (const entry of entries.values())
+                if (entry.sound) entry.inputs = manualInputs(score.nodes[entry.id]);
         },
         track(index) {
             if (index === track && node === undefined) show(true);

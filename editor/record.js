@@ -136,22 +136,24 @@ export function replayStatus(playing) {
     const listen = document.getElementById("take-listen");
     if (listen.getAttribute("aria-pressed") === String(playing)) return;
     listen.setAttribute("aria-pressed", playing);
-    listen.textContent = playing ? "Stop" : "Listen";
+    listen.textContent = playing ? "Stop" : "Replay";
 }
 
-export function reviewRecording(take, nodes, source, monitoring, {apply, attach, replay, release}) {
-    const {text, next, line, summary, note} = recordedScore(take, nodes, source, monitoring);
+export function reviewRecording(take, {apply, attach, replay, close: finish}) {
+    const {text, summary, note, from, to, mix} = take;
     const get = id => document.getElementById("take-" + id);
     const dialog = get("dialog"), listen = get("listen");
-    const {from, to, rate, mixFrames} = take;
-    const duration = (to - from) / rate;
-    const partial = mixFrames && mixFrames < to - from;
-    const message = partial ? `Preview limited to ${(mixFrames / rate).toFixed(1)} s. ${note}` : note;
+    const duration = to - from;
+    const hint = mix && !replay ? "Mix unavailable." :
+        mix && mix < duration - .001 ? `Replay limited to ${mix.toFixed(1)} s.` : "";
+    const message = [hint, note].filter(Boolean).join(" ");
     get("summary").textContent = summary ? `${summary} · ${duration.toFixed(2)} s` : "Recording";
     get("note").textContent = message;
     get("code").textContent = text;
-    get("code").hidden = get("copy").hidden = get("chat").hidden = !text;
-    listen.hidden = !mixFrames || !take.events.length;
+    get("code").hidden = get("copy").hidden = !text;
+    get("chat").hidden = !text || !attach;
+    get("discard").textContent = attach && text ? "Discard" : "Close";
+    listen.hidden = !mix || !replay;
     replayStatus(false);
     listen.onclick = async () => {
         const play = listen.getAttribute("aria-pressed") !== "true";
@@ -164,24 +166,17 @@ export function reviewRecording(take, nodes, source, monitoring, {apply, attach,
         finally { listen.disabled = false; }
     };
     get("copy").onclick = () => copyCode(get("code"), get("note"));
-    get("apply").hidden = !next;
-    get("apply").onclick = () => {
-        close();
-        apply(next, line);
-    };
-    get("chat").onclick = () => {
-        close();
-        attach({from: from / rate, to: to / rate, janet: text}, summary);
-    };
-    function close() {
-        // Queue release before Apply can trigger another evaluation.
-        release();
+    get("apply").hidden = !apply;
+    get("apply").onclick = () => { close(); apply(); };
+    get("chat").onclick = () => { close(true); attach(); };
+    function close(attaching = false) {
+        finish(attaching);
         dialog.close();
         dialog.oncancel = listen.onclick = null;
         for (const id of ["chat", "apply", "copy", "discard"]) get(id).onclick = null;
         get("code").textContent = "";
     }
-    get("discard").onclick = close;
+    get("discard").onclick = () => close();
     dialog.oncancel = event => { event.preventDefault(); close(); };
     dialog.showModal();
 }

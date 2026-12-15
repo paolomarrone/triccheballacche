@@ -43,6 +43,15 @@ try {
                 await touch("touchEnd");
             };
             const painted = () => evaluate('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))');
+            const checkTransport = async icon => {
+                assert.equal(await evaluate('document.querySelector("#play-icon").getAttribute("href")'), "#icon-" + icon);
+                const centers = await evaluate(`["play", "record", "rewind"].map(id => {
+                    const svg = document.getElementById(id).querySelector("svg");
+                    const {y, height} = svg.getBBox(), transform = svg.getScreenCTM();
+                    return height && (y + height / 2) * transform.d + transform.f;
+                })`);
+                assert(centers[0] && Math.max(...centers) - Math.min(...centers) < .5, "Transport icons stay aligned");
+            };
             const view = () => evaluate(`(() => {
                 const d = document.querySelector('#score-canvas').dataset;
                 return {from: Number(d.from), span: Number(d.to) - Number(d.from), scroll: document.querySelector('#roll').scrollTop};
@@ -55,6 +64,7 @@ try {
             await call("Emulation.setTouchEmulationEnabled", {enabled: true, maxTouchPoints: 5});
             await call("Page.navigate", {url});
             await wait('document.querySelector("#play")?.disabled === false');
+            await checkTransport("play");
             assert.equal((await rect("#timeline")).height, 0);
             assert((await rect("#sheet")).height > 600);
             await selectText("#code", 2, 8);
@@ -75,6 +85,7 @@ try {
 
             await tap("#play");
             await wait('Number(document.querySelector("#time").value) > .2');
+            await checkTransport("stop");
             await tap("#view-score");
             await wait('Number(document.querySelector("#score-canvas").dataset.notes) > 0');
             await tap('#play[aria-label="Stop"]');
@@ -182,6 +193,7 @@ try {
             await selectText("#code", 0);
             await call("Input.insertText", {text: "# live edit\n"});
             await wait('document.querySelector("#play").getAttribute("aria-label") === "Update live score"');
+            await checkTransport("prepare");
             await tap("#play");
             await wait(`Number(document.querySelector("#track-routing").dataset.revision) > ${revision}`);
             await tap('#play[aria-label="Stop"]');

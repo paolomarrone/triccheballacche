@@ -68,15 +68,8 @@ static Janet plugin(int32_t argc, Janet *argv) {
 	return janet_wrap_integer(id);
 }
 
-static int keyed_node(const char *key) {
-	for (int i = 0; i < current->nnodes; ++i)
-		if (current->nodes[i].key && !strcmp(current->nodes[i].key, key))
-			return i;
-	return -1;
-}
-
 static void node_key(int id, const char *key) {
-	if (keyed_node(key) >= 0)
+	if (score_find_node(current, key) >= 0)
 		janet_panic("duplicate node identity");
 	if (!(current->nodes[id].key = copy_string(key)))
 		janet_panic("out of memory");
@@ -84,7 +77,7 @@ static void node_key(int id, const char *key) {
 
 static Janet find_node(int32_t argc, Janet *argv) {
 	janet_fixarity(argc, 1);
-	int id = keyed_node((const char *)janet_getkeyword(argv, 0));
+	int id = score_find_node(current, (const char *)janet_getkeyword(argv, 0));
 	if (id < 0)
 		janet_panic("unknown node identity");
 	return janet_wrap_integer(id);

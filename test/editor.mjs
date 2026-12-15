@@ -85,7 +85,7 @@ try {
         assert.deepEqual(notes.map(note => note.slice(1)), [[0, 2, 60, 100], [0.25, 2.5, 64, 80]]);
         await set("#code", "# new draft\n" + changed);
         assert.equal(await evaluate('document.querySelector("#marks").childElementCount'), 0);
-        assert((await evaluate('document.querySelector("#state").textContent')).includes("tracking paused"));
+        assert((await evaluate('document.querySelector("#state").textContent')).includes("previous version"));
         assert.equal(await evaluate(`(() => {
             const original = window.confirm;
             let asked = false;
@@ -97,8 +97,11 @@ try {
         await set("#code", changed);
         await wait(`document.querySelector('#marks [data-line="${producer}"]')`);
         await set("#path", `${directory}/another.janet`);
-        assert.equal(await evaluate('document.querySelector("#marks").childElementCount'), 0);
-        await set("#path", path);
+        assert(await evaluate(`!!document.querySelector('#marks [data-line="${producer}"]')`), "Typing a path does not change the document");
+        await evaluate('document.querySelector("#path").focus()');
+        await key("Escape");
+        assert.equal(await evaluate('document.querySelector("#path").value'), path);
+        assert.equal(await evaluate('document.querySelector("#state").textContent'), "Playing");
         await wait(`document.querySelector('#marks [data-line="${producer}"]')`);
         // Gutter and marks follow the editor scroll without changing its text or selection.
         await selectText("#code", 4, 8);
@@ -150,17 +153,61 @@ try {
         await wait('!document.querySelector("#modified").textContent');
         assert.equal(await readFile(path, "utf8"), changed);
         if (!windows) assert.equal((await stat(path)).mode & 0o777, 0o640);
-        await set("#path", `${directory}/missing/file.janet`);
-        await click("#save");
+        await key("s", "KeyS", 10);
+        await wait('document.querySelector(".destination")?.open');
+        await set(".destination input", `${directory}/missing/file.janet`);
+        await click(".destination [value=save]");
         await wait('!document.querySelector("#errors").hidden');
         assert.equal(await readFile(path, "utf8"), changed);
         assert.equal(await evaluate('document.querySelector("#code").textContent'), changed);
+        assert.equal(await evaluate('document.querySelector("#path").value'), path);
+        const other = `${directory}/other.janet`;
+        await writeFile(other, "# Previous contents\n");
+        await evaluate("window.prompts = []; window.confirm = text => { prompts.push(text); return false; }");
+        await set("#path", other);
+        await click("#save");
+        await wait('document.querySelector(".destination")?.open');
+        await click(".destination [value=save]");
+        await wait('prompts.length === 1 && !document.querySelector("#save").disabled');
+        assert.equal(await readFile(other, "utf8"), "# Previous contents\n");
+        assert.equal(await evaluate('document.querySelector("#path").value'), path);
+        await evaluate("window.confirm = () => true");
+        await key("s", "KeyS", 10);
+        await wait('document.querySelector(".destination")?.open');
+        await set(".destination input", other);
+        await click(".destination [value=save]");
+        await wait(`document.querySelector("#path").value === ${JSON.stringify(other)} && !document.querySelector("#save").disabled`);
+        assert.equal(await readFile(other, "utf8"), changed);
+        await click("#show-history");
+        await wait('document.querySelectorAll("#version-list button").length === 2');
+        await click("#version-list button:last-child");
+        await wait('!document.querySelector("#version-proposal").hidden');
+        await click("#version-diff");
+        assert.match(await evaluate('document.querySelector("#version-changes").textContent'), /Previous contents/);
+        await click("#history-close");
+        await writeFile(other, "# Changed elsewhere\n");
+        await evaluate("window.confirm = text => { prompts.push(text); return false; }");
+        await click("#save");
+        await wait('prompts.length === 2 && !document.querySelector("#save").disabled');
+        assert.match(await evaluate("prompts[1]"), /changed on disk/);
+        assert.equal(await readFile(other, "utf8"), "# Changed elsewhere\n");
+        await evaluate("delete window.confirm");
         await set("#path", path);
+        await evaluate('document.querySelector("#path").focus()');
+        await key("Enter");
+        await wait('!document.querySelector("#play").disabled');
+        await click("#play");
+        await wait('document.querySelector("#state").textContent === "Playing"');
+        await click("#play");
+        await wait('document.querySelector("#state").textContent === "Ready"');
+        const preparedRevision = await evaluate('Number(document.querySelector("#timeline").dataset.revision)');
         await set("#code", "# draft\nunknown-binding");
         await click("#play");
         await wait('document.querySelector("#errors").textContent.includes("unknown-binding")');
+        await click("#errors button:not(.icon)");
+        assert.equal(await evaluate("getSelection().toString()"), "unknown-binding");
         assert.equal(await evaluate('reports.at(-1).score'), undefined);
-        assert.equal(await evaluate('Number(document.querySelector("#timeline").dataset.revision)'), report.revision);
+        assert.equal(await evaluate('Number(document.querySelector("#timeline").dataset.revision)'), preparedRevision);
         assert.equal(await evaluate('Number(document.querySelector("#score-canvas").dataset.notes)'), 2);
         assert.equal(await evaluate('document.querySelector("#marks").childElementCount'), 0);
         assert((await evaluate('document.querySelector("#errors").textContent')).includes(path));
@@ -169,7 +216,7 @@ try {
         await set("#code", changed); // Restoring the prepared buffer resumes without evaluating imports.
         await click("#play");
         await wait('document.querySelector("#play").getAttribute("aria-label") === "Stop"');
-        assert.equal(await evaluate('Number(document.querySelector("#timeline").dataset.revision)'), report.revision);
+        assert.equal(await evaluate('Number(document.querySelector("#timeline").dataset.revision)'), preparedRevision);
         assert.equal(await evaluate('document.querySelector("#errors").textContent'), "");
         await click('#play[aria-label="Stop"]');
         await writeFile(`${directory}/helper.janet`, `(def duration 3)
@@ -177,7 +224,7 @@ try {
         await set("#code", changed);
         await wait('!document.querySelector("#play").disabled');
         await key("Enter", "Enter", 2);
-        await wait(`Number(document.querySelector("#timeline").dataset.revision) > ${report.revision} && !document.querySelector("#play").disabled`);
+        await wait(`Number(document.querySelector("#timeline").dataset.revision) > ${preparedRevision} && !document.querySelector("#play").disabled`);
         assert.equal(await evaluate('document.querySelector("#play").getAttribute("aria-label")'), "Play");
         assert.equal(await evaluate('Number(document.querySelector("#time").value)'), 0);
         await click("#play");
@@ -190,7 +237,7 @@ try {
         await evaluate('document.querySelector("#path").dispatchEvent(new KeyboardEvent("keydown", {key: "Enter", bubbles: true, cancelable: true}))');
         await wait('!document.querySelector("#errors").hidden');
         assert.equal(await evaluate('document.querySelector("#code").textContent'), changed);
-        await set("#path", path);
+        assert.equal(await evaluate('document.querySelector("#path").value'), path);
         await evaluate('document.querySelector("#path").dispatchEvent(new KeyboardEvent("keydown", {key: "Enter", bubbles: true, cancelable: true}))');
         await wait('document.querySelector("#errors").hidden && !document.querySelector("#play").disabled');
         const responses = await evaluate(`Promise.all(Array.from({length: 8}, () =>

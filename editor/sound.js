@@ -11,6 +11,26 @@ function singlePrecision(product) {
     return product.format === "perone" || product.format === "lv2";
 }
 
+function same(product, a, b) {
+    return singlePrecision(product) ? Math.fround(a) === Math.fround(b) : a === b;
+}
+
+// Only these inputs can be compared with the score while audio is running.
+export function manualInputs({product, automation}) {
+    const automated = new Set(automation.map(([index]) => index));
+    const inputs = new Set();
+    product.parameters.forEach((p, i) => {
+        if (p.direction === "input" && !p.hidden && !automated.has(i)) inputs.add(i);
+    });
+    return inputs;
+}
+
+export function hasChanges({product, initial}, inputs, values) {
+    for (const i of inputs)
+        if (Number.isFinite(values[i]) && !same(product, values[i], initial[i])) return true;
+    return false;
+}
+
 export function inputValue(product, p, value) {
     // Print the shortest decimal that gives the same float in the plugin.
     if (singlePrecision(product) && !p.integer) {
@@ -23,21 +43,20 @@ export function inputValue(product, p, value) {
 }
 
 // Changes are relative to the evaluated score. A standalone sound starts at factory defaults.
-export function soundParameters({product, initial, automation}, values) {
-    const automated = new Set(automation.map(([index]) => index));
-    const single = singlePrecision(product);
+export function soundParameters(node, values) {
+    const {product, initial} = node;
+    const manual = manualInputs(node);
     const changes = new Map(), sound = new Map();
-    const same = (a, b) => single ? Math.fround(a) === Math.fround(b) : a === b;
     product.parameters.forEach((p, i) => {
         if (p.direction !== "input") return;
         const name = parameterKey(p, i), base = initial[i];
-        const value = automated.has(i) || p.hidden ? base : values[i];
+        const value = manual.has(i) ? values[i] : base;
         if (!Number.isFinite(value)) throw Error("Missing plugin parameter value.");
         const start = p.isBypass ? 0 : p.initialValue ?? p.defaultValue;
-        if (same(value, base) && same(value, start)) return;
+        if (same(product, value, base) && same(product, value, start)) return;
         const next = inputValue(product, p, value);
-        if (!same(next, base)) changes.set(name, next);
-        if (!same(next, start)) sound.set(name, next);
+        if (!same(product, next, base)) changes.set(name, next);
+        if (!same(product, next, start)) sound.set(name, next);
     });
     return {changes, sound};
 }
@@ -108,7 +127,7 @@ export function applySound(source, path, nodes, node, edits) {
     }
 }
 
-export function soundDialog(node, {changes, sound}, {nodes, listed, source, path, apply, attach}) {
+export function soundDialog(node, {changes, sound}, {nodes, listed, source, path, apply, attach, revert}) {
     const get = name => document.getElementById("sound-" + name);
     const dialog = get("dialog"), code = get("code"), note = get("note"), diff = get("diff");
     const next = source && applySound(source, path, nodes, node, changes);
@@ -121,13 +140,18 @@ export function soundDialog(node, {changes, sound}, {nodes, listed, source, path
         code.textContent = full ? soundText(node, sound, listed) : dictionary(changes);
         get("copy").disabled = !full && !changes.size;
         diff.hidden = get("apply").hidden = full || !next;
+        get("revert").hidden = full || !changes.size || !revert;
         note.textContent = full ? "Use as (daw/plugin :id ;sound)." :
             !changes.size ? "No changes." : !source ? "Evaluate this score to apply changes." :
-            !next ? "No unique daw/plugin call in this file." : "";
+            !next ? "No unique daw/plugin call in this file." : "Temporary until applied to the score.";
         if (node.automation.length) note.textContent += " Automated inputs keep their score values.";
     }
     get("edits").onclick = () => select(false);
     get("full").onclick = () => select(true);
+    get("revert").onclick = () => {
+        dialog.close();
+        revert();
+    };
     get("apply").onclick = () => {
         dialog.close();
         apply(next);
@@ -138,7 +162,7 @@ export function soundDialog(node, {changes, sound}, {nodes, listed, source, path
     };
     get("copy").onclick = () => copyCode(code, note);
     dialog.onclose = () => {
-        for (const id of ["apply", "edits", "full", "copy", "chat"]) get(id).onclick = null;
+        for (const id of ["apply", "revert", "edits", "full", "copy", "chat"]) get(id).onclick = null;
         code.textContent = diff.textContent = "";
     };
     select(!changes.size);

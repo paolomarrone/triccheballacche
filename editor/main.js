@@ -1,7 +1,7 @@
 import {timeline} from "./timeline.js";
 import {plugins} from "./plugins.js";
 import {settings} from "./settings.js";
-import {files} from "./files.js";
+import {destination, files} from "./files.js";
 import {codeEditor} from "./code.js";
 import {workspace} from "./workspace.js";
 import {chat} from "./chat.js";
@@ -9,7 +9,7 @@ import {audioOutputs, pluginTarget, scoreExcerpt} from "./reference.js";
 import {versions} from "./versions.js";
 import {history} from "./history.js";
 import {dictionary, soundDialog} from "./sound.js";
-import {replayStatus, reviewRecording} from "./record.js";
+import {recordedScore, replayStatus, reviewRecording} from "./record.js";
 
 const byId = id => document.getElementById(id);
 const path = byId("path"), views = byId("views"), errors = byId("errors");
@@ -18,15 +18,15 @@ let backend, controls, ready = false, busy = false, playing = false, prepared = 
 let live = false, audio = false, monitorOnly = false, edited = false, pending, loop;
 let scoreView, frames = [], partial = false, tracedSource, tracedPath, seconds = 0;
 let snapshots;
-let recording, recordWaiting = false;
+let recording, lastTake, recordWaiting = false;
 const layout = workspace(() => controls?.show(false));
 
-function tracking(source = code.value, file = path.value) {
+function tracking(source = code.value, file = savedPath) {
     return scoreView?.revision && source === tracedSource && file === tracedPath;
 }
 
 function needsEvaluation() {
-    return !prepared || code.value !== (pending?.source ?? tracedSource) || path.value !== (pending?.path ?? tracedPath);
+    return !prepared || code.value !== (pending?.source ?? tracedSource) || savedPath !== (pending?.path ?? tracedPath);
 }
 
 function edit() {
@@ -46,7 +46,7 @@ function dirty() {
 }
 
 function unsaved() {
-    return dirty() || recording || (byId("take-dialog").open && !byId("take-code").hidden);
+    return dirty() || assistant.unsaved || recording || (byId("take-dialog").open && !byId("take-code").hidden);
 }
 
 function text(id, value) {
@@ -63,49 +63,71 @@ function update() {
     preferences.status(enabled, {audio, prepared});
     const tracked = tracking();
     const state = {
-        path: path.value, source: code.value, active: prepared ? tracedSource : undefined, activePath: tracedPath,
+        path: savedPath, source: code.value, active: prepared ? tracedSource : undefined, activePath: tracedPath,
         enabled, pending: !!pending, playing, live,
         canCapture: prepared && !pending && !monitorOnly && scoreView?.output >= 0,
-        loop: loop?.enabled ? loop : undefined
+        loop, seconds, audio, listening: projection.listening
     };
     const chatPreview = assistant.status(state), historyPreview = past.status(state);
     const preview = chatPreview || historyPreview;
-    byId("show-history").disabled = !state.enabled || state.pending || assistant.pending || !currentDocument();
+    byId("show-history").disabled = !state.enabled || state.pending || assistant.pending || !snapshots;
     controls?.status(prepared, busy);
     projection.status({prepared, busy: busy || !!recording, loop, monitorOnly, queued: !!pending});
     for (const id of ["open", "save", "show-chat"]) byId(id).disabled = !enabled;
     byId("play").disabled = byId("views").disabled = !ready || busy;
+    byId("prepare").hidden = prepared;
+    byId("prepare").disabled = !enabled;
     const record = byId("record");
     record.disabled = !ready || busy || !!pending || assistant.pending || (!recording && playing && !tracked);
-    record.setAttribute("aria-pressed", !!recording);
-    record.title = recording ? "Finish recording" : "Record MIDI and automation";
-    record.setAttribute("aria-label", record.title);
+    if (record.getAttribute("aria-pressed") !== String(!!recording)) {
+        record.setAttribute("aria-pressed", !!recording);
+        record.title = recording ? "Finish recording" : "Record MIDI and automation";
+        record.setAttribute("aria-label", record.title);
+    }
     const play = byId("play"), op = transportAction();
     let label = "Play";
     if (op === "stop") label = monitorOnly && !recording ? "Stop monitoring" : "Stop";
-    if (op === "prepare") label = monitorOnly ? "Update graph" : live && path.value === tracedPath ? "Update live score" : "Restart with changes";
-    play.setAttribute("aria-label", label);
-    play.title = label + " · Ctrl+Space" + (op !== "play" ? " · Esc to stop" : "");
-    text("play", op === "play" ? "▶" : op === "prepare" ? "↻" : "■");
+    if (op === "prepare") label = monitorOnly ? "Update graph" : live && savedPath === tracedPath ? "Update live score" : "Restart with changes";
+    if (play.getAttribute("aria-label") !== label) {
+        play.setAttribute("aria-label", label);
+        play.title = label + " · Ctrl+Space" + (op !== "play" ? " · Esc to stop" : "");
+        byId("play-icon").setAttribute("href", "#icon-" + op);
+    }
     byId("rewind").disabled = byId("time").disabled = !enabled || !prepared;
     path.disabled = !enabled;
     code.readOnly(!enabled);
     text("modified", dirty() ? "●" : "");
     text("state", !ready ? "Connecting…" : busy ? "Please wait…" : recording ? (recordWaiting ? "Waiting for A" : "Recording") :
         !audio ? "Audio off" : !playing ? (monitorOnly ? "Monitoring" : "Ready") :
-        pending ? "Playing · revision queued" : preview ? "Playing · preview" :
-        tracked ? `Playing${partial ? " · partial origins" : ""}` : "Playing · tracking paused");
+        preview ? "Playing · preview" : pending ? "Playing · update queued" :
+        tracked ? `Playing${partial ? " · partial highlights" : ""}` : "Playing previous version");
     cursor();
     document.title = `${dirty() ? "* " : ""}${savedPath ? savedPath + " · " : ""}triccheballacche`;
     code.mark(playing && tracked ? frames.filter(frame => frame[0] === tracedPath).map(frame => frame[1]) : []);
 }
 
-function showError(error) {
-    errors.textContent = error?.message || String(error || "");
-    errors.hidden = !errors.textContent;
+function showError(error, source) {
+    const message = error?.message || String(error || "");
+    errors.replaceChildren();
+    errors.hidden = !message;
+    if (!message) return;
+    const dismiss = document.createElement("button");
+    dismiss.className = "icon";
+    dismiss.textContent = "×";
+    dismiss.setAttribute("aria-label", "Dismiss error");
+    dismiss.onclick = () => showError("");
+    errors.append(dismiss);
+    const start = source === code.value && savedPath ? message.indexOf(savedPath + ":") : -1;
+    const location = start >= 0 && message.slice(start + savedPath.length).match(/^:(\d+):\d+/);
+    if (!location) { errors.append(message); return; }
+    const link = document.createElement("button");
+    link.textContent = savedPath + location[0];
+    link.onclick = () => { layout.view("code"); code.reveal(Number(location[1])); };
+    errors.append(message.slice(0, start), link, message.slice(start + link.textContent.length));
 }
 
 function showScore({score, listening, nativeAvailable, bpm}) {
+    lastTake = undefined;
     scoreView = score;
     projection.score(score, listening, bpm);
     controls.score(score, nativeAvailable);
@@ -169,6 +191,7 @@ async function record() {
         if (!audio) await request("audio", 1);
         if (!playing && loop?.enabled && seconds > loop.from && seconds < loop.to) await request("seek", loop.from);
         await request("record", scoreView.revision, 1);
+        lastTake = undefined;
         recording = scoreView;
         recordWaiting = playing && loop?.enabled;
         if (!playing && !monitorOnly) await request("play");
@@ -188,25 +211,93 @@ async function record() {
     }
     recording = undefined;
     if (playing) await request("stop").catch(showError);
-    reviewRecording(take, view.nodes, code.value, monitorOnly, {
-        apply(next, line) {
+    const {from, to, rate, mixFrames} = take;
+    const {next, line, ...clip} = recordedScore(take, view.nodes, code.value, monitorOnly);
+    const attachment = {...clip, revision: view.revision, from: from / rate, to: to / rate,
+        mix: take.events.length && mixFrames / rate};
+    lastTake = {attachment, next, line};
+    reviewTake(attachment, true);
+}
+
+// A session holds one stereo mix. Older chat attachments keep only their Janet.
+function releaseTake(take = lastTake?.attachment) {
+    if (!take || take !== lastTake?.attachment) return;
+    lastTake = undefined;
+    if (prepared) request("record", scoreView.revision, -1).catch(showError);
+}
+
+function reviewTake(take, fresh = false) {
+    if (!fresh && (busy || recording)) return;
+    const current = prepared && take === lastTake?.attachment;
+    const {next, line} = current && take.revision === scoreView.revision ? lastTake : {};
+    const replay = async play => {
+        if (play && !audio) await request("audio", 1);
+        await request("replay", scoreView.revision, Number(play));
+    };
+    reviewRecording(take, {
+        apply: next && tracking() && !assistant.pending && (() => {
             if (byId("plugins").matches(":modal")) controls.show(false);
+            if (byId("chat").matches(":modal")) layout.chat(false);
             editor.apply(next);
             code.reveal(line);
-        },
-        attach(performance, summary) {
-            assistant.attachTake(view.revision, performance, summary);
+        }),
+        attach: fresh && (() => {
+            assistant.attachTake(take);
             layout.chat(true);
-        },
-        async replay(play) {
-            if (play && !audio) await request("audio", 1);
-            await request("replay", view.revision, Number(play));
-        },
-        release() { request("record", view.revision, -1).catch(showError); }
+        }),
+        replay: current && !playing && replay,
+        close(attaching) {
+            if (fresh && !attaching) releaseTake(take);
+            else if (current && take.mix && !playing) replay(false).catch(showError);
+        }
     });
 }
 
-async function action(op, entry = path.value, {file, source, restart = false} = {}) {
+function documentSaved(file, history) {
+    path.value = savedPath = file;
+    saved = code.value;
+    snapshots = history ?? versions(backend.versionStore, file, saved);
+}
+
+async function save(as) {
+    if (!ready || busy || recording) return;
+    let file = path.value;
+    path.value = savedPath;
+    if (as || !savedPath || file !== savedPath) {
+        file = await destination(file, backend.saveLabel + " As", backend.saveLabel);
+        if (!file?.trim()) return;
+    }
+    busy = true;
+    update();
+    try {
+        const same = file === savedPath;
+        let history = same ? snapshots : undefined;
+        let result = await request("save", file, code.value, ...(same ? [saved] : []));
+        if (result.conflict) {
+            const reason = same ? "changed on disk" : "already exists";
+            if (!confirm(`${file} ${reason}. Replace it?`)) return;
+            history = versions(backend.versionStore, file, result.text);
+            await history.record(result.text, {message: "Before overwrite"});
+            result = await request("save", file, code.value, result.text);
+            if (result.conflict) throw Error("The file changed again. Save a copy instead.");
+        }
+        documentSaved(result.path, history);
+        try { await snapshots.record(saved); }
+        catch (error) { showError("Saved without version history. " + error.message); }
+    } catch (error) { showError(error); }
+    finally { busy = false; update(); }
+}
+
+async function restoreTransport({seconds, loop: range, listening, audio}) {
+    if (seconds && !monitorOnly) await request("seek", seconds);
+    if (!monitorOnly && (range || loop))
+        await request("loop", range?.from ?? 0, range?.to ?? 0, Number(!!range?.enabled));
+    for (const [i, flags] of listening.entries())
+        if (flags && i < scoreView.tracks.length) await request("listen", scoreView.revision, i, flags);
+    if (!audio) await request("audio", 0);
+}
+
+async function action(op, entry = savedPath, {file, source, restart = false, restore} = {}) {
     if (!ready || busy) return;
     if (recording) {
         if (op !== "stop" && op !== "record") return;
@@ -215,22 +306,24 @@ async function action(op, entry = path.value, {file, source, restart = false} = 
         if (playing || await action("prepare")) return;
     }
     const opening = op === "open" || op === "import";
-    if (opening && dirty() && !confirm("Open another file and discard unsaved changes?")) return;
+    if (opening) path.value = savedPath;
+    if (opening && unsaved() && !confirm("Open another file and discard unsaved changes?")) return;
     busy = true;
-    showError("");
+    if (op !== "stop" && op !== "seek") showError("");
     update();
     try {
         // Prior commands may invalidate the preparation or finish a live revision.
         await queue;
         if (op === "record") return await record();
+        if (restore && playing) await request("stop");
         if (op === "play" && needsEvaluation()) op = "run";
         const evaluating = op === "run" || op === "prepare";
         const updating = evaluating && !restart && live && playing && entry === tracedPath;
-        if ((opening || evaluating || op === "save") && !entry.trim()) throw Error("Enter a score path.");
+        if ((opening || evaluating) && !entry.trim()) throw Error("Enter a score path.");
         if (evaluating || op === "play" || op === "seek") frames = [];
         if (file?.size > 8 * 1024 * 1024) throw Error("Score too large (at most 8 MiB)");
         if (file) source = new Uint8Array(await file.arrayBuffer());
-        else source ??= evaluating || op === "save" ? code.value : "";
+        else source ??= evaluating ? code.value : "";
         const result = op === "stop" && monitorOnly
             ? await request("audio", 0)
             : await request(updating ? "update" : op, entry, source);
@@ -241,7 +334,9 @@ async function action(op, entry = path.value, {file, source, restart = false} = 
             pending = undefined;
             tracedSource = source;
             tracedPath = result.path;
+            if (restore) result.listening = restore.listening;
             showScore(result);
+            if (restore) await restoreTransport(restore);
         }
         if (opening || op === "unload") {
             // Reading or importing must succeed before releasing the current document.
@@ -256,16 +351,8 @@ async function action(op, entry = path.value, {file, source, restart = false} = 
             assistant.clear();
             layout.view("code");
             code.load(result.text);
+            documentSaved(result.path);
             edited = false;
-        }
-        if (opening || op === "save") {
-            if (opening || result.path !== savedPath) snapshots = versions(backend.versionStore, result.path, code.value);
-            path.value = savedPath = result.path;
-            saved = code.value;
-            if (op === "save") {
-                try { await snapshots.record(saved); }
-                catch (error) { showError("Saved without version history. " + error.message); }
-            }
         }
     } catch (error) {
         if (op === "record" && recording) {
@@ -274,7 +361,7 @@ async function action(op, entry = path.value, {file, source, restart = false} = 
         }
         // Keep Stop available after a rejected draft. Editing it offers an update again.
         if (op === "run" || op === "prepare") edited = false;
-        showError(error);
+        showError(error, source);
         return error;
     } finally {
         busy = false;
@@ -285,12 +372,9 @@ async function action(op, entry = path.value, {file, source, restart = false} = 
 const preferences = settings(request, entry => action("open", entry), showError);
 const pickFile = files(request, entry => action("open", entry),
     (file, directory) => action("import", `${directory.replace(/\/$/, "")}/${file.name}`, {file}));
-function currentDocument() {
-    return path.value === savedPath ? snapshots : undefined;
-}
 
 const editor = {
-    preferences,
+    preferences, reviewTake, releaseTake,
     get selectedLines() { return code.selectedLines; },
     microphone: () => backend.microphone?.(),
     analyzeFrames: (...args) => backend.analyzeFrames(...args),
@@ -299,11 +383,11 @@ const editor = {
         if (pending) return {unavailable: "Wait for the pending revision."};
         if (!prepared || !tracking(source, file)) {
             if (source !== original)
-                return {loop, unavailable: "Click Listen to preview the draft first."};
+                return {loop, unavailable: "Preview the draft first."};
             if (playing) return {unavailable: "Apply the editor changes before listening."};
             if (!file.trim() || !source.trim()) return {unavailable: "Open a score first."};
             return {prepare: async () => {
-                if (busy || playing || code.value !== source || path.value !== file)
+                if (busy || playing || code.value !== source || savedPath !== file)
                     throw Error("The score or playback changed. Ask again.");
                 const error = await action("prepare", file, {source});
                 if (error) throw error;
@@ -328,7 +412,7 @@ const editor = {
             const take = action => request("capture", view.revision, String(from), String(to), action, first, second);
             const deadline = performance.now() + (to ? 2000 * (to - from) : 16000) + 5000;
             signal.throwIfAborted();
-            if (busy || view !== scoreView || !tracking(source, file) || code.value !== original || path.value !== file || playing !== context.playing ||
+            if (busy || view !== scoreView || !tracking(source, file) || code.value !== original || savedPath !== file || playing !== context.playing ||
                 (!playing && seconds !== context.time))
                 throw Error("The score or playback changed. Ask again.");
             if (context.rewind) {
@@ -359,17 +443,19 @@ const editor = {
         return context;
     },
     audition(source, before) {
-        const restart = !before.playing || !before.live || before.activePath !== path.value;
-        return action("run", path.value, {source, restart});
+        const restart = !before.playing || !before.live || before.activePath !== savedPath;
+        return action("run", savedPath, {source, restart});
     },
     restore(before) {
-        if (!playing || !before.playing || !before.active) return action("unload");
+        if (!before.active) return action("unload");
+        if (!before.playing || !playing)
+            return action("prepare", before.activePath, {source: before.active, restore: before});
         if (pending) return action("run", before.activePath, {source: before.active, restart: true});
         if (tracedSource !== before.active || tracedPath !== before.activePath)
             return action("run", before.activePath, {source: before.active, restart: !before.live});
     },
     async keep(source, before, message) {
-        const document = currentDocument();
+        const document = snapshots;
         if (!document) throw Error("Save the score before accepting an edit.");
         let row;
         busy = true;
@@ -394,12 +480,12 @@ const editor = {
 const assistant = chat(editor);
 const past = history(editor);
 
-function showSound(id, params) {
+function showSound(id, params, revert) {
     const view = scoreView, node = view.nodes[id];
     const target = pluginTarget(view, id, tracedPath);
     const current = () => view === scoreView && tracking() && !busy && !pending && !recording && !assistant.pending;
     soundDialog(node, params, {
-        nodes: view.nodes, listed: preferences.listed(node), source: current() && code.value, path: path.value,
+        nodes: view.nodes, listed: preferences.listed(node), source: current() && code.value, path: savedPath, revert,
         apply(source) {
             if (!current()) return showError("The score changed. Open the sound again.");
             if (byId("plugins").matches(":modal")) controls.show(false);
@@ -424,9 +510,10 @@ const projection = timeline(request, origins => {
     node(id, path) { controls?.node(id, path); }
 }, time => action("seek", time), showError);
 
-byId("save").onclick = () => action("save");
-byId("show-history").onclick = () => past.show(currentDocument());
+byId("save").onclick = event => save(event.shiftKey);
+byId("show-history").onclick = () => past.show(snapshots);
 byId("play").onclick = () => action(transportAction());
+byId("prepare").onclick = () => action("prepare");
 byId("record").onclick = () => action("record");
 byId("rewind").onclick = () => action("seek", 0);
 byId("time").onkeydown = event => {
@@ -441,7 +528,7 @@ byId("time").onkeydown = event => {
     }
 };
 byId("time").onblur = () => { byId("time").value = seconds.toFixed(2); };
-byId("open").onclick = () => pickFile(path.value, backend.canUpload);
+byId("open").onclick = () => pickFile(savedPath, backend.canUpload);
 for (const button of document.querySelectorAll("[data-close]")) button.onclick = () => button.closest("dialog").close();
 views.addEventListener("change", () => controls?.show(views.checked));
 window.addEventListener("pagehide", () => { assistant.clear(); code.destroy(); controls?.dispose(); backend?.close?.().catch(showError); });
@@ -450,11 +537,15 @@ window.addEventListener("close-request", () => {
     window.onbeforeunload = null;
     request("close").catch(error => { window.onbeforeunload = beforeUnload; showError(error); });
 });
-path.addEventListener("input", edit);
+
 path.addEventListener("keydown", event => {
     if (event.key === "Enter" && !event.ctrlKey && !event.metaKey) {
         event.preventDefault();
-        action("open");
+        action("open", path.value);
+    } else if (event.key === "Escape") {
+        event.preventDefault();
+        path.value = savedPath;
+        path.blur();
     }
 });
 function shortcut(event) {
@@ -466,7 +557,10 @@ function shortcut(event) {
     if (event.key === "Escape" && (playing || (audio && monitorOnly))) op = "stop";
     if (op) {
         event.preventDefault();
-        if (!event.repeat) action(op);
+        if (!event.repeat) {
+            if (op === "save") save(event.shiftKey);
+            else action(op);
+        }
     }
 }
 document.addEventListener("keydown", shortcut);
@@ -507,10 +601,8 @@ export async function startEditor(adapter) {
         ready = true;
         const result = await request("open").catch(showError);
         if (result) {
-            path.value = savedPath = result.path;
             code.load(result.text);
-            saved = code.value;
-            snapshots = versions(backend.versionStore, result.path, saved);
+            documentSaved(result.path);
         }
         // A served native engine can outlive this page. Its source buffer belongs
         // to the previous page, so restore the view without claiming source tracking.

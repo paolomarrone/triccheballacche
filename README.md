@@ -172,15 +172,17 @@ Function documentation is in [lib/daw.janet](lib/daw.janet),
 
 ## Editor
 
-Open with the folder icon, enter a path and press Enter, or choose an example.
-Save writes to disk on native; web Download saves a copy and updates session
-files. A web reload restores published files.
+Open with the folder icon, type a path and press Enter, or choose an example.
+Esc cancels a path edit. Ctrl/Command+S saves the current file. Add Shift for
+**Save As**. Saving with an edited path also opens **Save As**. On desktop,
+confirmed replacements keep the previous text in History. In the browser,
+**Download** saves a copy and updates session files. Reload restores published files.
 
 | Control | Behavior |
 | --- | --- |
 | ▶ / ↻ / ■ · Ctrl/Command+Space | Play from rest, apply edits during playback, or stop. Esc stops even with unapplied edits. Stopping a timeline holds position and keeps MIDI and effect tails active. |
 | ● | Record incoming MIDI and manual plugin edits. Press again or stop to review the take. An active A–B loop records one full pass. |
-| Ctrl/Command+Enter | Evaluate the code and its imports while keeping the transport stopped or playing. |
+| Ctrl/Command+Enter | Evaluate without starting playback. **Load plugins** does this in the empty plugin panel. |
 | Desktop window | Drag the grip beside Examples to move the window. Double-click to maximize or restore. |
 | Chat | Drag the left edge or use the arrow keys to resize. Double-click the edge to reset its width. |
 | Ruler / time field | Click or enter seconds to seek. Seeking resets effects, restores controls and disables the loop if you leave its range. |
@@ -218,8 +220,9 @@ The CodeJar editor provides Janet highlighting, indentation, paired brackets and
 undo/redo. Known limits: whole-document paste can append a newline, and delayed
 highlighting can reclaim focus immediately after typing.
 
-Seeking or reevaluating can reset manual edits. **Apply to score** makes one
-undoable edit. Save separately. **Sound** shows the plugin reference and input
+An amber **{}** marks temporary input changes. **Revert** resets them in the
+open controls. **Apply to score** makes one undoable edit. Save separately.
+Seeking or reevaluating can reset manual edits. **Sound** shows the plugin reference and input
 settings, with automated inputs at their initial values. Use presets for private
 plugin state.
 
@@ -236,7 +239,9 @@ Restart after rebuilding a loaded native plugin.
 
 ### History
 
-The clock beside the path opens History. Click a version to compare or listen.
+The clock beside the path opens History. Click a version to compare or preview.
+Leaving a preview started from rest restores the prepared score, position,
+A–B and track mutes/solos. Rebuilding the graph resets plugin instances and MIDI bindings.
 Double-click or choose **Load** to make it current and keep browsing. Close
 History and undo once to return to your draft. Loading leaves the file and
 history untouched. Edit an earlier version and save to start a branch.
@@ -255,7 +260,7 @@ Choose a provider in Settings → Chat. Each request includes the score, selecte
 line numbers and up to six recent exchanges with that account or endpoint.
 While tracking, chat also receives the playhead time, any A–B range and changes
 to visible plugin inputs without automation. Ask it to use the current setup, or
-choose **{} → Use in chat** on one or more plugins to attach their settings to
+choose **{} → Attach to chat** on one or more plugins to attach their settings to
 the next message. Attachments keep their values even if you move a knob later.
 Only **Send** shares them. No audio is included unless requested separately.
 With Loop on, “this part” refers to that range. Models with tool support can
@@ -308,7 +313,7 @@ Replay clips and individual outputs in the conversation. Playback stays
 local. **Clear**, opening a score or reloading releases the recordings.
 
 Ask for revisions before **Keep**. Each request works from the latest draft.
-Review **Diff** before **Listen**, which executes the proposed Janet code with
+Review **Diff** before **Preview**, which executes the proposed Janet code with
 the same permissions as your score. Compatible live edits switch on the grid.
 Stop first to change the graph. **Original** switches back, **Discard** drops the
 proposal and **Keep** makes one undoable edit. Save separately.
@@ -326,10 +331,11 @@ press ● and play. Move a plugin control to record automation. Without a timeli
 recording starts a new one. During playback with A–B enabled, recording waits
 for the next A and ends at B.
 
-**Listen** replays the local stereo mix without moving the playhead or sending
-MIDI. The preview holds up to 128 MiB (about 5 min 49 s at 48 kHz).
-**Use in chat** attaches the take as Janet to the next message. Only **Send**
-shares it. The preview audio stays local.
+**Replay** plays the last take’s local stereo mix without moving the playhead
+or sending MIDI. The mix holds up to 128 MiB (about 5 min 49 s at 48 kHz).
+**Attach to chat** adds the take as Janet. Only **Send** shares it.
+Click the attachment to reopen it. After another recording or a score change,
+the Janet remains available in the conversation.
 
 **Apply to score** inserts one undoable block before a unique top-level
 `daw/end` or `daw/score`. **Copy** also works with custom score builders.

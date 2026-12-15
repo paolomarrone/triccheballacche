@@ -91,7 +91,7 @@ try {
             };
             const host = plugins(request, {}, error => { if (error) throw error; }, visible => { document.querySelector('#plugins').hidden = !visible; });
             host.status(true, false);
-            host.score({revision: 1, nodes: [{name: 'Synth', inputs: [], product}, {inputs: [0]}], tracks: [[0, 1]]});
+            host.score({revision: 1, nodes: [{name: 'Synth', inputs: [], initial: [...values], automation: [], product}, {inputs: [0]}], tracks: [[0, 1]]});
             host.show(true);
             await new Promise(requestAnimationFrame);
             const root = document.querySelector('.plugin-body > div').shadowRoot;
@@ -221,7 +221,7 @@ try {
                 return {controls: ids.map(id => ({values: [(id + 1) / 10], messages: []}))};
             }, {}, error => failures.push(error.message), () => {});
             host.status(true, false);
-            host.score({revision: 1, nodes: [0, 1, 2].map(id => ({name: 'Plugin ' + id, product, inputs: id ? [id - 1] : []}))
+            host.score({revision: 1, nodes: [0, 1, 2].map(id => ({name: 'Plugin ' + id, product, initial: [0], automation: [], inputs: id ? [id - 1] : []}))
                 .concat({inputs: [2]}), tracks: [[0, 3, 1, 2]]});
             host.show(true);
             for (const details of document.querySelectorAll('.plugin')) details.open = true;
