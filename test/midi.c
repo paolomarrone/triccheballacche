@@ -26,6 +26,69 @@ static void buffers(void) {
 	assert(!midi_pop(q, &out));
 	free(q);
 }
+static void recording(unsigned rate) {
+	Session s = {.sample_rate = rate};
+	Output out;
+	const char *source = "(def k (daw/midi :keys)) (def p (daw/plugin :voice \"build/test/fixture.perone\"))"
+	                     "(daw/midi-through k p) (daw/output (daw/track p))"
+	                     "(daw/note (daw/node :keys) 0.001 0.01 60) (daw/param (daw/node :voice) 0.001 :gain 0.1)"
+	                     "(daw/end 0.1)";
+	assert(!prepare_session(&s, &out, "test/midi.janet", source, NULL, NULL));
+	Recorder *r = &s.recorder;
+	float audio[512];
+	size_t n = 23;
+	assert(!session_loop(&s, 32, 160, 0) && !session_play(&s, audio, &n));
+	assert(s.time == 55 && !record_arm(r));
+	// Arm mid-loop. Ignore the rest of the pass and finish exactly at B,
+	// even when the last callback continues well into the next pass.
+	assert(!session_midi(&s, 0, (uint8_t[]){0x90, 62, 90}, 3));
+	n = 105;
+	assert(!session_play(&s, audio, &n) && record_waiting(r));
+	assert(!session_midi(&s, 0, (uint8_t[]){0x93, 60, 111}, 3));
+	assert(!session_midi(&s, 0, (uint8_t[]){0xf8}, 1));
+	assert(!session_midi(&s, 0, (uint8_t[]){0xf0, 0x7d, 1, 0xf7}, 4));
+	edit_dsp(s.nodes[1].dsp[0].dsp, 2, 1);
+	edit_dsp(s.nodes[1].dsp[0].dsp, 2, 3);
+	n = 49;
+	assert(!session_play(&s, audio, &n) && !record_waiting(r) && !record_ready(r));
+	assert(!session_midi(&s, 0, (uint8_t[]){0xc3, 5}, 2));
+	assert(!session_midi(&s, 0, (uint8_t[]){0x83, 60, 0}, 3));
+	n = 182;
+	assert(!session_play(&s, audio, &n) && record_ready(r));
+	const InputLog *log = record_finish(r, 0);
+	assert(log && log->count == 4 && log->from == 32 && log->to == 160);
+	const InputEvent *e = log->events;
+	assert(e[0].frame == 32 && e[0].node == 0 && !memcmp(e[0].midi, (uint8_t[]){0x93, 60, 111}, 3));
+	assert(e[1].frame == 32 && e[1].node == 1 && e[1].parameter == 2 && e[1].value == 3);
+	assert(e[2].frame == 81 && e[2].midi[0] == 0xc3 && e[2].midi[1] == 5);
+	assert(e[3].frame == 81 && e[3].midi[0] == 0x83);
+	assert(!record_arm(r) && record_finish(r, 0)->count == 0);
+	// The last slider movement can still be queued when the user presses Stop.
+	assert(!session_loop(&s, 0, 0, 0));
+	assert(!record_arm(r) && !session_render(&s, audio, 16));
+	edit_dsp(s.nodes[1].dsp[0].dsp, 2, 2);
+	assert(!record_finish(r, 1));
+	assert(!session_render(&s, audio, 16) && record_ready(r));
+	log = record_finish(r, 1);
+	assert(log && log->count == 1 && log->events[0].value == 2);
+	// A stop racing the callback must not expose partially written events.
+	assert(!record_arm(r));
+	InputLog *writer = record_begin(r, 10, 1);
+	assert(writer && !record_finish(r, 0));
+	record_edit(writer, 1, .5);
+	record_end(r, 26, 0);
+	assert(record_ready(r) && record_finish(r, 0)->count == 1);
+	assert(!record_arm(r));
+	writer = record_begin(r, 40, 1);
+	for (int i = 0; i <= RECORD_LIMIT; ++i)
+		record_edit(writer, 1, .4);
+	record_end(r, 80, 0);
+	assert(record_ready(r));
+	log = record_finish(r, 0);
+	assert(log->full && log->count == RECORD_LIMIT);
+	session_free(&s);
+}
+
 static void streams(void) {
 	Session s = {.sample_rate = 48000};
 	Output output;
@@ -347,6 +410,8 @@ static void branches(void) {
 	session_free(&s);
 }
 int main(void) {
+	recording(44100);
+	recording(48000);
 	buffers();
 	monitoring();
 	shared_key();

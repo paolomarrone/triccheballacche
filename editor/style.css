@@ -205,10 +205,15 @@ dialog h3 { margin: 0 0 8px; font-size: 12px; font-weight: 600; }
 .changes .add { background: light-dark(#e2f5e5, #173923); }
 .changes .remove { background: light-dark(#ffe9e6, #49201e); }
 #sound-dialog { width: min(540px, calc(100vw - 24px)); }
-#sound-dialog > :not(header) { margin: 10px; }
-#sound-dialog small:not(:empty) { display: block; color: var(--muted); }
+#record svg { fill: light-dark(#b7211b, #ff716a); stroke: none; }
+#transport #record[aria-pressed=true] { background: #b7211b; }
+#record[aria-pressed=true] svg { fill: white; }
+:is(#take-dialog, #sound-dialog) > :not(header) { margin: 10px; }
+:is(#take-dialog, #sound-dialog) small:not(:empty) { display: block; color: var(--muted); }
+#take-code { max-height: 55dvh; }
+#take-note:empty { display: none; }
 #sound-copy { margin-left: auto; }
-#sound-code { padding: 8px; border: 1px solid var(--border); border-radius: 3px; }
+#take-code, #sound-code { padding: 8px; border: 1px solid var(--border); border-radius: 3px; }
 #chat-error { max-height: 20%; overflow: auto; }
 #history { width: min(400px, calc(100vw - 12px)); height: calc(var(--app-height, 100dvh) - 12px); margin-right: 6px; }
 #history::backdrop { background: #0003; }

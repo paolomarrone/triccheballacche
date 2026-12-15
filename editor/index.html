@@ -10,6 +10,7 @@
 <div id="toolbar">
     <nav id="transport" aria-label="Playback and views">
         <button id="play" class="icon" title="Play · Ctrl+Space" aria-label="Play" disabled>▶</button>
+        <button id="record" class="icon" title="Record MIDI and automation" aria-label="Record MIDI and automation" aria-pressed="false" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7"/></svg></button>
         <button id="rewind" class="icon" title="Return to start · Home in the timeline" aria-label="Return to start" disabled>|◀</button>
         <button id="view-code" class="compact-view" aria-controls="sheet" aria-pressed="true">Code</button>
         <button id="view-score" class="compact-view" aria-controls="timeline" aria-pressed="false">Score</button>
@@ -112,6 +113,18 @@
     <input id="time" type="number" min="0" step="any" value="0.00" aria-label="Position in seconds" title="Position in seconds · Enter to seek" disabled><span>s</span>
     <span id="position" title="Line:column">1:1</span>
 </footer>
+<dialog id="take-dialog" aria-labelledby="take-summary">
+    <header>
+        <h2 id="take-summary"></h2>
+        <button class="icon" data-close aria-label="Discard take">×</button>
+    </header>
+    <div class="settings-actions">
+        <button id="take-copy">Copy</button>
+        <button id="take-apply">Apply to score</button>
+    </div>
+    <small id="take-note" role="status"></small>
+    <pre id="take-code" class="changes"></pre>
+</dialog>
 <dialog id="sound-dialog" aria-labelledby="sound-title">
     <header>
         <h2 id="sound-title"></h2>

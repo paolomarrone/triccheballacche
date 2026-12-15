@@ -610,9 +610,12 @@ int main(int argc, char **argv) {
 	int connected = 0;
 	while (!stopped && webui_wait_async()) {
 		int visible = webui_is_shown(window);
-		if (!serve && connected && !visible)
-			break;
-		connected |= visible;
+		if (connected && !visible) {
+			if (!serve)
+				break;
+			record_finish(&editor.session.recorder, 0);
+		}
+		connected = visible;
 		mutex_lock(&mutex);
 		webui_event_t *event = pending;
 		mutex_unlock(&mutex);

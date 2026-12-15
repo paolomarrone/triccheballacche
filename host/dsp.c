@@ -183,7 +183,7 @@ int state_dsp(DSP *dsp, State *state, int write) {
 		return STATE_UNSUPPORTED;
 	if (!state || state->length > STATE_LIMIT || (state->length && !state->data))
 		return -1;
-	sync_dsp(dsp, NULL);
+	sync_dsp(dsp, NULL, NULL);
 	State buffer = write ? (State){0} : *state;
 	buffer.position = 0;
 	int result = dsp->ops->state(dsp, &buffer, write);
@@ -206,7 +206,7 @@ int process_dsp(DSP *dsp, const float **inputs, float **outputs, size_t frames, 
 	return result || dsp->midi_output.failed ? -1 : 0;
 }
 
-void sync_dsp(DSP *dsp, DSP *paired) {
+void sync_dsp(DSP *dsp, DSP *paired, InputLog *log) {
 	if (!dsp)
 		return;
 	if (!atomic_exchange(&dsp->pending, 0))
@@ -219,6 +219,8 @@ void sync_dsp(DSP *dsp, DSP *paired) {
 		set_dsp(dsp, i, value);
 		if (paired)
 			set_dsp(paired, i, value);
+		if (log)
+			record_edit(log, i, value);
 		// A newer UI request must stay pending, including one arriving during set_parameter.
 		atomic_store(&dsp->applied[i], request);
 	}

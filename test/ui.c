@@ -144,7 +144,7 @@ static void test_view(const char *bundle, int tibia) {
 	DSP *dsp = node->dsp[0].dsp;
 	assert(!read_dsp(dsp, 0, &value));
 	assert(atomic_load(&dsp->values[0]) == config.parameters[0].value); // The UI has not called the DSP.
-	sync_dsp(dsp, node->dsp[1].dsp);
+	sync_dsp(dsp, node->dsp[1].dsp, NULL);
 	render_plugin(node->dsp, after, input, BLOCK, NULL, NULL);
 	render_plugin(node->dsp + 1, right, input, BLOCK, NULL, NULL);
 	assert(!memcmp(after, right, sizeof(after)));
@@ -159,7 +159,7 @@ static void test_view(const char *bundle, int tibia) {
 	ui->callbacks.set_parameter(ui, 0, config.parameters[0].value);
 	render_plugin(node->dsp + 1, right, input, BLOCK, NULL, NULL);
 	assert(!memcmp(after, right, sizeof(after)) && !read_dsp(dsp, 0, &value));
-	sync_dsp(dsp, node->dsp[1].dsp);
+	sync_dsp(dsp, node->dsp[1].dsp, NULL);
 	assert(atomic_load(&dsp->values[0]) == config.parameters[0].value);
 	assert(atomic_load(&node->dsp[1].dsp->values[0]) == config.parameters[0].value);
 	pump(ui);
@@ -181,7 +181,7 @@ static void test_view(const char *bundle, int tibia) {
 		mouse(ui, ButtonPress, 510, 438);
 		mouse(ui, ButtonRelease, 510, 438);
 		assert(atomic_load(&dsp->to_dsp.write) - atomic_load(&dsp->to_dsp.read) == 1);
-		sync_dsp(dsp, node->dsp[1].dsp);
+		sync_dsp(dsp, node->dsp[1].dsp, NULL);
 		render_plugin(node->dsp, after, input, BLOCK, NULL, NULL);
 		// The GUI's reset message reaches the DSP, whose reply starts counting again.
 		char data[MAX_MESSAGE + 1];

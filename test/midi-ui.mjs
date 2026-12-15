@@ -96,6 +96,37 @@ Object.defineProperty(navigator, "requestMIDIAccess", {value: async () => ({
                 await evaluate('window.midiBroken = false');
                 await click("#play");
                 await wait('document.querySelector("#state").textContent.startsWith("Playing")');
+                await click("#play");
+                await wait('document.querySelector("#state").textContent === "Ready"');
+                const original = await evaluate('document.querySelector("#code").textContent');
+                await evaluate('midiBackend.command("loop", 0.2, 1.2, 1)');
+                await wait('document.querySelector("#loop").checked');
+                await click("#record");
+                await wait('document.querySelector("#state").textContent === "Recording"');
+                assert(await evaluate('document.querySelector("#loop").disabled && document.querySelector("#time").disabled'));
+                await evaluate('midiInput.onmidimessage({data: new Uint8Array([0x94, 58, 105])})');
+                await wait('document.querySelector("#take-dialog").open');
+                const take = await evaluate('document.querySelector("#take-code").textContent');
+                const note = take.match(/daw\/note node ([\d.]+) ([\d.]+) 58 105 4/);
+                assert(note && Number(note[1]) >= .2 && Math.abs(+note[1] + +note[2] - 1.2) < .00001, take);
+                await click("#take-apply");
+                const applied = await evaluate('document.querySelector("#code").textContent');
+                assert(applied.includes(take + "\n\n(daw/score"));
+                await key("Enter", "Enter", 2);
+                await wait('document.querySelector("#timeline").dataset.revision === "2"');
+                await evaluate(`(async () => {
+                    const {controlRevision} = await midiBackend.command("status");
+                    await midiBackend.command("midi-connect", controlRevision, "output:synth", 0);
+                    midiSent.length = 0;
+                })()`);
+                await click("#play");
+                await wait('document.querySelector("#state").textContent.startsWith("Playing")');
+                await wait('midiSent.some(p => p.data[0] === 0x94 && p.data[1] === 58)');
+                await click("#play");
+                await wait('document.querySelector("#state").textContent === "Ready"');
+                await click("#code");
+                await key("z", "KeyZ", 2);
+                assert.equal(await evaluate('document.querySelector("#code").textContent'), original);
             }
             // A bare graph prepares and exposes plugins without a fake duration, on both backends.
             const graph = '(def keys (daw/midi :keys)) (def synth (daw/plugin :synth "build/test/fixture.perone" {:gain 0.01})) (daw/midi-through keys synth) (daw/midi-output keys) (daw/output (daw/track synth))';
@@ -119,6 +150,40 @@ Object.defineProperty(navigator, "requestMIDIAccess", {value: async () => ({
                 await set('.midi-device select', "0");
                 await wait('!document.querySelector(".midi-device select").disabled');
             }
+            await click('#settings-dialog [data-close]');
+            await click("#record");
+            await wait('document.querySelector("#state").textContent === "Recording"');
+            if (mode === "web") {
+                await evaluate('midiInput.onmidimessage({data: new Uint8Array([0x92, 48, 101])})');
+                await evaluate('midiInput.onmidimessage({data: new Uint8Array([0xb2, 1, 81])})');
+            }
+            const input = `document.querySelector('.plugin[data-node="1"] .plugin-body > div:not([inert])')?.shadowRoot?.querySelectorAll("input")[1]`;
+            await evaluate(`document.querySelector('.plugin[data-node="1"]').open = true`);
+            await wait(`Boolean(${input})`);
+            const move = value => `const e = ${input}; e.value = ${value}; e.dispatchEvent(new Event("input")); e.dispatchEvent(new Event("change"));`;
+            for (const value of [1, 0]) {
+                await evaluate(`(() => {${move(value)}})()`);
+                await new Promise(resolve => setTimeout(resolve, 75));
+            }
+            // Stop in the same turn as the last edit, before the next audio callback.
+            await evaluate(`(() => {${move(1)} document.querySelector("#record").click();})()`);
+            await wait('document.querySelector("#take-dialog").open');
+            const take = await evaluate('document.querySelector("#take-code").textContent');
+            assert.match(take, /daw\/node :synth/);
+            assert.match(take, /daw\/param node t :mode v/);
+            assert.match(take, /\[[\d.]+ 3\]\s+\[[\d.]+ 0\]\s+\[[\d.]+ 3\]/);
+            assert.match(take, /daw\/end /);
+            if (mode === "web") {
+                assert.match(take, /daw\/node :keys/);
+                assert.match(take, /48 101 2\)/);
+                assert.match(take, /\[178 1 81\]/);
+            }
+            await click("#take-apply");
+            assert.equal(await evaluate('document.querySelector("#code").textContent'), graph + "\n\n" + take + "\n");
+            await key("Enter", "Enter", 2);
+            await wait('document.querySelector("#state").textContent === "Ready"');
+            assert.equal(await evaluate('document.querySelector("#errors").textContent'), "");
+            await click("#settings");
             await click("#settings-audio-tab");
             await click("#settings-audio-engine");
             await wait('!document.querySelector("#audio-rate").disabled');

@@ -9,6 +9,7 @@ import {audioOutputs, pluginTarget, scoreExcerpt} from "./reference.js";
 import {versions} from "./versions.js";
 import {history} from "./history.js";
 import {dictionary, soundDialog} from "./sound.js";
+import {reviewRecording} from "./record.js";
 
 const byId = id => document.getElementById(id);
 const path = byId("path"), views = byId("views"), errors = byId("errors");
@@ -17,6 +18,7 @@ let backend, controls, ready = false, busy = false, playing = false, prepared = 
 let live = false, audio = false, monitorOnly = false, edited = false, pending, loop;
 let scoreView, frames = [], partial = false, tracedSource, tracedPath, seconds = 0;
 let snapshots;
+let recording, recordWaiting = false;
 const layout = workspace(() => controls?.show(false));
 
 function tracking(source = code.value, file = path.value) {
@@ -33,6 +35,7 @@ function edit() {
 }
 
 function transportAction() {
+    if (recording) return "stop";
     if (!playing && !(monitorOnly && audio)) return "play";
     if (edited && !pending && needsEvaluation()) return "prepare";
     return "stop";
@@ -40,6 +43,10 @@ function transportAction() {
 
 function dirty() {
     return code.value !== saved;
+}
+
+function unsaved() {
+    return dirty() || recording || (byId("take-dialog").open && !byId("take-code").hidden);
 }
 
 function text(id, value) {
@@ -52,11 +59,12 @@ function cursor() {
 }
 
 function update() {
-    preferences.status(ready && !busy, {audio, prepared});
+    const enabled = ready && !busy && !recording;
+    preferences.status(enabled, {audio, prepared});
     const tracked = tracking();
     const state = {
         path: path.value, source: code.value, active: prepared ? tracedSource : undefined, activePath: tracedPath,
-        enabled: ready && !busy, pending: !!pending, playing, live,
+        enabled, pending: !!pending, playing, live,
         canCapture: prepared && !pending && !monitorOnly && scoreView?.output >= 0,
         loop: loop?.enabled ? loop : undefined
     };
@@ -64,20 +72,27 @@ function update() {
     const preview = chatPreview || historyPreview;
     byId("show-history").disabled = !state.enabled || state.pending || assistant.pending || !currentDocument();
     controls?.status(prepared, busy);
-    projection.status({prepared, busy, loop, monitorOnly, queued: !!pending});
-    for (const id of ["open", "save", "play", "views", "show-chat"]) byId(id).disabled = !ready || busy;
+    projection.status({prepared, busy: busy || !!recording, loop, monitorOnly, queued: !!pending});
+    for (const id of ["open", "save", "show-chat"]) byId(id).disabled = !enabled;
+    byId("play").disabled = byId("views").disabled = !ready || busy;
+    const record = byId("record");
+    record.disabled = !ready || busy || !!pending || assistant.pending || (!recording && playing && !tracked);
+    record.setAttribute("aria-pressed", !!recording);
+    record.title = recording ? "Finish recording" : "Record MIDI and automation";
+    record.setAttribute("aria-label", record.title);
     const play = byId("play"), op = transportAction();
     let label = "Play";
-    if (op === "stop") label = monitorOnly ? "Stop monitoring" : "Stop";
+    if (op === "stop") label = monitorOnly && !recording ? "Stop monitoring" : "Stop";
     if (op === "prepare") label = monitorOnly ? "Update graph" : live && path.value === tracedPath ? "Update live score" : "Restart with changes";
     play.setAttribute("aria-label", label);
     play.title = label + " · Ctrl+Space" + (op !== "play" ? " · Esc to stop" : "");
     text("play", op === "play" ? "▶" : op === "prepare" ? "↻" : "■");
-    byId("rewind").disabled = byId("time").disabled = !ready || busy || !prepared;
-    path.disabled = !ready || busy;
-    code.readOnly(!ready || busy);
+    byId("rewind").disabled = byId("time").disabled = !enabled || !prepared;
+    path.disabled = !enabled;
+    code.readOnly(!enabled);
     text("modified", dirty() ? "●" : "");
-    text("state", !ready ? "Connecting…" : busy ? "Please wait…" : !audio ? "Audio off" : !playing ? (monitorOnly ? "Monitoring" : "Ready") :
+    text("state", !ready ? "Connecting…" : busy ? "Please wait…" : recording ? (recordWaiting ? "Waiting for A" : "Recording") :
+        !audio ? "Audio off" : !playing ? (monitorOnly ? "Monitoring" : "Ready") :
         pending ? "Playing · revision queued" : preview ? "Playing · preview" :
         tracked ? `Playing${partial ? " · partial origins" : ""}` : "Playing · tracking paused");
     cursor();
@@ -129,6 +144,7 @@ function request(op, ...args) {
             if (document.activeElement !== byId("time")) byId("time").value = seconds.toFixed(2);
         }
         if (op === "status") {
+            recordWaiting = response.recordWaiting && loop?.enabled;
             if (response.nativeOpen) controls?.windows(response.nativeOpen);
             frames = response.revision === scoreView?.revision ? response.frames || [] : [];
             partial = response.truncated;
@@ -145,8 +161,48 @@ function request(op, ...args) {
     return result;
 }
 
+async function record() {
+    if (!recording) {
+        if (!prepared || !tracking() || pending || assistant.pending) throw Error("Prepare the current score before recording.");
+        await controls.flush();
+        if (!audio) await request("audio", 1);
+        if (!playing && loop?.enabled && seconds > loop.from && seconds < loop.to) await request("seek", loop.from);
+        await request("record", scoreView.revision, 1);
+        recording = scoreView;
+        recordWaiting = playing && loop?.enabled;
+        if (!playing && !monitorOnly) await request("play");
+        return;
+    }
+
+    const view = recording;
+    await controls.flush();
+    let take;
+    const deadline = performance.now() + 2000;
+    for (;;) {
+        const drain = audio && (playing || monitorOnly) && performance.now() < deadline;
+        ({take} = await request("record", view.revision, 2, Number(drain)));
+        if (take) break;
+        if (performance.now() > deadline) throw Error("The audio engine did not finish recording.");
+        await new Promise(resolve => setTimeout(resolve, 10));
+    }
+    recording = undefined;
+    if (playing) await request("stop").catch(showError);
+    const source = code.value;
+    reviewRecording(take, view.nodes, source, monitorOnly, (next, line) => {
+        if (byId("plugins").matches(":modal")) controls.show(false);
+        editor.apply(next);
+        code.reveal(line);
+    });
+}
+
 async function action(op, entry = path.value, {file, source, restart = false} = {}) {
     if (!ready || busy) return;
+    if (recording) {
+        if (op !== "stop" && op !== "record") return;
+        op = "record";
+    } else if (op === "record" && needsEvaluation()) {
+        if (playing || await action("prepare")) return;
+    }
     const opening = op === "open" || op === "import";
     if (opening && dirty() && !confirm("Open another file and discard unsaved changes?")) return;
     busy = true;
@@ -155,6 +211,7 @@ async function action(op, entry = path.value, {file, source, restart = false} = 
     try {
         // Prior commands may invalidate the preparation or finish a live revision.
         await queue;
+        if (op === "record") return await record();
         if (op === "play" && needsEvaluation()) op = "run";
         const evaluating = op === "run" || op === "prepare";
         const updating = evaluating && !restart && live && playing && entry === tracedPath;
@@ -200,6 +257,10 @@ async function action(op, entry = path.value, {file, source, restart = false} = 
             }
         }
     } catch (error) {
+        if (op === "record" && recording) {
+            await request("record", recording.revision, -1).catch(() => {});
+            recording = undefined;
+        }
         // Keep Stop available after a rejected draft. Editing it offers an update again.
         if (op === "run" || op === "prepare") edited = false;
         showError(error);
@@ -325,7 +386,7 @@ const past = history(editor);
 function showSound(id, params) {
     const view = scoreView, node = view.nodes[id];
     const target = pluginTarget(view, id, tracedPath);
-    const current = () => view === scoreView && tracking() && !busy && !pending && !assistant.pending;
+    const current = () => view === scoreView && tracking() && !busy && !pending && !recording && !assistant.pending;
     soundDialog(node, params, {
         nodes: view.nodes, listed: preferences.listed(node), source: current() && code.value, path: path.value,
         apply(source) {
@@ -355,6 +416,7 @@ const projection = timeline(request, origins => {
 byId("save").onclick = () => action("save");
 byId("show-history").onclick = () => past.show(currentDocument());
 byId("play").onclick = () => action(transportAction());
+byId("record").onclick = () => action("record");
 byId("rewind").onclick = () => action("seek", 0);
 byId("time").onkeydown = event => {
     if (event.key === "Enter" && !event.ctrlKey && !event.metaKey) {
@@ -373,7 +435,7 @@ for (const button of document.querySelectorAll("[data-close]")) button.onclick =
 views.addEventListener("change", () => controls?.show(views.checked));
 window.addEventListener("pagehide", () => { assistant.clear(); code.destroy(); controls?.dispose(); backend?.close?.().catch(showError); });
 window.addEventListener("close-request", () => {
-    if (dirty() && !confirm("Close and discard unsaved changes?")) return;
+    if (unsaved() && !confirm("Close and discard unsaved changes?")) return;
     window.onbeforeunload = null;
     request("close").catch(error => { window.onbeforeunload = beforeUnload; showError(error); });
 });
@@ -400,7 +462,7 @@ document.addEventListener("keydown", shortcut);
 
 // Cancelling a close must preserve the unsaved buffer and its backend.
 function beforeUnload(event) {
-    if (dirty()) {
+    if (unsaved()) {
         event.preventDefault();
         event.returnValue = "";
     }
@@ -409,10 +471,14 @@ function beforeUnload(event) {
 async function poll() {
     if (ready && !busy) {
         try {
-            await request("status");
+            const status = await request("status");
+            if (recording && (status.recordReady || !audio || (!monitorOnly && !playing))) await action("record");
             await controls.poll();
         }
-        catch (error) { showError(error); }
+        catch (error) {
+            if (recording && !audio) await action("record");
+            showError(error);
+        }
     }
     setTimeout(poll, 50);
 }

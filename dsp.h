@@ -4,6 +4,7 @@
 #include <stdint.h>
 #include "state.h"
 #include "midi.h"
+#include "record.h"
 
 enum { MAX_PARAMS = 65536, MAX_INPUTS = 8 };
 enum { PLUGIN_PERONE, PLUGIN_CLAP, PLUGIN_LV2, PLUGIN_VST3, PLUGIN_FORMATS };
@@ -52,7 +53,7 @@ void midi_dsp(DSP *dsp, size_t bus, const uint8_t *message, size_t size);
 // Last process call, borrowed until the next one; NULL for formats without MIDI output.
 const MidiBuffer *midi_output_dsp(DSP *dsp);
 // Apply pending host edits before rendering either instance of a mono pair. NULL is allowed.
-void sync_dsp(DSP *dsp, DSP *paired);
+void sync_dsp(DSP *dsp, DSP *paired, InputLog *log);
 void idle_dsp(DSP *dsp, const ProcessTime *time); // Service messages with audio stopped, without advancing time.
 // Planar buffers belong to the caller; NULL optional inputs remain disconnected.
 // Zero-frame calls use the control thread and may finish pending worker jobs.

@@ -74,7 +74,7 @@ static void control_message(DSP *dsp, size_t size, const void *data) {
 }
 
 static void *apply_control(void *arg) {
-	sync_dsp(arg, NULL);
+	sync_dsp(arg, NULL, NULL);
 	return NULL;
 }
 
@@ -101,7 +101,7 @@ static void test_controls(void) {
 	edit_dsp(&a, 0, 3);
 	double value;
 	assert(!left.parameters && !left.count && !read_dsp(&a, 0, &value) && value == 3);
-	sync_dsp(&a, &b);
+	sync_dsp(&a, &b, NULL);
 	assert(read_dsp(&a, 0, &value) && value == 3);
 	for (int i = 0; i < 2; ++i) {
 		Controls *c = i ? &right : &left;
@@ -126,10 +126,10 @@ static void test_controls(void) {
 	thread_join(thread);
 	assert(left.values[0] == 4 && !read_dsp(&a, 0, &value));
 	left.gate = NULL;
-	sync_dsp(&a, &b);
+	sync_dsp(&a, &b, NULL);
 	assert(read_dsp(&a, 0, &value) && value == 5 && right.values[0] == 5);
 	unsigned applied = left.parameters;
-	sync_dsp(&a, &b);
+	sync_dsp(&a, &b, NULL);
 	assert(left.parameters == applied);
 	watch_dsp(&a, 0);
 	puts("OK: latest parameter values, message order, stereo edits, concurrent acknowledgement and counter wrap");
@@ -278,7 +278,7 @@ static void test_lifecycle(void) {
 	render_plugin(&e, out, NULL, 3, NULL, NULL);
 	assert(out[0] == .5f && out[1] == -.5f);
 	watch_dsp(e.dsp, 1);
-	sync_dsp(e.dsp, NULL);
+	sync_dsp(e.dsp, NULL, NULL);
 	double current;
 	assert(read_dsp(e.dsp, 0, &current) && current == .5f);
 	close_plugin(&e);
@@ -302,7 +302,7 @@ static void test_notifications(void) {
 	watch_dsp(dsp, 1);
 	for (int i = 0; i <= MESSAGE_SLOTS; ++i) {
 		assert(!send_dsp(dsp, 1, &sent));
-		sync_dsp(dsp, NULL);
+		sync_dsp(dsp, NULL, NULL);
 		render_plugin(&e, audio, NULL, 1, NULL, NULL);
 	}
 	assert(receive_dsp(dsp, &size, received) == -1);
@@ -310,26 +310,26 @@ static void test_notifications(void) {
 	watch_dsp(dsp, 1);
 	assert(!receive_dsp(dsp, &size, received));
 	assert(!send_dsp(dsp, 1, &sent));
-	sync_dsp(dsp, NULL);
+	sync_dsp(dsp, NULL, NULL);
 	render_plugin(&e, audio, NULL, 1, NULL, NULL);
 	assert(receive_dsp(dsp, &size, received) == 1 && size == 1 && received[0] == sent);
 	// Detaching discards notifications, without cancelling edits already accepted by the DSP.
 	edit_dsp(dsp, 1, .25f);
 	assert(!send_dsp(dsp, 1, &sent));
 	watch_dsp(dsp, 0);
-	sync_dsp(dsp, NULL);
+	sync_dsp(dsp, NULL, NULL);
 	render_plugin(&e, audio, NULL, 1, NULL, NULL);
 	watch_dsp(dsp, 1);
 	assert(!receive_dsp(dsp, &size, received));
 	assert(read_dsp(dsp, 1, &value) && value == .25f && audio[0] == .25f);
 	assert(!send_dsp(dsp, 1, &sent));
-	sync_dsp(dsp, NULL);
+	sync_dsp(dsp, NULL, NULL);
 	render_plugin(&e, audio, NULL, 1, NULL, NULL); // Leave a notification and another input queued across rewind.
 	assert(!send_dsp(dsp, 1, &sent));
 	edit_dsp(dsp, 1, .75f);
 	set_dsp(dsp, 1, .5f);
 	reset_dsp(dsp);
-	sync_dsp(dsp, NULL);
+	sync_dsp(dsp, NULL, NULL);
 	render_plugin(&e, audio, NULL, 1, NULL, NULL);
 	assert(!receive_dsp(dsp, &size, received));
 	assert(read_dsp(dsp, 1, &value) && value == .5f && audio[0] == .5f);

@@ -4,6 +4,8 @@
 #include "transport.h"
 
 // Shared editor protocol. Revision is the first argument of these queries.
+// record: revision, action (1 start, 2 finish, -1 cancel), drain pending edits.
+// Events are [frame, node, parameter, value] or [frame, node, -1, ...midi].
 // capture: revision, from, to, action (1 start, 2 finish, 0 poll, -1 cancel), node, second node or -1.
 int transport_query(const char *op);
 // score: no arguments; status: time, playing; origin: revision, node, order;

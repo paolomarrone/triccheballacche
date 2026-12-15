@@ -9,6 +9,8 @@
    {:index 1 :name :pan :label "Pan" :unit ""
     :min -1 :max 1 :default 0 :integer false :direction :input :map :linear}])
 
+(def daw/node "(daw/node id) Look up a node by its stable keyword." native/node)
+
 (defn daw/info
   "Return immutable parameter descriptions for a plugin or mixer."
   [node]

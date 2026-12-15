@@ -483,9 +483,12 @@ int session_seek(Session *s, uint64_t from) {
 	return 0;
 }
 
-static void sync_controls(Session *s) {
-	for (int i = 0; i < s->nnodes; ++i)
-		sync_dsp(s->nodes[i].dsp[0].dsp, s->nodes[i].dsp[1].dsp);
+static void sync_controls(Session *s, InputLog *log) {
+	for (int i = 0; i < s->nnodes; ++i) {
+		if (log)
+			log->node = i;
+		sync_dsp(s->nodes[i].dsp[0].dsp, s->nodes[i].dsp[1].dsp, log);
+	}
 }
 static ProcessTime process_time(const Session *s, const Score *score, int playing) {
 	double bpm = score->sequence.bpm;
@@ -493,7 +496,7 @@ static ProcessTime process_time(const Session *s, const Score *score, int playin
 	    .frame = s->time, .bpm = bpm, .beat = (double)s->time / s->sample_rate * bpm / 60, .playing = playing};
 }
 void session_sync(Session *s) {
-	sync_controls(s);
+	sync_controls(s, NULL);
 	const Score *score = session_score(s);
 	if (!score)
 		return;
@@ -687,6 +690,7 @@ void session_free(Session *s) {
 	for (int i = 0; i < MAX_CAPTURE_OUTPUTS; ++i)
 		free(s->take.samples[i]);
 	free(s->audio);
+	free(s->recorder.log.events);
 	free(s->midi_in);
 	free(s->midi_out);
 	*s = (Session){0};
@@ -978,14 +982,31 @@ static int render(Session *s, float *out, size_t frames, int playing) {
 	while (frames) {
 		if (atomic_load(&s->midi_in->failed) || atomic_load(&s->midi_out->failed))
 			return fail(s, "MIDI device queue overflow");
+		const Loop *loop = playing ? s->active->loop : NULL;
+		uint64_t until = loop && loop->to ? loop->to : s->frames;
+		uint64_t frame = playing ? s->time : s->clock;
+		InputLog *log = NULL;
+		if (!s->offline && (playing || !s->frames))
+			log = record_begin(&s->recorder, frame, !loop || !loop->to || frame == loop->from);
 		MidiPacket packet;
-		for (unsigned i = 0; i < MIDI_EVENTS && midi_pop(s->midi_in, &packet); ++i)
-			if (!s->offline && device_message(s->nodes[packet.node].midi_in, &packet, playing))
+		for (unsigned i = 0; i < MIDI_EVENTS && midi_pop(s->midi_in, &packet); ++i) {
+			if (!s->offline && device_message(s->nodes[packet.node].midi_in, &packet, playing)) {
+				if (log)
+					record_end(&s->recorder, frame, 1);
 				return fail(s, "MIDI input overflow");
-		sync_controls(s);
+			}
+			if (log && packet.data[0] < 0xf0 && packet.size <= 3) {
+				InputEvent event = {.frame = frame, .node = packet.node, .parameter = -1};
+				memcpy(event.midi, packet.data, packet.size);
+				record_input(log, event);
+			}
+		}
+		sync_controls(s, log);
 		size_t n = frames < BLOCK ? frames : BLOCK;
 		if (playing)
 			n = sequence_block(s, n);
+		if (log)
+			record_end(&s->recorder, frame + n, playing && frame + n == until);
 		const Revision *r = s->active;
 		if (render_audio(s, &r->score, &slew, out, n))
 			return -1;

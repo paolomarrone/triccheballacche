@@ -68,12 +68,26 @@ static Janet plugin(int32_t argc, Janet *argv) {
 	return janet_wrap_integer(id);
 }
 
-static void node_key(int id, const char *key) {
+static int keyed_node(const char *key) {
 	for (int i = 0; i < current->nnodes; ++i)
 		if (current->nodes[i].key && !strcmp(current->nodes[i].key, key))
-			janet_panic("duplicate node identity");
+			return i;
+	return -1;
+}
+
+static void node_key(int id, const char *key) {
+	if (keyed_node(key) >= 0)
+		janet_panic("duplicate node identity");
 	if (!(current->nodes[id].key = copy_string(key)))
 		janet_panic("out of memory");
+}
+
+static Janet find_node(int32_t argc, Janet *argv) {
+	janet_fixarity(argc, 1);
+	int id = keyed_node((const char *)janet_getkeyword(argv, 0));
+	if (id < 0)
+		janet_panic("unknown node identity");
+	return janet_wrap_integer(id);
 }
 
 static Janet identity(int32_t argc, Janet *argv) {
@@ -373,12 +387,12 @@ int prepare_score(Score *s, Output *cfg, const char *path, const char *source, c
 		return 1;
 	}
 	// Public signatures and documentation live in lib/daw.janet.
-	static const JanetReg api[] = {{"plugin", plugin, NULL}, {"key", identity, NULL}, {"track", track, NULL},
-	    {"master", master, NULL}, {"through", through, NULL}, {"mix", mix, NULL}, {"output", connect_output, NULL},
-	    {"midi", midi_source, NULL}, {"midi-through", midi_through, NULL}, {"midi-output", midi_output, NULL},
-	    {"midi-event", midi_event, NULL}, {"note", note, NULL}, {"param", parameter, NULL}, {"end", end, NULL},
-	    {"sequence", sequence_begin, NULL}, {"cue", cue, NULL}, {"seal", seal, NULL},
-	    {"event-count", event_count, NULL}, {"project", project, NULL}, {NULL, NULL, NULL}};
+	static const JanetReg api[] = {{"plugin", plugin, NULL}, {"key", identity, NULL}, {"node", find_node, NULL},
+	    {"track", track, NULL}, {"master", master, NULL}, {"through", through, NULL}, {"mix", mix, NULL},
+	    {"output", connect_output, NULL}, {"midi", midi_source, NULL}, {"midi-through", midi_through, NULL},
+	    {"midi-output", midi_output, NULL}, {"midi-event", midi_event, NULL}, {"note", note, NULL},
+	    {"param", parameter, NULL}, {"end", end, NULL}, {"sequence", sequence_begin, NULL}, {"cue", cue, NULL},
+	    {"seal", seal, NULL}, {"event-count", event_count, NULL}, {"project", project, NULL}, {NULL, NULL, NULL}};
 	current = s;
 	output = cfg;
 	projection = view;

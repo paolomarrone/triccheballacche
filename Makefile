@@ -26,14 +26,14 @@ PERONE_SUFFIX ?= .so
 include plugins/library.mk
 SCRIPT_FLAGS = $(JANET_INCLUDES) -DPERONE_SUFFIX='"$(PERONE_SUFFIX)"' -DPERONE_PLATFORM='"$(PERONE_PLATFORM)"'
 PLUGIN_SOURCES = midi.c plugin.c script.c trace.c state.c
-SCORE_SOURCES = score_janet.c score.c score_view.c score_automation.c session.c sequence.c $(PLUGIN_SOURCES)
+SCORE_SOURCES = score_janet.c score.c score_view.c score_automation.c record.c session.c sequence.c $(PLUGIN_SOURCES)
 VIEW_SOURCES = analysis.c clip.c score_view_json.c json_write.c transport.c
 HOST_SOURCES = host/dsp.c host/module.c host/scan.c host/perone.c host/clap.c host/clap_info.c host/lv2.c host/lv2_info.c host/lv2_state.c host/vst3.c host/vst3_info.c host/vst3_host.c
 HOST_PLATFORM_SOURCES = $(addprefix $(PLATFORM)/,host.c files.c thread.c settings.c scan.c clap.c vst3.c) native/lv2.c $(WINDOW_SYSTEM)/info.c
 HOST_OBJECTS = $(addprefix build/obj/native/,$(HOST_SOURCES:.c=.o) $(HOST_PLATFORM_SOURCES:.c=.o))
 UI_OBJECTS = $(addprefix build/obj/native/,host/ui.o $(WINDOW_SYSTEM)/perone_ui.o host/clap_ui.o host/lv2_ui.o host/vst3_ui.o $(WINDOW_SYSTEM)/window.o)
 PLUGIN_OBJECTS = $(HOST_OBJECTS) $(addprefix build/obj/native/,midi.o plugin.o state.o native/discovery.o json_write.o script.o trace.o json.o janet.o)
-SCORE_OBJECTS = $(addprefix build/obj/native/,score_janet.o score.o score_view.o score_automation.o session.o sequence.o) $(PLUGIN_OBJECTS)
+SCORE_OBJECTS = $(addprefix build/obj/native/,score_janet.o score.o score_view.o score_automation.o record.o session.o sequence.o) $(PLUGIN_OBJECTS)
 VIEW_OBJECTS = $(VIEW_SOURCES:%.c=build/obj/native/%.o)
 NATIVE_PROGRAMS = build/cli$(EXE) build/gui$(EXE) build/tools/perone-host$(EXE) build/tools/plugin-scan$(EXE)
 NATIVE_TESTS = $(addsuffix $(EXE),$(addprefix build/test/,platform dsp daw player routing score_view plugins ui view_json sequence clap lv2 vst3 midi midi_devices perone_midi))
@@ -195,7 +195,7 @@ $(NATIVE_TESTS): build/test/%$(EXE): build/obj/native/test/%.o
 build/test/dsp$(EXE): $(PLUGIN_OBJECTS)
 build/test/platform$(EXE): $(PLUGIN_OBJECTS) build/obj/native/native/files.o
 build/test/ui$(EXE): $(SCORE_OBJECTS)
-build/test/routing$(EXE): build/obj/native/score.o build/obj/native/session.o build/obj/native/sequence.o $(PLUGIN_OBJECTS)
+build/test/routing$(EXE): build/obj/native/score.o build/obj/native/record.o build/obj/native/session.o build/obj/native/sequence.o $(PLUGIN_OBJECTS)
 build/test/daw$(EXE) build/test/player$(EXE) build/test/plugins$(EXE) build/test/view_json$(EXE) build/test/sequence$(EXE): $(SCORE_OBJECTS)
 build/test/daw$(EXE): build/obj/native/test/$(PLATFORM)/export.o
 build/test/daw$(EXE) build/test/player$(EXE): build/obj/native/native/export.o build/obj/native/audio.o
@@ -294,6 +294,7 @@ test-midi-devices: build/test/midi_devices$(EXE)
 
 .PHONY: test-midi-ui
 test-midi-ui: gui test-web
+	node test/record.mjs
 	node test/midi-devices.mjs
 	node test/midi-ui.mjs
 

@@ -274,6 +274,9 @@ export function plugins(request, adapter, fail, showPanel, showSound) {
     }
 
     return {
+        flush() {
+            return Promise.all([...entries.values()].map(entry => entry.token?.controls.flush()));
+        },
         async changes(path, selected) {
             const pinned = new Set(selected?.map(sound => sound.node));
             const ids = score.nodes.flatMap((node, id) => node.product && !pinned.has(id) ? [id] : []);

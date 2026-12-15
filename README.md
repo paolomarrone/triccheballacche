@@ -179,6 +179,7 @@ files. A web reload restores published files.
 | Control | Behavior |
 | --- | --- |
 | ▶ / ↻ / ■ · Ctrl/Command+Space | Play from rest, apply edits during playback, or stop. Esc stops even with unapplied edits. Stopping a timeline holds position and keeps MIDI and effect tails active. |
+| ● | Record incoming MIDI and manual plugin edits. Press again or stop to review the take. An active A–B loop records one full pass. |
 | Ctrl/Command+Enter | Evaluate the code and its imports while keeping the transport stopped or playing. |
 | Desktop window | Drag the grip beside Examples to move the window. Double-click to maximize or restore. |
 | Chat | Drag the left edge or use the arrow keys to resize. Double-click the edge to reset its width. |
@@ -320,6 +321,18 @@ new graphs clear bindings, live revisions retain them. Native Refresh disconnect
 ports and rescans. Bindings are session-only. Native uses PortMidi; browsers use
 Web MIDI with device/SysEx permission where supported.
 
+Try [midi.janet](examples/midi.janet). Prepare it, connect a keyboard to **keys**,
+press ● and play. Move a plugin control to record automation. Without a timeline,
+recording starts a new one. During playback with A–B enabled, recording waits
+for the next A and ends at B.
+
+**Apply to score** inserts one undoable block before a unique top-level
+`daw/end` or `daw/score`. **Copy** also works with custom score builders.
+Times are in seconds, without quantization. Named nodes use `(daw/node :keys)`.
+Takes include MIDI channel messages and visible, automatable plugin inputs
+without existing automation. Use the host controls for plugins with private UIs.
+The limit is 16,384 input events per take. Held notes end with the take.
+
 ```janet
 (def keys (daw/midi :keys))
 (daw/midi-through keys synth)    # MIDI routing is separate from audio.
@@ -337,7 +350,7 @@ CLAP/LV2/VST3 expose at most one MIDI input/output, with MIDI 1.0 and SysEx up t
 1 KiB (256 events / 16 KiB per stream; overflow stops playback). Perone supports
 short MIDI messages on input and, with DSP ABI v3, on output. CLAP controllers
 require the MIDI dialect. VST3 uses plugin MIDI mappings. MIDI 2.0, per-note
-expression, recording and `.mid` import/export are not implemented.
+expression and `.mid` import/export are not implemented.
 
 ## Plugins
 

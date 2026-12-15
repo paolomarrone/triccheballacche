@@ -691,7 +691,7 @@ static int state(DSP *dsp, State *buffer, int write) {
 	Vst *v = dsp->instance;
 	if (atomic_load(&v->requests) & VST_ERROR)
 		return -1;
-	sync_dsp(dsp, NULL);
+	sync_dsp(dsp, NULL, NULL);
 	idle(dsp, NULL);
 	vst_update_controller(v);
 	suspend(v);

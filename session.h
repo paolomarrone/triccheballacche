@@ -68,6 +68,7 @@ typedef struct {
 	int playing;
 	float *audio;
 	Take take;
+	Recorder recorder;
 	atomic_int capture, capture_nodes[MAX_CAPTURE_OUTPUTS];
 	_Atomic(Revision *) active, pending, retired;
 	atomic_uint revision;

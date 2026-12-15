@@ -2,14 +2,18 @@ import {janetTokens} from "./janet.js";
 import {parameterClamp} from "./parameters.js";
 import {showChanges} from "./proposal.js";
 
-function parameterKey(p, index) {
+export function parameterKey(p, index) {
     // Parameter IDs are arbitrary strings. Indices work for every Janet plugin.
     return /^[a-zA-Z0-9_./-]+$/.test(p.id) ? ":" + p.id : String(index);
 }
 
-function inputValue(p, value, single) {
+function singlePrecision(product) {
+    return product.format === "perone" || product.format === "lv2";
+}
+
+export function inputValue(product, p, value) {
     // Print the shortest decimal that gives the same float in the plugin.
-    if (single && !p.integer) {
+    if (singlePrecision(product) && !p.integer) {
         for (let digits = 1; digits <= 9; ++digits) {
             const rounded = +value.toPrecision(digits);
             if (Math.fround(rounded) === Math.fround(value)) return parameterClamp(p, rounded);
@@ -21,7 +25,7 @@ function inputValue(p, value, single) {
 // Changes are relative to the evaluated score. A standalone sound starts at factory defaults.
 export function soundParameters({product, initial, automation}, values) {
     const automated = new Set(automation.map(([index]) => index));
-    const single = product.format === "perone" || product.format === "lv2";
+    const single = singlePrecision(product);
     const changes = new Map(), sound = new Map();
     const same = (a, b) => single ? Math.fround(a) === Math.fround(b) : a === b;
     product.parameters.forEach((p, i) => {
@@ -31,7 +35,7 @@ export function soundParameters({product, initial, automation}, values) {
         if (!Number.isFinite(value)) throw Error("Missing plugin parameter value.");
         const start = p.isBypass ? 0 : p.initialValue ?? p.defaultValue;
         if (same(value, base) && same(value, start)) return;
-        const next = inputValue(p, value, single);
+        const next = inputValue(product, p, value);
         if (!same(next, base)) changes.set(name, next);
         if (!same(next, start)) sound.set(name, next);
     });
@@ -132,21 +136,23 @@ export function soundDialog(node, {changes, sound}, {nodes, listed, source, path
         dialog.close();
         attach();
     };
-    get("copy").onclick = async () => {
-        const range = document.createRange();
-        range.selectNodeContents(code);
-        const selection = window.getSelection();
-        selection.removeAllRanges();
-        selection.addRange(range);
-        try {
-            if (!document.execCommand("copy")) await navigator.clipboard.writeText(code.textContent);
-            note.textContent = "Copied";
-        } catch { note.textContent = "Press Ctrl/Command+C to copy."; }
-    };
+    get("copy").onclick = () => copyCode(code, note);
     dialog.onclose = () => {
         for (const id of ["apply", "edits", "full", "copy", "chat"]) get(id).onclick = null;
         code.textContent = diff.textContent = "";
     };
     select(!changes.size);
     dialog.showModal();
+}
+
+export async function copyCode(code, note) {
+    const range = document.createRange();
+    range.selectNodeContents(code);
+    const selection = window.getSelection();
+    selection.removeAllRanges();
+    selection.addRange(range);
+    try {
+        if (!document.execCommand("copy")) await navigator.clipboard.writeText(code.textContent);
+        note.textContent = "Copied";
+    } catch { note.textContent = "Press Ctrl/Command+C to copy."; }
 }

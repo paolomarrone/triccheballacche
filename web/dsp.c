@@ -24,7 +24,7 @@ EM_JS(int, wasm_open,
 	}
 });
 
-EM_JS(void, sync_dsp, (DSP *id, DSP *paired), { Module.perone.sync(id, paired); });
+EM_JS(void, sync_dsp, (DSP *id, DSP *paired, InputLog *log), { Module.perone.sync(id, paired, log); });
 
 EM_JS(void, wasm_close, (void *id), { Module.perone.close(id); });
 EM_JS(void, wasm_set, (void *id, size_t parameter, double value), { Module.perone.set(id, parameter, value); });
@@ -94,6 +94,10 @@ void midi_dsp(DSP *dsp, size_t bus, const uint8_t *message, size_t size) {
 
 const MidiBuffer *midi_output_dsp(DSP *dsp) {
 	return wasm_midi_output(dsp);
+}
+
+EMSCRIPTEN_KEEPALIVE void web_record_edit(InputLog *log, int parameter, double value) {
+	record_edit(log, parameter, value);
 }
 
 // JavaScript owns this host-heap buffer with the DSP; the C router reads it after process.

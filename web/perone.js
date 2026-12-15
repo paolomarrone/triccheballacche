@@ -290,13 +290,14 @@ export class Perone {
     }
 
     // The scheduler calls this at the same boundary on native and Wasm, before score automation.
-    sync(id, paired) {
+    sync(id, paired, log) {
         const p = this.instances.get(id);
         if (!p?.pending) return;
         p.pending = false;
         for (let i = 0; i < p.dirty.length; ++i) if (p.dirty[i]) {
             this.set(id, i, p.wanted[i]);
             if (paired) this.set(paired, i, p.wanted[i]);
+            if (log) this.host._web_record_edit(log, i, p.wanted[i]);
             p.dirty[i] = 0;
         }
         while (p.toDsp.read !== p.toDsp.write) {

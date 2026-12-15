@@ -29,9 +29,9 @@ static void metadata(Json *json, const ScoreView *view, unsigned revision) {
 			json_print(json, "%s%d", j ? "," : "", node->inputs[j]);
 		json_print(json, "],\"bundle\":");
 		json_string(json, node->bundle);
+		json_print(json, ",\"key\":");
+		json_string(json, node->key);
 		if (node->product) {
-			json_print(json, ",\"key\":");
-			json_string(json, node->key);
 			json_print(json, ",\"initial\":[");
 			for (int j = 0; j < node->nparams; ++j)
 				json_print(json, "%s%.17g", j ? "," : "", node->parameters[j].value);
@@ -272,7 +272,7 @@ static const char *excerpt(Json *json, const ScoreView *view, double from, doubl
 
 int transport_query(const char *op) {
 	return !strcmp(op, "range") || !strcmp(op, "origin") || !strcmp(op, "automation") || !strcmp(op, "excerpt") ||
-	    !strcmp(op, "capture");
+	    !strcmp(op, "capture") || !strcmp(op, "record");
 }
 
 void score_view_write(Json *json, const ScoreView *view, unsigned revision, const char *op, const double args[6]) {
@@ -347,10 +347,53 @@ static void capture(Json *json, const Transport *t, const double args[6]) {
 	json_print(json, "}");
 }
 
+static void recording(Json *json, const Transport *t, const double args[6]) {
+	Session *s = t->session;
+	const char *error = NULL;
+	const InputLog *log = NULL;
+	if (!s || t->revision != args[0] || t->queued.nnodes)
+		error = "Score changed during recording";
+	else if (args[1] == CAPTURE_START)
+		error = record_arm(&s->recorder);
+	else if (args[1] == CAPTURE_FINISH)
+		log = record_finish(&s->recorder, args[2] == 1);
+	else if (args[1] == CAPTURE_CANCEL)
+		record_finish(&s->recorder, 0);
+	else
+		error = "Invalid recording action";
+	json_print(json, "{");
+	if (log) {
+		uint64_t offset = s->frames ? 0 : log->from;
+		json_print(json, "\"take\":{\"rate\":%u,\"from\":%.0f,\"to\":%.0f,\"full\":%s,\"events\":[", s->sample_rate,
+		    (double)(log->from - offset), (double)(log->to - offset), log->full ? "true" : "false");
+		for (unsigned i = 0; i < log->count; ++i) {
+			const InputEvent *e = log->events + i;
+			json_print(json, "%s[%.0f,%d,%d", i ? "," : "", (double)(e->frame - offset), e->node, e->parameter);
+			if (e->parameter < 0) {
+				for (size_t j = 0; j < midi_size(e->midi[0]); ++j)
+					json_print(json, ",%u", e->midi[j]);
+			} else
+				json_print(json, ",%.17g", e->value);
+			json_print(json, "]");
+		}
+		json_print(json, "]},");
+	}
+	json_print(json, "\"error\":");
+	json_string(json, error);
+	json_print(json, "}");
+}
+
 void transport_write(Json *json, const Transport *t, const char *op, double position, const double args[6]) {
 	double time = t->playing ? position : t->time;
 	json_print(json, "{\"prepared\":%s,\"playing\":%s,\"time\":%.17g,\"revision\":%u,\"controlRevision\":%u,",
 	    t->session ? "true" : "false", t->playing ? "true" : "false", time, t->revision, t->control_revision);
+	if (t->session && !strcmp(op, "status")) {
+		const Recorder *r = &t->session->recorder;
+		if (record_waiting(r))
+			json_print(json, "\"recordWaiting\":true,");
+		if (record_ready(r))
+			json_print(json, "\"recordReady\":true,");
+	}
 	if (t->session && !strcmp(op, "score"))
 		json_print(json, "\"bpm\":%.17g,", session_score(t->session)->sequence.bpm);
 	if (t->loop_to)
@@ -362,6 +405,8 @@ void transport_write(Json *json, const Transport *t, const char *op, double posi
 	    transport_live(t) ? "true" : "false", t->session && !t->session->frames ? "true" : "false");
 	if (!strcmp(op, "capture"))
 		capture(json, t, args);
+	else if (!strcmp(op, "record"))
+		recording(json, t, args);
 	else if (transport_query(op))
 		score_view_write(json, &t->view, t->revision, op, args);
 	else if (!strcmp(op, "score") || !strcmp(op, "status"))
