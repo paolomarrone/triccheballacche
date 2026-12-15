@@ -449,18 +449,22 @@ static void command(Editor *editor, webui_event_t *event) {
 	} else if (!strcmp(op, "open")) {
 		error = file_read(path, &text);
 	} else if (!strcmp(op, "save")) {
-		error = file_save_checked(path, source, webui_get_count(event) > 3 ? webui_get_string_at(event, 3) : NULL, &text);
+		const char *expected = webui_get_count(event) > 3 ? webui_get_string_at(event, 3) : NULL;
+		error = file_save_checked(path, source, expected, &text);
 	} else if (!strcmp(op, "preset-file")) {
 		error = file_save(path, source);
-	} else if (!strcmp(op, "run") || !strcmp(op, "prepare") || !strcmp(op, "update")) {
+	} else if (!strcmp(op, "run") || !strcmp(op, "prepare") || !strcmp(op, "update") || !strcmp(op, "preview")) {
+		int preview = !strcmp(op, "preview");
 		int live = !strcmp(op, "update");
 		int playing = !strcmp(op, "run") || editor->transport.playing;
 		if (live && editor->transport.queued.nnodes)
 			error = "Wait for the pending revision to become active";
 		else if (live && !(editor->transport.playing && transport_live(&editor->transport)))
 			error = "Live updates require a playing live score";
-		free(editor->error);
-		editor->error = NULL;
+		if (!preview) {
+			free(editor->error);
+			editor->error = NULL;
+		}
 		Score *next = calloc(1, sizeof(*next));
 		Session prepared = {.modules = &editor->modules};
 		Output output;
@@ -468,8 +472,8 @@ static void command(Editor *editor, webui_event_t *event) {
 		if (!next)
 			error = "Out of memory";
 		if (!error) {
-			next->sample_rate = editor->sample_rate;
-			if (prepare_background(next, &output, path, source, &diagnostics, &score))
+			next->sample_rate = preview ? 44100 : editor->sample_rate;
+			if (prepare_background(next, &output, path, source, &diagnostics, preview ? NULL : &score))
 				error = diagnostics ? diagnostics : next->error ? next->error : "Preparation failed";
 		}
 		if (!error && live) {
@@ -478,10 +482,14 @@ static void command(Editor *editor, webui_event_t *event) {
 		} else if (!error) {
 			if (session_activate(&prepared, next))
 				error = prepared.error;
-			else
+			else if (preview) {
+				text = clip_render(&prepared);
+				if (!text)
+					error = "Cannot render preview";
+			} else
 				error = pause_editor(editor);
 		}
-		if (!error && !live) {
+		if (!error && !live && !preview) {
 			midi_devices_detach(editor->midi);
 			controls_close(&editor->controls, &editor->session);
 			transport_detach(&editor->transport);

@@ -1,4 +1,5 @@
 #include "host.h"
+#include "clip.h"
 #include "score_view_json.h"
 #include "snapshot.h"
 #include <math.h>
@@ -75,6 +76,15 @@ float score_normalize(WebScore *score) {
 
 float *score_buffer(WebScore *score) {
 	return score->buffer;
+}
+
+char *score_preview(const char *path, const char *source, unsigned sample_rate) {
+	WebScore *score = prepare(path, source, sample_rate, 0, 0);
+	if (!score)
+		return NULL;
+	char *wav = clip_render(&score->session);
+	web_score_free(score);
+	return wav;
 }
 
 int score_render(WebScore *score) {

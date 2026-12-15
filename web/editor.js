@@ -168,6 +168,13 @@ async function run(path, source, state, live, playing) {
 // The shared controller serializes commands, including asynchronous player cleanup.
 export async function command(op, ...args) {
     if (op === "library") return library;
+    if (op === "preview") {
+        const [path, source, binary] = args;
+        const key = host.perone.path(binary);
+        if (!host.perone.modules.has(key)) await host.perone.add(key, await fetchFile(key));
+        const modules = new Map([[key, host.perone.modules.get(key)]]);
+        return {text: await prepareBackground(host, path, source, 44100, modules)};
+    }
     if (op === "audio-info") return {
         sampleRate: player?.context.sampleRate || sampleRate, output: "Browser default",
         latency: player ? player.context.baseLatency + (player.context.outputLatency || 0) : 0

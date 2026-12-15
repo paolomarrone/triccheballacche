@@ -184,6 +184,11 @@ Desktop recents point to files. Web recents keep local copies in IndexedDB.
 **Download** also updates the browser session. Confirmed replacements keep
 the previous text in History.
 
+**Sounds** (♫) previews instruments and [presets](lib/sounds.janet) over the
+current mix. Create a playable score or insert a plugin at the cursor. After
+Play or Ctrl/Command+Enter, you can also replace a directly declared instrument
+without automation. The edit keeps its ID and notes. Undo restores the previous sound.
+
 | Control | Behavior |
 | --- | --- |
 | ▶ / ↻ / ■ · Ctrl/Command+Space | Play from rest, apply edits during playback, or stop. Esc stops even with unapplied edits. Stopping a timeline holds position and keeps MIDI and effect tails active. |

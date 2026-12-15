@@ -372,7 +372,7 @@ VIEW_EXPORTS = "_analyze_frames","_score_prepare","_score_describe","_score_pack
 SCORE_EXPORTS = "_score_new","_web_score_free","_score_listen","_score_duration","_score_can_seek"
 WEB_EXPORTS = '[$(VIEW_EXPORTS),$(SCORE_EXPORTS),"_score_frames","_score_buffer","_score_render","_score_normalize"]'
 PLAYER_FLAGS = -pthread -sWASM_WORKERS -DMA_ENABLE_AUDIO_WORKLETS -DMA_NO_ENCODING
-PLAYER_EXPORTS = '[$(VIEW_EXPORTS),$(SCORE_EXPORTS),"_script_library","_score_dsp","_score_state_save","_score_state_load","_player_time","_player_audio_time","_player_active","_player_monitor","_score_player","_transport_update_web","_transport_loop","_player_free","_player_start","_player_stop","_player_pause","_player_seek","_player_sync","_player_status","_player_context","_player_node","_player_midi","_player_midi_read","_player_midi_capture","_player_midi_panic"]'
+PLAYER_EXPORTS = '[$(VIEW_EXPORTS),$(SCORE_EXPORTS),"_script_library","_score_preview","_score_dsp","_score_state_save","_score_state_load","_player_time","_player_audio_time","_player_active","_player_monitor","_score_player","_transport_update_web","_transport_loop","_player_free","_player_start","_player_stop","_player_pause","_player_seek","_player_sync","_player_status","_player_context","_player_node","_player_midi","_player_midi_read","_player_midi_capture","_player_midi_panic"]'
 # Exclude Brickworks fxpp_* and synthpp_*: they duplicate the C examples.
 TIBIA_OUTPUTS = deps/tibia/out/perone ../tibia/out/perone
 TIBIA_PERONE ?= $(addsuffix /c/build/tibia-test.perone,$(TIBIA_OUTPUTS))
@@ -480,6 +480,7 @@ test-editor-web: web | build/test
 # The published library must have both native and Wasm versions of its production bundles.
 test-library: gui web | build/test
 	node test/library.mjs
+	node test/documents.mjs
 
 .PHONY: test-brickworks-ui
 test-brickworks-ui: gui build/web/player.mjs library | build/test

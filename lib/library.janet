@@ -64,6 +64,8 @@
         (array/push plugins {:format (string format) :path (if (= format :perone) path (entry :binary))
           :id (entry :id) :name (or (get-in entry [:product :name]) path)
           :inputs (unless (entry :error) (inputs entry))
+          :binary (when (= format :perone) (entry :binary))
+          :midi (>= (or (get-in entry [:layout :midi-bus]) -1) 0)
           :error (entry :error) :ui-error (entry :ui-error)
           :kind (unless (entry :error)
             (cond
@@ -100,6 +102,10 @@
   (examples "examples")
   {:sources sources :settingsPath host/settings-path :settingsError settings-error :editable (not (not host/settings-path))
    :api (array/concat @[] (reference "daw") (reference "pattern") (reference "music"))
-   :sounds (sounds) :files files :plugins plugins})
+   :sounds (sounds) :files files :plugins plugins
+   :phrases {"drums" [0 2 1 4 0 0 1 3]
+             "acid-bass" [36 36 48 43 34 36]
+             "sub" [36 43 34 36]
+             "slow-pad" [60 67 70 74]}})
 
 (string (json/encode (try (catalog) ([err] {:error (string err)}))))

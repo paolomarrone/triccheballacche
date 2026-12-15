@@ -34,6 +34,7 @@
             <button id="open" class="icon" title="Open file · Ctrl+O" aria-label="Open file" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9V5h6l2 2h10v2M3 9h19l-4 11H3z"/></svg></button>
             <button id="save" class="icon" title="Save · Ctrl+S" aria-label="Save" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 21H3V3h14l4 4v14zM7 3v6h9V3M7 21v-8h10v8"/></svg></button>
         </div>
+        <button id="sounds" class="icon" title="Sounds" aria-label="Sounds" aria-haspopup="dialog" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 17V6l12-3v12M8 10l12-3"/><ellipse cx="5" cy="18" rx="3" ry="2.5"/><ellipse cx="17" cy="16" rx="3" ry="2.5"/></svg></button>
         <select id="examples" aria-label="Examples" disabled><option value="">Examples</option></select>
         <div id="window-drag" hidden></div>
         <button id="settings" class="icon" title="Settings" aria-label="Settings" aria-haspopup="dialog" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h3m4 0h9M4 17h9m4 0h3"/><circle cx="9" cy="7" r="2"/><circle cx="15" cy="17" r="2"/></svg></button>
@@ -249,6 +250,19 @@
     <header><h2 id="chatgpt-title">Using ChatGPT plan</h2><button class="icon" data-close aria-label="Close">×</button></header>
     <p>Chat requests use your ChatGPT plan. You can set limits in ChatGPT settings.</p>
     <div class="settings-actions"><button class="chatgpt-usage">Manage usage</button><button data-close>Continue</button></div>
+</dialog>
+<dialog id="sounds-dialog" aria-labelledby="sounds-title">
+    <header><h2 id="sounds-title">Sounds</h2><button class="icon" data-close title="Close" aria-label="Close">×</button></header>
+    <div class="sounds-tools">
+        <input id="sounds-search" type="search" placeholder="Search sounds" aria-label="Search sounds" autofocus>
+        <select id="sounds-filter" aria-label="Filter sounds"><option value="">All</option><option>Presets</option><option>Instruments</option></select>
+    </div>
+    <div id="sounds-list"></div>
+    <p id="sounds-error" role="alert" hidden></p>
+    <div class="sounds-tools">
+        <select id="sounds-target" aria-label="Destination"></select>
+        <button id="sounds-use">Insert</button>
+    </div>
 </dialog>
 <dialog id="file-dialog" aria-labelledby="file-title">
     <header><h2 id="file-title">Open file</h2><button class="icon" data-close title="Cancel" aria-label="Cancel">×</button></header>

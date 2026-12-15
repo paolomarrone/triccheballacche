@@ -1,5 +1,5 @@
-// Only source and metadata are needed for preparation; DSP/UI binaries stay in the playback host.
-export function prepareBackground(host, path, source, sampleRate) {
+// Preparation transfers metadata only. An isolated preview needs its compiled DSP too.
+export function prepareBackground(host, path, source, sampleRate, preview) {
     const files = [];
     function collect(directory) {
         for (const name of host.FS.readdir(directory)) {
@@ -25,6 +25,7 @@ export function prepareBackground(host, path, source, sampleRate) {
         worker.onerror = event => finish(Error(event.message));
         worker.onmessage = ({data}) => {
             if (data.error) return finish(Error(data.error));
+            if (data.wav) return finish(null, data.wav);
             const pointer = host._malloc(data.bytes.length);
             if (!pointer) return finish(Error("Out of memory"));
             try {
@@ -37,7 +38,7 @@ export function prepareBackground(host, path, source, sampleRate) {
         };
         try {
             const pluginBinaries = host.pluginBinaries ?? new Set(host.perone.modules.keys());
-            worker.postMessage({files, path, source, sampleRate, pluginPaths: host.pluginPaths, pluginBinaries},
+            worker.postMessage({files, path, source, sampleRate, pluginPaths: host.pluginPaths, pluginBinaries, preview},
                 files.map(file => file.bytes.buffer));
         } catch (error) { finish(error); }
     });

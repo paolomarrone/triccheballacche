@@ -2,6 +2,7 @@ import {timeline} from "./timeline.js";
 import {plugins} from "./plugins.js";
 import {settings} from "./settings.js";
 import {destination, files} from "./files.js";
+import {browseSounds} from "./sounds.js";
 import {documents} from "./documents.js";
 import {codeEditor} from "./code.js";
 import {workspace} from "./workspace.js";
@@ -77,6 +78,7 @@ function update() {
     controls?.status(prepared, busy);
     projection.status({prepared, busy: busy || !!recording, loop, monitorOnly, queued: !!pending});
     for (const id of ["open", "save", "show-chat", "recover"]) byId(id).disabled = !enabled;
+    byId("sounds").disabled = !enabled || !preferences.library || !!pending || assistant.pending;
     byId("play").disabled = byId("views").disabled = !ready || busy;
     byId("prepare").hidden = prepared;
     byId("prepare").disabled = !enabled;
@@ -558,6 +560,12 @@ const projection = timeline(request, origins => {
     node(id, path) { controls?.node(id, path); }
 }, time => action("seek", time), showError);
 
+byId("sounds").onclick = () => browseSounds(preferences.library, {
+    source: code.value, path: savedPath, nodes: tracking() ? scoreView.nodes : [], selection: code.selection,
+    preview: async (source, binary) => (await request("preview", "preview.janet", source, binary || "")).text,
+    apply: editor.apply,
+    create: source => untitled && !code.value ? editor.apply(source) : action("new", savedPath, {source})
+});
 byId("save").onclick = event => save(event.shiftKey);
 byId("show-history").onclick = () => past.show(snapshots);
 byId("play").onclick = () => action(transportAction());

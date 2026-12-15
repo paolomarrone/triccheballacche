@@ -65,9 +65,13 @@ export function dictionary(values) {
     return "{" + Array.from(values, ([name, value]) => name + " " + value).join(" ") + "}";
 }
 
+export function pluginReference(product, path) {
+    const location = path ? " :path " + JSON.stringify(path) : "";
+    return "{:format :" + product.format + " :id " + JSON.stringify(product.id) + location + "}";
+}
+
 export function soundText({product, bundle}, sound, listed) {
-    const path = listed ? "" : " :path " + JSON.stringify(bundle);
-    const ref = "{:format :" + product.format + " :id " + JSON.stringify(product.id) + path + "}";
+    const ref = pluginReference(product, listed ? undefined : bundle);
     return "[" + ref + "\n " + dictionary(sound) + "]";
 }
 
@@ -98,8 +102,8 @@ function updateMap(text, edits, parameters) {
     return result;
 }
 
-export function applySound(source, path, nodes, node, edits) {
-    if (!edits.size || !node.site || node.site[0] !== path) return;
+export function pluginCall(source, path, nodes, node) {
+    if (!node.site || node.site[0] !== path) return;
     const [, line, column] = node.site;
     if (nodes.some(n => n !== node && n.site?.[0] === path && n.site[1] === line && n.site[2] === column)) return;
     // Janet columns count UTF-8 bytes.
@@ -109,22 +113,32 @@ export function applySound(source, path, nodes, node, edits) {
     const bytes = new TextEncoder().encode(source.slice(row, row + column - 1));
     const start = row + new TextDecoder().decode(bytes.subarray(0, column - 1)).length;
     const call = source.slice(start);
-    if (!/^\(\s*daw\/plugin\s/.test(call)) return;
+    const head = call.match(/^\(\s*daw\/plugin\s+(?::([^\s()[\]{}]+)\s+)?/);
+    if (!head) return;
+    // A computed ID cannot be reconstructed from its evaluated value.
+    const args = head[1] === (node.key ?? undefined) ? start + head[0].length : undefined;
     let depth = 0, map, end;
     for (const [a, b, type] of janetTokens(call, true)) {
         if (type === "comment") continue;
         const token = call.slice(a, b);
         if (token === "(" || token === "@(") ++depth;
-        if (token === ")" && --depth === 0) {
-            if (map && end) {
-                const updated = updateMap(call.slice(map, end), edits, node.product.parameters);
-                if (updated) return source.slice(0, start + map) + updated + call.slice(end);
-            }
-            return source.slice(0, start + a) + " " + dictionary(edits) + call.slice(a);
-        }
+        if (token === ")" && --depth === 0)
+            return {start, args, stop: start + a, map: map && start + map, end: end && start + end};
         if (token === "{") map = b;
         end = token === "}" ? a : undefined;
     }
+}
+
+export function applySound(source, path, nodes, node, edits) {
+    if (!edits.size) return;
+    const call = pluginCall(source, path, nodes, node);
+    if (!call) return;
+    const {map, end, stop} = call;
+    if (map && end) {
+        const updated = updateMap(source.slice(map, end), edits, node.product.parameters);
+        if (updated) return source.slice(0, map) + updated + source.slice(end);
+    }
+    return source.slice(0, stop) + " " + dictionary(edits) + source.slice(stop);
 }
 
 export function soundDialog(node, {changes, sound}, {nodes, listed, source, path, apply, attach, revert}) {

@@ -65,3 +65,26 @@ char *clip_wav(const float *samples, size_t frames, unsigned rate, unsigned chan
 	free(wav);
 	return data;
 }
+
+char *clip_render(Session *s) {
+	if (!s->frames || s->frames > 4ULL * s->sample_rate)
+		return NULL;
+	size_t frames = s->frames;
+	float *audio = malloc(frames * 2 * sizeof(float));
+	if (!audio || session_render(s, audio, frames)) {
+		free(audio);
+		return NULL;
+	}
+	// Leave room for the running mix and fade out long releases.
+	float peak = .1f;
+	for (size_t i = 0; i < frames * 2; ++i)
+		peak = fmaxf(peak, fabsf(audio[i]));
+	for (size_t i = 0; i < frames; ++i) {
+		float gain = .35f / peak * fminf(1.f, (frames - i - 1) * 20.f / s->sample_rate);
+		audio[2 * i] *= gain;
+		audio[2 * i + 1] *= gain;
+	}
+	char *wav = clip_wav(audio, frames, s->sample_rate, 2);
+	free(audio);
+	return wav;
+}

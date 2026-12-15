@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import {applySound, dictionary, soundParameters, soundText} from "../editor/sound.js";
+import {applySound, pluginCall, dictionary, soundParameters, soundText} from "../editor/sound.js";
 
 const input = {direction: "input", minimum: 0, maximum: 1, defaultValue: .5};
 const path = "examples/test.janet", prefix = "(def 音 ";
@@ -30,4 +30,10 @@ assert.equal(apply(score(commented)), score('ref {:tone 0.5 # )\n :gain .2 3 0.7
 assert.equal(applySound(next, "other.janet", [node], node, changes), undefined);
 assert.equal(applySound(next, path, [node, {...node}], node, changes), undefined);
 assert.equal(apply(next.replace("daw/plugin :tone ;", "voice :tone ;")), undefined);
+
+const keyed = {...node, key: "tone"};
+const named = score("ref");
+const call = pluginCall(named, path, [keyed], keyed);
+assert.equal(named.slice(call.args, call.stop), "ref");
+assert.equal(pluginCall(named.replace(":tone ref", "name ref"), path, [keyed], keyed).args, undefined);
 console.log("OK: sound defaults, automation, float precision, Janet overrides and shared call sites");
