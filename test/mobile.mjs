@@ -161,8 +161,8 @@ try {
             await wait('document.querySelector("#sound-dialog").open');
             await tap("#sound-chat");
             await wait('document.querySelector("#chat").matches(":modal") && !document.querySelector("#plugins").open');
-            assert.equal(await evaluate('document.querySelector("#chat-sounds").childElementCount'), 1);
-            await tap("#chat-sounds button");
+            assert.equal(await evaluate('document.querySelector("#chat-selections").childElementCount'), 1);
+            await tap("#chat-selections button");
             await tap("#chat-close");
             assert(await evaluate('document.documentElement.scrollWidth <= innerWidth'), "The phone layout fits without horizontal scrolling");
             await tap("#settings");

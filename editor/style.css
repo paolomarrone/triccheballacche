@@ -164,8 +164,8 @@ dialog h3 { margin: 0 0 8px; font-size: 12px; font-weight: 600; }
 #chatgpt-welcome :is(p, .settings-actions) { margin: 14px; }
 #chatgpt-welcome .settings-actions { justify-content: space-between; }
 #chat header { gap: 6px; }
-#chat header button:not(.icon) { color: var(--muted); font-size: 12px; padding: 4px; background: transparent; border: 0; }
-#chat header button:hover:not(:disabled), #chat #chat-settings { color: var(--accent); }
+#chat header button:not(.icon), #take-discard { color: var(--muted); font-size: 12px; padding: 4px; background: transparent; border: 0; }
+#chat header button:hover:not(:disabled), #chat #chat-settings, #take-discard:hover { color: var(--accent); }
 #chat-settings { margin-right: auto; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 #chat-log { flex: 1; min-height: 0; overflow: auto; padding: 0 12px; line-height: 1.5; }
 #chat-log, .changes { user-select: text; -webkit-user-select: text; white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -189,9 +189,9 @@ dialog h3 { margin: 0 0 8px; font-size: 12px; font-weight: 600; }
 #chat-mic[aria-pressed=true], #clip-stop { color: light-dark(#a32e20, #ff9b8e); }
 #chat-form { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; border: 1px solid var(--border); border-radius: 6px; margin: 8px; padding: 5px; }
 #chat-form:focus-within { border-color: var(--accent); }
-#chat-sounds { display: flex; flex: 0 0 100%; gap: 4px; min-width: 0; overflow-x: auto; }
-#chat-sounds:empty { display: none; }
-#chat-sounds button { flex: none; max-width: 100%; text-overflow: ellipsis; white-space: nowrap; overflow: hidden; color: var(--accent); background: var(--active); border: 0; border-radius: 3px; font-size: 12px; }
+#chat-selections { display: flex; flex: 0 0 100%; gap: 4px; min-width: 0; overflow-x: auto; }
+#chat-selections:empty { display: none; }
+#chat-selections button { flex: none; max-width: 100%; text-overflow: ellipsis; white-space: nowrap; overflow: hidden; color: var(--accent); background: var(--active); border: 0; border-radius: 3px; font-size: 12px; }
 #prompt { flex: 0 0 100%; min-width: 0; field-sizing: content; min-height: 2em; max-height: min(9em, 22dvh); padding: 3px 5px; font: inherit; line-height: 1.5; resize: none; background: none; color: inherit; outline: none; border: 0; }
 #chat-context { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--accent); font-variant-numeric: tabular-nums; }
 #send { background: var(--active); color: var(--accent); font-size: 18px; }
@@ -210,9 +210,10 @@ dialog h3 { margin: 0 0 8px; font-size: 12px; font-weight: 600; }
 #record[aria-pressed=true] svg { fill: white; }
 :is(#take-dialog, #sound-dialog) > :not(header) { margin: 10px; }
 :is(#take-dialog, #sound-dialog) small:not(:empty) { display: block; color: var(--muted); }
-#take-code { max-height: 55dvh; }
+#take-code { max-height: 55dvh; white-space: pre; }
 #take-note:empty { display: none; }
-#sound-copy { margin-left: auto; }
+#take-copy, #sound-copy { margin-left: auto; }
+#take-listen { min-width: 5em; }
 #take-code, #sound-code { padding: 8px; border: 1px solid var(--border); border-radius: 3px; }
 #chat-error { max-height: 20%; overflow: auto; }
 #history { width: min(400px, calc(100vw - 12px)); height: calc(var(--app-height, 100dvh) - 12px); margin-right: 6px; }

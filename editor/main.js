@@ -9,7 +9,7 @@ import {audioOutputs, pluginTarget, scoreExcerpt} from "./reference.js";
 import {versions} from "./versions.js";
 import {history} from "./history.js";
 import {dictionary, soundDialog} from "./sound.js";
-import {reviewRecording} from "./record.js";
+import {replayStatus, reviewRecording} from "./record.js";
 
 const byId = id => document.getElementById(id);
 const path = byId("path"), views = byId("views"), errors = byId("errors");
@@ -145,6 +145,7 @@ function request(op, ...args) {
         }
         if (op === "status") {
             recordWaiting = response.recordWaiting && loop?.enabled;
+            if (byId("take-dialog").open) replayStatus(!!response.replaying);
             if (response.nativeOpen) controls?.windows(response.nativeOpen);
             frames = response.revision === scoreView?.revision ? response.frames || [] : [];
             partial = response.truncated;
@@ -187,11 +188,21 @@ async function record() {
     }
     recording = undefined;
     if (playing) await request("stop").catch(showError);
-    const source = code.value;
-    reviewRecording(take, view.nodes, source, monitorOnly, (next, line) => {
-        if (byId("plugins").matches(":modal")) controls.show(false);
-        editor.apply(next);
-        code.reveal(line);
+    reviewRecording(take, view.nodes, code.value, monitorOnly, {
+        apply(next, line) {
+            if (byId("plugins").matches(":modal")) controls.show(false);
+            editor.apply(next);
+            code.reveal(line);
+        },
+        attach(performance, summary) {
+            assistant.attachTake(view.revision, performance, summary);
+            layout.chat(true);
+        },
+        async replay(play) {
+            if (play && !audio) await request("audio", 1);
+            await request("replay", view.revision, Number(play));
+        },
+        release() { request("record", view.revision, -1).catch(showError); }
     });
 }
 

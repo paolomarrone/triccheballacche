@@ -326,6 +326,11 @@ press ● and play. Move a plugin control to record automation. Without a timeli
 recording starts a new one. During playback with A–B enabled, recording waits
 for the next A and ends at B.
 
+**Listen** replays the local stereo mix without moving the playhead or sending
+MIDI. The preview holds up to 128 MiB (about 5 min 49 s at 48 kHz).
+**Use in chat** attaches the take as Janet to the next message. Only **Send**
+shares it. The preview audio stays local.
+
 **Apply to score** inserts one undoable block before a unique top-level
 `daw/end` or `daw/score`. **Copy** also works with custom score builders.
 Times are in seconds, without quantization. Named nodes use `(daw/node :keys)`.

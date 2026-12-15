@@ -57,7 +57,12 @@ export function workspace(closePlugins) {
                 else panel.open = true;
             }
         }
-        compact.addEventListener("change", () => show(!panel.hidden));
+        compact.addEventListener("change", () => {
+            if (panel.hidden) return;
+            // A sidebar turning into a modal must not cover an open dialog.
+            if (compact.matches && document.querySelector("dialog:modal")) close();
+            else show(true);
+        });
         return show;
     }
 

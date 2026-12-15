@@ -272,7 +272,7 @@ static const char *excerpt(Json *json, const ScoreView *view, double from, doubl
 
 int transport_query(const char *op) {
 	return !strcmp(op, "range") || !strcmp(op, "origin") || !strcmp(op, "automation") || !strcmp(op, "excerpt") ||
-	    !strcmp(op, "capture") || !strcmp(op, "record");
+	    !strcmp(op, "capture") || !strcmp(op, "record") || !strcmp(op, "replay");
 }
 
 void score_view_write(Json *json, const ScoreView *view, unsigned revision, const char *op, const double args[6]) {
@@ -347,18 +347,23 @@ static void capture(Json *json, const Transport *t, const double args[6]) {
 	json_print(json, "}");
 }
 
-static void recording(Json *json, const Transport *t, const double args[6]) {
+static void recording(Json *json, const Transport *t, const char *op, const double args[6]) {
 	Session *s = t->session;
 	const char *error = NULL;
 	const InputLog *log = NULL;
 	if (!s || t->revision != args[0] || t->queued.nnodes)
 		error = "Score changed during recording";
-	else if (args[1] == CAPTURE_START)
-		error = record_arm(&s->recorder);
+	else if (!strcmp(op, "replay")) {
+		if (!integer(args[1], 0, 1) || (args[1] && t->playing))
+			error = "Replay requires a stopped transport";
+		else
+			error = record_replay(&s->recorder, args[1]);
+	} else if (args[1] == CAPTURE_START)
+		error = record_arm(&s->recorder, t->view.output >= 0);
 	else if (args[1] == CAPTURE_FINISH)
 		log = record_finish(&s->recorder, args[2] == 1);
 	else if (args[1] == CAPTURE_CANCEL)
-		record_finish(&s->recorder, 0);
+		record_discard(&s->recorder);
 	else
 		error = "Invalid recording action";
 	json_print(json, "{");
@@ -376,7 +381,7 @@ static void recording(Json *json, const Transport *t, const double args[6]) {
 				json_print(json, ",%.17g", e->value);
 			json_print(json, "]");
 		}
-		json_print(json, "]},");
+		json_print(json, "],\"mixFrames\":%u},", atomic_load(&s->recorder.frames));
 	}
 	json_print(json, "\"error\":");
 	json_string(json, error);
@@ -389,6 +394,8 @@ void transport_write(Json *json, const Transport *t, const char *op, double posi
 	    t->session ? "true" : "false", t->playing ? "true" : "false", time, t->revision, t->control_revision);
 	if (t->session && !strcmp(op, "status")) {
 		const Recorder *r = &t->session->recorder;
+		if (atomic_load(&r->replay))
+			json_print(json, "\"replaying\":true,");
 		if (record_waiting(r))
 			json_print(json, "\"recordWaiting\":true,");
 		if (record_ready(r))
@@ -405,8 +412,8 @@ void transport_write(Json *json, const Transport *t, const char *op, double posi
 	    transport_live(t) ? "true" : "false", t->session && !t->session->frames ? "true" : "false");
 	if (!strcmp(op, "capture"))
 		capture(json, t, args);
-	else if (!strcmp(op, "record"))
-		recording(json, t, args);
+	else if (!strcmp(op, "record") || !strcmp(op, "replay"))
+		recording(json, t, op, args);
 	else if (transport_query(op))
 		score_view_write(json, &t->view, t->revision, op, args);
 	else if (!strcmp(op, "score") || !strcmp(op, "status"))

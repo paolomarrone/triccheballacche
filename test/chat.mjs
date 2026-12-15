@@ -306,8 +306,8 @@ try {
             };
             await set("#prompt", "use this sound");
             await attachSound();
-            await click('#chat-sounds button[aria-label="Remove sound :tone"]');
-            assert.equal(await evaluate('document.querySelector("#chat-sounds").childElementCount'), 0);
+            await click('#chat-selections button[aria-label="Remove sound :tone"]');
+            assert.equal(await evaluate('document.querySelector("#chat-selections").childElementCount'), 0);
             await attachSound();
             assert.equal(await evaluate('document.querySelector("#prompt").value'), "use this sound");
             await click("#views");
@@ -317,7 +317,7 @@ try {
             await wait(ready);
             assert.deepEqual(last.context.selectedSounds, [{...target, settings: "{:gain 0.02 :mode 3}", overrides: "{:mode 3}"}]);
             assert.equal(last.context.pluginChanges, undefined);
-            assert.equal(await evaluate('document.querySelector("#chat-sounds").childElementCount'), 0);
+            assert.equal(await evaluate('document.querySelector("#chat-selections").childElementCount'), 0);
             assert.equal(await evaluate(code), source);
             await click("#diff");
             assert.match(await evaluate('document.querySelector("#changes").textContent'), /:mode 3/);
@@ -365,6 +365,53 @@ try {
             assert.equal(await evaluate(code), source);
 
             await click("#play");
+            await click("#rewind");
+            await wait(time + " === 0");
+            // Attach a take without applying it. Send only the Janet performance on the next turn.
+            const attachTake = async value => {
+                await click("#record");
+                await wait('document.querySelector("#state").textContent === "Recording"');
+                await click("#views");
+                await setMode(value);
+                await click("#record");
+                await wait('document.querySelector("#take-dialog").open');
+                const take = await evaluate('document.querySelector("#take-code").textContent');
+                assert.match(take, /daw\/param node (?:t|[\d.]+) :mode/);
+                const previous = last;
+                await click("#take-chat");
+                await wait('document.querySelector("#chat-selections button")');
+                assert.equal(last, previous);
+                assert.equal(await evaluate(code), source);
+                return take;
+            };
+            await set("#prompt", "question");
+            const take = await attachTake(1);
+            assert.equal(await evaluate('document.querySelector("#prompt").value'), "question");
+            await ask("truncated");
+            await wait('document.querySelector("#chat-error").textContent.includes("connection closed")');
+            assert.equal(last.context.selectedTakes[0].janet, take);
+            await ask("question");
+            await wait('document.querySelector("#cancel").hidden');
+            assert.equal(last.context.score, source);
+            const [performance] = last.context.selectedTakes;
+            assert(performance.to > 0);
+            assert.deepEqual(performance, {from: 0, to: performance.to, janet: take});
+            assert(!last.context.audio && !last.context.selectedSounds);
+            assert.equal(await evaluate('document.querySelector("#chat-selections").childElementCount'), 0);
+            await ask("question");
+            await wait('document.querySelector("#cancel").hidden');
+            assert(!last.messages.slice(1).some(m => m.content.includes('"selectedTakes"')));
+
+            await attachTake(0);
+            await attachSound();
+            assert.equal(await evaluate('document.querySelector("#chat-selections").childElementCount'), 2);
+            await set("#code", source + "# revised");
+            await ask("question");
+            await wait('document.querySelector("#cancel").hidden');
+            assert(last.context.selectedTakes[0].referenceOnly);
+            assert.equal(last.context.selectedSounds[0].key, "tone");
+            assert(!("node" in last.context.selectedSounds[0]));
+            await set("#code", source);
             await click("#rewind");
             await wait(time + " === 0");
             const askLoop = async () => {

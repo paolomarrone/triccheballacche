@@ -41,7 +41,10 @@ int transport_live(const Transport *t) {
 }
 
 int transport_collect(Transport *t) {
-	if (!t->session || !t->queued.nnodes)
+	if (!t->session)
+		return 0;
+	record_poll(&t->session->recorder);
+	if (!t->queued.nnodes)
 		return 0;
 	unsigned revision = atomic_load(&t->session->revision);
 	if (revision <= t->revision)

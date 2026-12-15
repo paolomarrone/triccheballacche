@@ -109,6 +109,19 @@ Object.defineProperty(navigator, "requestMIDIAccess", {value: async () => ({
                 const take = await evaluate('document.querySelector("#take-code").textContent');
                 const note = take.match(/daw\/note node ([\d.]+) ([\d.]+) 58 105 4/);
                 assert(note && Number(note[1]) >= .2 && Math.abs(+note[1] + +note[2] - 1.2) < .00001, take);
+                const stopped = await evaluate('midiBackend.command("status")');
+                await evaluate("midiSent.length = 0");
+                await click("#take-listen");
+                await wait('document.querySelector("#take-listen").textContent === "Stop"');
+                await click("#take-listen");
+                await wait('document.querySelector("#take-listen").textContent === "Listen"');
+                const after = await evaluate('midiBackend.command("status")');
+                assert(!after.replaying && !after.playing);
+                assert.equal(after.time, stopped.time);
+                assert.deepEqual(after.loop, stopped.loop);
+                assert.equal(after.revision, stopped.revision);
+                assert.equal(await evaluate('document.querySelector("#code").textContent'), original);
+                assert(!await evaluate('midiSent.some(p => p.data[0] === 0x94 && p.data[1] === 58)'));
                 await click("#take-apply");
                 const applied = await evaluate('document.querySelector("#code").textContent');
                 assert(applied.includes(take + "\n\n(daw/score"));
@@ -161,9 +174,10 @@ Object.defineProperty(navigator, "requestMIDIAccess", {value: async () => ({
             await evaluate(`document.querySelector('.plugin[data-node="1"]').open = true`);
             await wait(`Boolean(${input})`);
             const move = value => `const e = ${input}; e.value = ${value}; e.dispatchEvent(new Event("input")); e.dispatchEvent(new Event("change"));`;
+            const {controlRevision} = await evaluate('midiBackend.command("status")');
             for (const value of [1, 0]) {
                 await evaluate(`(() => {${move(value)}})()`);
-                await new Promise(resolve => setTimeout(resolve, 75));
+                await wait(`midiBackend.command("controls", ${controlRevision}, [1]).then(data => data.controls[0].values[2] === ${value * 3})`);
             }
             // Stop in the same turn as the last edit, before the next audio callback.
             await evaluate(`(() => {${move(1)} document.querySelector("#record").click();})()`);
@@ -173,11 +187,20 @@ Object.defineProperty(navigator, "requestMIDIAccess", {value: async () => ({
             assert.match(take, /daw\/param node t :mode v/);
             assert.match(take, /\[[\d.]+ 3\]\s+\[[\d.]+ 0\]\s+\[[\d.]+ 3\]/);
             assert.match(take, /daw\/end /);
+            await click("#take-listen");
+            await wait('document.querySelector("#take-listen").textContent === "Stop"');
+            await wait('document.querySelector("#take-listen").textContent === "Listen"');
+            assert.equal(await evaluate('document.querySelector("#code").textContent'), graph);
             if (mode === "web") {
                 assert.match(take, /daw\/node :keys/);
                 assert.match(take, /48 101 2\)/);
                 assert.match(take, /\[178 1 81\]/);
             }
+            // The plugin sidebar must not open over the take when switching to compact mode.
+            await call("Emulation.setDeviceMetricsOverride", {width: 375, height: 720, deviceScaleFactor: 1, mobile: true});
+            await wait('!document.querySelector("#plugins").open');
+            assert(await evaluate('document.querySelector("#take-dialog").matches(":modal")'));
+            await call("Emulation.clearDeviceMetricsOverride");
             await click("#take-apply");
             assert.equal(await evaluate('document.querySelector("#code").textContent'), graph + "\n\n" + take + "\n");
             await key("Enter", "Enter", 2);

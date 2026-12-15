@@ -613,7 +613,7 @@ int main(int argc, char **argv) {
 		if (connected && !visible) {
 			if (!serve)
 				break;
-			record_finish(&editor.session.recorder, 0);
+			record_discard(&editor.session.recorder);
 		}
 		connected = visible;
 		mutex_lock(&mutex);

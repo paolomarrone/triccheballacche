@@ -26,6 +26,7 @@ static void buffers(void) {
 	assert(!midi_pop(q, &out));
 	free(q);
 }
+
 static void recording(unsigned rate) {
 	Session s = {.sample_rate = rate};
 	Output out;
@@ -38,7 +39,7 @@ static void recording(unsigned rate) {
 	float audio[512];
 	size_t n = 23;
 	assert(!session_loop(&s, 32, 160, 0) && !session_play(&s, audio, &n));
-	assert(s.time == 55 && !record_arm(r));
+	assert(s.time == 55 && !record_arm(r, 1));
 	// Arm mid-loop. Ignore the rest of the pass and finish exactly at B,
 	// even when the last callback continues well into the next pass.
 	assert(!session_midi(&s, 0, (uint8_t[]){0x90, 62, 90}, 3));
@@ -51,10 +52,13 @@ static void recording(unsigned rate) {
 	edit_dsp(s.nodes[1].dsp[0].dsp, 2, 3);
 	n = 49;
 	assert(!session_play(&s, audio, &n) && !record_waiting(r) && !record_ready(r));
+	float heard[256];
+	memcpy(heard, audio, 2 * n * sizeof(float));
 	assert(!session_midi(&s, 0, (uint8_t[]){0xc3, 5}, 2));
 	assert(!session_midi(&s, 0, (uint8_t[]){0x83, 60, 0}, 3));
 	n = 182;
 	assert(!session_play(&s, audio, &n) && record_ready(r));
+	memcpy(heard + 2 * 49, audio, (128 - 49) * 2 * sizeof(float));
 	const InputLog *log = record_finish(r, 0);
 	assert(log && log->count == 4 && log->from == 32 && log->to == 160);
 	const InputEvent *e = log->events;
@@ -62,31 +66,85 @@ static void recording(unsigned rate) {
 	assert(e[1].frame == 32 && e[1].node == 1 && e[1].parameter == 2 && e[1].value == 3);
 	assert(e[2].frame == 81 && e[2].midi[0] == 0xc3 && e[2].midi[1] == 5);
 	assert(e[3].frame == 81 && e[3].midi[0] == 0x83);
-	assert(!record_arm(r) && record_finish(r, 0)->count == 0);
+	// Replay only the recorded A-B pass, without advancing the stopped score.
+	uint64_t position = s.time;
+	assert(r->frames == 128 && !record_replay(r, 1));
+	assert(!session_monitor(&s, audio, 89) && r->replay);
+	assert(!session_monitor(&s, audio + 2 * 89, 80) && !r->replay);
+	assert(s.time == position && !memcmp(heard, audio, sizeof(heard)));
+	assert(!record_replay(r, 1) && !record_replay(r, 0) && !r->replay);
+	// A discard stops playback immediately but must let the reader finish.
+	assert(!record_replay(r, 1));
+	r->reading = 1;
+	record_discard(r);
+	assert(!r->replay && r->capacity && record_replay(r, 1));
+	r->reading = 0;
+	record_poll(r);
+	assert(!r->capacity && record_replay(r, 1));
+	assert(!record_arm(r, 1) && record_finish(r, 0)->count == 0);
 	// The last slider movement can still be queued when the user presses Stop.
 	assert(!session_loop(&s, 0, 0, 0));
-	assert(!record_arm(r) && !session_render(&s, audio, 16));
+	assert(!record_arm(r, 1) && !session_render(&s, audio, 16));
 	edit_dsp(s.nodes[1].dsp[0].dsp, 2, 2);
 	assert(!record_finish(r, 1));
 	assert(!session_render(&s, audio, 16) && record_ready(r));
 	log = record_finish(r, 1);
 	assert(log && log->count == 1 && log->events[0].value == 2);
 	// A stop racing the callback must not expose partially written events.
-	assert(!record_arm(r));
+	assert(!record_arm(r, 1));
 	InputLog *writer = record_begin(r, 10, 1);
 	assert(writer && !record_finish(r, 0));
 	record_edit(writer, 1, .5);
-	record_end(r, 26, 0);
+	record_end(r, 26, 0, NULL);
 	assert(record_ready(r) && record_finish(r, 0)->count == 1);
-	assert(!record_arm(r));
+	assert(!record_arm(r, 1));
 	writer = record_begin(r, 40, 1);
 	for (int i = 0; i <= RECORD_LIMIT; ++i)
 		record_edit(writer, 1, .4);
-	record_end(r, 80, 0);
+	record_end(r, 80, 0, NULL);
 	assert(record_ready(r));
 	log = record_finish(r, 0);
 	assert(log->full && log->count == RECORD_LIMIT);
 	session_free(&s);
+}
+
+static void recorded_mix(void) {
+	Recorder r = {0};
+	unsigned frames = MIX_PAGE + 20;
+	float *src = malloc(2 * frames * sizeof(float)), *out = calloc(2 * frames, sizeof(float));
+	assert(src && out);
+	for (unsigned i = 0; i < frames * 2; ++i)
+		src[i] = (float)i / frames;
+	// A stalled editor can miss a page. Keep recording events either way.
+	assert(!record_arm(&r, 1) && record_begin(&r, 0, 1));
+	record_end(&r, MIX_PAGE - 6, 0, src);
+	InputLog *log = record_begin(&r, MIX_PAGE - 6, 0);
+	assert(log);
+	record_edit(log, 1, .6);
+	record_end(&r, frames, 1, src + 2 * (MIX_PAGE - 6));
+	assert(record_finish(&r, 0)->count == 1 && r.frames == MIX_PAGE);
+	assert(!record_arm(&r, 0) && record_begin(&r, 0, 1));
+	record_end(&r, 20, 1, src);
+	assert(record_finish(&r, 0) && !r.frames);
+	assert(!record_arm(&r, 1) && record_begin(&r, 0, 1));
+	record_end(&r, MIX_PAGE - 6, 0, src);
+	record_poll(&r);
+	assert(record_begin(&r, MIX_PAGE - 6, 0));
+	record_end(&r, frames, 1, src + 2 * (MIX_PAGE - 6));
+	assert(record_finish(&r, 0) && !record_replay(&r, 1));
+	record_monitor(&r, out, frames);
+	assert(!memcmp(src, out, 2 * frames * sizeof(float)) && !r.replay);
+
+	// Disconnect while a callback owns the log. No editor request is needed to reclaim it.
+	assert(!record_arm(&r, 1) && record_begin(&r, 0, 1));
+	record_discard(&r);
+	assert(r.capacity && !record_begin(&r, 0, 1));
+	record_end(&r, 20, 0, src);
+	record_poll(&r);
+	assert(!r.capacity && !r.frames && !record_ready(&r) && record_replay(&r, 1));
+	record_free(&r);
+	free(out);
+	free(src);
 }
 
 static void streams(void) {
@@ -410,6 +468,7 @@ static void branches(void) {
 	session_free(&s);
 }
 int main(void) {
+	recorded_mix();
 	recording(44100);
 	recording(48000);
 	buffers();

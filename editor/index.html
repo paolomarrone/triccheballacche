@@ -95,7 +95,7 @@
             <small id="clip-billing"></small>
         </div>
         <form id="chat-form">
-            <div id="chat-sounds"></div>
+            <div id="chat-selections"></div>
             <textarea id="prompt" rows="2" placeholder="Ask about this score…" aria-label="Message"></textarea>
             <button type="button" class="icon" id="chat-mic" aria-label="Record microphone" title="Microphone · hold to record or click to start and stop"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2m-7 9v3m-3 0h6"/></svg></button>
             <button type="button" class="icon" id="chat-file" aria-label="Attach audio file" title="Attach audio file"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11l-9 9a5.66 5.66 0 0 1-8-8l9-9a4 4 0 0 1 6 6l-9 9a2 2 0 0 1-3-3l8-8"/></svg></button>
@@ -116,11 +116,13 @@
 <dialog id="take-dialog" aria-labelledby="take-summary">
     <header>
         <h2 id="take-summary"></h2>
-        <button class="icon" data-close aria-label="Discard take">×</button>
+        <button id="take-discard">Discard</button>
     </header>
     <div class="settings-actions">
-        <button id="take-copy">Copy</button>
+        <button id="take-listen" aria-pressed="false" autofocus>Listen</button>
         <button id="take-apply">Apply to score</button>
+        <button id="take-chat" title="Attach MIDI and automation as Janet">Use in chat</button>
+        <button id="take-copy">Copy</button>
     </div>
     <small id="take-note" role="status"></small>
     <pre id="take-code" class="changes"></pre>

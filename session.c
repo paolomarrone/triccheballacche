@@ -690,7 +690,7 @@ void session_free(Session *s) {
 	for (int i = 0; i < MAX_CAPTURE_OUTPUTS; ++i)
 		free(s->take.samples[i]);
 	free(s->audio);
-	free(s->recorder.log.events);
+	record_free(&s->recorder);
 	free(s->midi_in);
 	free(s->midi_out);
 	*s = (Session){0};
@@ -992,7 +992,7 @@ static int render(Session *s, float *out, size_t frames, int playing) {
 		for (unsigned i = 0; i < MIDI_EVENTS && midi_pop(s->midi_in, &packet); ++i) {
 			if (!s->offline && device_message(s->nodes[packet.node].midi_in, &packet, playing)) {
 				if (log)
-					record_end(&s->recorder, frame, 1);
+					record_end(&s->recorder, frame, 1, NULL);
 				return fail(s, "MIDI input overflow");
 			}
 			if (log && packet.data[0] < 0xf0 && packet.size <= 3) {
@@ -1005,15 +1005,17 @@ static int render(Session *s, float *out, size_t frames, int playing) {
 		size_t n = frames < BLOCK ? frames : BLOCK;
 		if (playing)
 			n = sequence_block(s, n);
-		if (log)
-			record_end(&s->recorder, frame + n, playing && frame + n == until);
 		const Revision *r = s->active;
-		if (render_audio(s, &r->score, &slew, out, n))
+		int error = render_audio(s, &r->score, &slew, out, n);
+		if (log)
+			record_end(&s->recorder, frame + n, error || (playing && frame + n == until), error ? NULL : out);
+		if (error)
 			return -1;
 		if (playing) {
 			capture(s, r, n);
 			s->time += n;
-		}
+		} else
+			record_monitor(&s->recorder, out, n);
 		s->clock += n;
 		out += 2 * n;
 		frames -= n;
