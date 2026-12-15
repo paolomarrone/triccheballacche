@@ -29,6 +29,10 @@ export function versionStore(path) {
         path,
         list: doc => transaction("versions", "readonly", tx => tx.objectStore("versions").index("document").getAll(doc)),
         read: (doc, content) => transaction("scores", "readonly", tx => tx.objectStore("scores").get([doc, content])),
+        remove: (doc, id) => transaction(["scores", "versions"], "readwrite", tx => {
+            tx.objectStore("scores").delete([doc, id]);
+            return tx.objectStore("versions").delete([doc, id]);
+        }),
         write: (doc, row, source) => transaction(["scores", "versions"], "readwrite", tx => {
             if (source !== undefined) tx.objectStore("scores").put(source, [doc, row.content]);
             return tx.objectStore("versions").put({...row, document: doc}, [doc, row.id]);

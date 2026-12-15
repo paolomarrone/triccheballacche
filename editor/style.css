@@ -15,6 +15,7 @@ nav, footer { display: flex; align-items: center; gap: 5px; }
 .compact-view { display: none; }
 input[type=text], button, select { font: inherit; padding: 3px 7px; }
 #file-bar { display: flex; align-items: center; flex: 1; min-width: 16rem; border: 1px solid var(--border); border-radius: 4px; }
+#new-score { margin-left: 7px; color: var(--muted); }
 #path { flex: 1; min-width: 0; width: 0; border: 0; background: transparent; color: inherit; font-family: monospace; }
 #modified { width: .6em; color: var(--accent); }
 button { cursor: pointer; -webkit-tap-highlight-color: transparent; }
@@ -259,9 +260,21 @@ dialog h3 { margin: 0 0 8px; font-size: 12px; font-weight: 600; }
 .catalog-heading small { color: var(--muted); white-space: nowrap; }
 .catalog-item small { white-space: normal; text-align: right; }
 .catalog-note { margin-top: 3px; font-size: 12px; overflow-wrap: anywhere; color: var(--muted); }
+#recover { color: var(--accent); background: transparent; padding: 0 4px; border: 0; }
+#file-dialog { width: min(660px, 96vw); }
+#file-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); height: min(420px, 68dvh); }
+#file-body aside { overflow: auto; padding: 6px; border-right: 1px solid var(--border); }
+#file-body section { display: flex; flex-direction: column; min-height: 0; }
+#file-body aside h3 { margin: 12px 6px 4px; color: var(--muted); }
+#file-recent div { display: flex; }
+#file-recent small { display: block; color: var(--muted); }
+#file-body aside button { background: transparent; border: 0; text-align: left; padding: 6px; }
+#file-recent button:first-child, #file-recent small { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+#file-body aside button:hover { background: var(--active); }
+#file-new { width: 100%; color: var(--accent); }
 #file-location { display: flex; gap: 5px; padding: 8px; border-bottom: 1px solid var(--border); }
 #file-directory { flex: 1; min-width: 0; font-family: monospace; }
-#file-list { height: min(360px, calc(100dvh - 190px)); overflow: auto; padding: 4px; }
+#file-list { flex: 1; overflow: auto; padding: 4px; }
 #file-list button { display: block; width: 100%; padding: 5px 8px; border: 0; text-align: left; background: transparent; color: inherit; overflow-wrap: anywhere; }
 #file-list button:hover { background: var(--active); }
 #file-list p { padding: 0 8px; color: var(--muted); }
@@ -326,12 +339,14 @@ dialog h3 { margin: 0 0 8px; font-size: 12px; font-weight: 600; }
     #settings-body { flex-direction: column; height: min(520px, calc(var(--app-height, 100dvh) - 80px)); }
     #settings-body nav { flex-direction: row; width: auto; border-right: 0; border-bottom: 1px solid var(--border); }
     #settings-body section { padding: 10px; }
-    #file-list { height: min(360px, calc(var(--app-height, 100dvh) - 190px)); }
+    #file-body { height: min(420px, calc(var(--app-height, 100dvh) - 120px)); }
     .midi-device { grid-template-columns: 1fr; gap: 6px; }
 }
 
 @media (max-width: 560px) {
-    #file-tools:has(#window-controls:not([hidden])) { flex-wrap: wrap; }
-    #file-tools:has(#window-controls:not([hidden])) #file-bar { order: 2; flex-basis: 100%; }
+    #file-body { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+    #file-body aside { max-height: 25dvh; border-right: 0; border-bottom: 1px solid var(--border); }
+    #file-tools { flex-wrap: wrap; }
+    #file-bar { order: 2; flex-basis: 100%; }
     #window-drag { flex-grow: 1; }
 }

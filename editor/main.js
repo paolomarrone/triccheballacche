@@ -2,6 +2,7 @@ import {timeline} from "./timeline.js";
 import {plugins} from "./plugins.js";
 import {settings} from "./settings.js";
 import {destination, files} from "./files.js";
+import {documents} from "./documents.js";
 import {codeEditor} from "./code.js";
 import {workspace} from "./workspace.js";
 import {chat} from "./chat.js";
@@ -17,7 +18,7 @@ const code = codeEditor(byId("code"), {change: edit, select: cursor, keydown: sh
 let backend, controls, ready = false, busy = false, playing = false, prepared = false, saved = "", savedPath = "", queue = Promise.resolve();
 let live = false, audio = false, monitorOnly = false, edited = false, pending, loop;
 let scoreView, frames = [], partial = false, tracedSource, tracedPath, seconds = 0;
-let snapshots;
+let snapshots, local, pickFile, untitled;
 let recording, lastTake, recordWaiting = false;
 const layout = workspace(() => controls?.show(false));
 
@@ -31,6 +32,8 @@ function needsEvaluation() {
 
 function edit() {
     edited = true;
+    if (dirty()) local.edit(savedPath, code.value, untitled);
+    else local.discard();
     update();
 }
 
@@ -73,7 +76,7 @@ function update() {
     byId("show-history").disabled = !state.enabled || state.pending || assistant.pending || !snapshots;
     controls?.status(prepared, busy);
     projection.status({prepared, busy: busy || !!recording, loop, monitorOnly, queued: !!pending});
-    for (const id of ["open", "save", "show-chat"]) byId(id).disabled = !enabled;
+    for (const id of ["open", "save", "show-chat", "recover"]) byId(id).disabled = !enabled;
     byId("play").disabled = byId("views").disabled = !ready || busy;
     byId("prepare").hidden = prepared;
     byId("prepare").disabled = !enabled;
@@ -96,6 +99,7 @@ function update() {
     byId("rewind").disabled = byId("time").disabled = !enabled || !prepared;
     path.disabled = !enabled;
     code.readOnly(!enabled);
+    byId("new-score").hidden = !untitled;
     text("modified", dirty() ? "●" : "");
     text("state", !ready ? "Connecting…" : busy ? "Please wait…" : recording ? (recordWaiting ? "Waiting for A" : "Recording") :
         !audio ? "Audio off" : !playing ? (monitorOnly ? "Monitoring" : "Ready") :
@@ -254,36 +258,52 @@ function reviewTake(take, fresh = false) {
 }
 
 function documentSaved(file, history) {
+    untitled = undefined;
     path.value = savedPath = file;
     saved = code.value;
     snapshots = history ?? versions(backend.versionStore, file, saved);
+    return local.recent(file, backend.canUpload ? saved : undefined);
+}
+
+// A browser import can replace a local copy just like Save As.
+async function writeScore(op, file, source, expected) {
+    const result = await request(op, file, source, ...(expected === undefined ? [] : [expected]));
+    if (!result.conflict) return result;
+    if (await local.example(file, preferences.library?.files))
+        throw Error("Choose a new name to keep the example intact.");
+    const reason = expected === undefined ? "already exists" : backend.canUpload ? "has a newer local copy" : "changed on disk";
+    if (!confirm(`${file} ${reason}. Replace it?`)) return;
+    const history = versions(backend.versionStore, file, result.text);
+    await history.record(result.text, {message: "Before overwrite"});
+    const retry = await request(op, file, source, result.text);
+    if (retry.conflict) throw Error("The file changed again. Save a copy instead.");
+    return {...retry, history};
 }
 
 async function save(as) {
     if (!ready || busy || recording) return;
     let file = path.value;
     path.value = savedPath;
-    if (as || !savedPath || file !== savedPath) {
+    if (as || untitled || !savedPath || file !== savedPath) {
         file = await destination(file, backend.saveLabel + " As", backend.saveLabel);
         if (!file?.trim()) return;
     }
     busy = true;
     update();
     try {
-        const same = file === savedPath;
-        let history = same ? snapshots : undefined;
-        let result = await request("save", file, code.value, ...(same ? [saved] : []));
-        if (result.conflict) {
-            const reason = same ? "changed on disk" : "already exists";
-            if (!confirm(`${file} ${reason}. Replace it?`)) return;
-            history = versions(backend.versionStore, file, result.text);
-            await history.record(result.text, {message: "Before overwrite"});
-            result = await request("save", file, code.value, result.text);
-            if (result.conflict) throw Error("The file changed again. Save a copy instead.");
-        }
-        documentSaved(result.path, history);
-        try { await snapshots.record(saved); }
-        catch (error) { showError("Saved without version history. " + error.message); }
+        const same = !untitled && file === savedPath;
+        const result = await writeScore("save", file, code.value, same ? saved : undefined);
+        if (!result) return;
+        const draft = untitled && snapshots;
+        await local.discard();
+        await documentSaved(result.path, result.history ?? (same ? snapshots : undefined));
+        try {
+            if (draft) {
+                await draft.moveTo(result.path);
+                snapshots = draft;
+            }
+            await snapshots.record(saved);
+        } catch (error) { showError("Saved without version history. " + error.message); }
     } catch (error) { showError(error); }
     finally { busy = false; update(); }
 }
@@ -297,7 +317,53 @@ async function restoreTransport({seconds, loop: range, listening, audio}) {
     if (!audio) await request("audio", 0);
 }
 
-async function action(op, entry = savedPath, {file, source, restart = false, restore} = {}) {
+function unloaded(result) {
+    tracedSource = tracedPath = undefined;
+    frames = []; partial = false;
+    showScore(result);
+    views.checked = false;
+    controls.show(false);
+}
+
+async function openScore(op, entry, {row, file, source = "", initial = false}) {
+    const virtual = op === "new" || op === "recover";
+    if (op === "new") entry = "scores/Untitled.janet";
+    if (!initial && !entry.trim()) throw Error("Enter a score path.");
+    if (file) {
+        if (file.size > 8 * 1024 * 1024) throw Error("Score too large (at most 8 MiB)");
+        source = new Uint8Array(await file.arrayBuffer());
+    } else if (row?.content) {
+        source = await local.read(row);
+        if (typeof source !== "string") throw Error("Missing local document.");
+    }
+
+    // Only release the current document once the replacement is readable.
+    let result;
+    if (virtual) result = {path: entry, text: source};
+    else if (op === "import") result = await writeScore(op, entry, source);
+    else result = await request(op, entry);
+    if (!result) return;
+    const example = op === "open" && await local.example(result.path, preferences.library?.files);
+    if (!initial) {
+        unloaded(await request("unload"));
+        assistant.clear();
+        await local.discard();
+        layout.view("code");
+    }
+    code.load(result.text);
+    edited = false;
+    if (!virtual && !example) return documentSaved(result.path);
+
+    // Copies can share a suggested filename while keeping independent histories.
+    path.value = savedPath = example ? example.replace(/^examples\//, "scores/") : result.path;
+    saved = example ? result.text : row ? undefined : "";
+    untitled = await local.start(row);
+    snapshots = versions(backend.versionStore, savedPath, result.text, untitled);
+    if (!row && dirty()) local.edit(savedPath, code.value, untitled);
+}
+
+async function action(op, entry = savedPath, options = {}) {
+    let {source, restart = false, restore} = options;
     if (!ready || busy) return;
     if (recording) {
         if (op !== "stop" && op !== "record") return;
@@ -305,7 +371,7 @@ async function action(op, entry = savedPath, {file, source, restart = false, res
     } else if (op === "record" && needsEvaluation()) {
         if (playing || await action("prepare")) return;
     }
-    const opening = op === "open" || op === "import";
+    const opening = ["new", "recover", "open", "import"].includes(op);
     if (opening) path.value = savedPath;
     if (opening && unsaved() && !confirm("Open another file and discard unsaved changes?")) return;
     busy = true;
@@ -314,16 +380,15 @@ async function action(op, entry = savedPath, {file, source, restart = false, res
     try {
         // Prior commands may invalidate the preparation or finish a live revision.
         await queue;
+        if (opening) return await openScore(op, entry, options);
         if (op === "record") return await record();
         if (restore && playing) await request("stop");
         if (op === "play" && needsEvaluation()) op = "run";
         const evaluating = op === "run" || op === "prepare";
         const updating = evaluating && !restart && live && playing && entry === tracedPath;
-        if ((opening || evaluating) && !entry.trim()) throw Error("Enter a score path.");
+        if (evaluating && !entry.trim()) throw Error("Enter a score path.");
         if (evaluating || op === "play" || op === "seek") frames = [];
-        if (file?.size > 8 * 1024 * 1024) throw Error("Score too large (at most 8 MiB)");
-        if (file) source = new Uint8Array(await file.arrayBuffer());
-        else source ??= evaluating ? code.value : "";
+        source ??= evaluating ? code.value : "";
         const result = op === "stop" && monitorOnly
             ? await request("audio", 0)
             : await request(updating ? "update" : op, entry, source);
@@ -338,22 +403,7 @@ async function action(op, entry = savedPath, {file, source, restart = false, res
             showScore(result);
             if (restore) await restoreTransport(restore);
         }
-        if (opening || op === "unload") {
-            // Reading or importing must succeed before releasing the current document.
-            const cleared = opening ? await request("unload") : result;
-            tracedSource = tracedPath = undefined;
-            frames = []; partial = false;
-            showScore(cleared);
-            views.checked = false;
-            controls.show(false);
-        }
-        if (opening) {
-            assistant.clear();
-            layout.view("code");
-            code.load(result.text);
-            documentSaved(result.path);
-            edited = false;
-        }
+        if (op === "unload") unloaded(result);
     } catch (error) {
         if (op === "record" && recording) {
             await request("record", recording.revision, -1).catch(() => {});
@@ -370,8 +420,6 @@ async function action(op, entry = savedPath, {file, source, restart = false, res
 }
 
 const preferences = settings(request, entry => action("open", entry), showError);
-const pickFile = files(request, entry => action("open", entry),
-    (file, directory) => action("import", `${directory.replace(/\/$/, "")}/${file.name}`, {file}));
 
 const editor = {
     preferences, reviewTake, releaseTake,
@@ -528,12 +576,14 @@ byId("time").onkeydown = event => {
     }
 };
 byId("time").onblur = () => { byId("time").value = seconds.toFixed(2); };
-byId("open").onclick = () => pickFile(savedPath, backend.canUpload);
+byId("open").onclick = byId("recover").onclick = () => pickFile(savedPath, backend.canUpload);
 for (const button of document.querySelectorAll("[data-close]")) button.onclick = () => button.closest("dialog").close();
 views.addEventListener("change", () => controls?.show(views.checked));
 window.addEventListener("pagehide", () => { assistant.clear(); code.destroy(); controls?.dispose(); backend?.close?.().catch(showError); });
-window.addEventListener("close-request", () => {
+document.addEventListener("visibilitychange", () => { if (document.hidden) local?.flush(); });
+window.addEventListener("close-request", async () => {
     if (unsaved() && !confirm("Close and discard unsaved changes?")) return;
+    await local?.discard();
     window.onbeforeunload = null;
     request("close").catch(error => { window.onbeforeunload = beforeUnload; showError(error); });
 });
@@ -541,7 +591,8 @@ window.addEventListener("close-request", () => {
 path.addEventListener("keydown", event => {
     if (event.key === "Enter" && !event.ctrlKey && !event.metaKey) {
         event.preventDefault();
-        action("open", path.value);
+        if (untitled && path.value === savedPath) path.blur();
+        else action("open", path.value);
     } else if (event.key === "Escape") {
         event.preventDefault();
         path.value = savedPath;
@@ -554,11 +605,14 @@ function shortcut(event) {
     if ((event.ctrlKey || event.metaKey) && event.key === "Enter") op = "prepare";
     if ((event.ctrlKey || event.metaKey) && event.code === "Space") op = transportAction();
     if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s") op = "save";
+    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "o") op = "open";
+    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "n") op = "new";
     if (event.key === "Escape" && (playing || (audio && monitorOnly))) op = "stop";
     if (op) {
         event.preventDefault();
         if (!event.repeat) {
             if (op === "save") save(event.shiftKey);
+            else if (op === "open") byId("open").click();
             else action(op);
         }
     }
@@ -596,18 +650,16 @@ export async function startEditor(adapter) {
     byId("save").title = backend.saveTitle;
     try {
         await backend.connect();
+        local = documents(backend.versionStore, showError);
+        pickFile = files(request, action, local, showError);
         await preferences.chat.load(backend.chatStore);
         window.onbeforeunload = beforeUnload;
         ready = true;
-        const result = await request("open").catch(showError);
-        if (result) {
-            code.load(result.text);
-            documentSaved(result.path);
-        }
+        await preferences.load();
+        await openScore("open", "", {initial: true}).catch(showError);
         // A served native engine can outlive this page. Its source buffer belongs
         // to the previous page, so restore the view without claiming source tracking.
         if (prepared) showScore(await request("score"));
-        await preferences.load();
     } catch (error) {
         showError(error);
     }

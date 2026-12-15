@@ -62,7 +62,7 @@ try {
             await call("Emulation.setDeviceMetricsOverride", {width: 1200, height: 820, deviceScaleFactor: 1, mobile: false});
             await call("Page.navigate", {url});
             await wait('document.querySelector("#examples")?.disabled === false');
-            await wait('document.querySelector("#path").value === "examples/groove.janet"');
+            await wait('document.querySelector("#path").value === "scores/groove.janet"');
             if (mode === "web") {
                 const library = await evaluate('import("../web/editor.js").then(web => web.command("library"))');
                 const ref = scoreReference(library, original, "", () => false);
@@ -97,7 +97,7 @@ try {
             await evaluate('globalThis.confirmations = []; globalThis.confirm = message => { confirmations.push(message); return false; }');
             await set("#examples", "examples/patterns.janet");
             assert.equal(await evaluate('confirmations.length'), 1);
-            assert.equal(await evaluate('document.querySelector("#path").value'), entry);
+            assert.equal(await evaluate('document.querySelector("#path").value'), "scores/groove.janet");
             assert.equal(await evaluate('document.querySelector("#code").textContent'), draft);
             assert.equal(await evaluate('document.querySelector("#examples").value'), "");
             await wait('Number(document.querySelector("#score-canvas").dataset.notes) > 0');
@@ -111,16 +111,20 @@ try {
             await wait('!document.querySelector("#errors").hidden && !document.querySelector("#play").disabled');
             assert.equal(await evaluate('document.querySelector("#code").textContent'), draft);
             assert.equal(await evaluate('Number(document.querySelector("#timeline").dataset.revision)'), keptRevision);
-            assert.equal(await evaluate('document.querySelector("#path").value'), entry);
+            assert.equal(await evaluate('document.querySelector("#path").value'), "scores/groove.janet");
             assert.equal(await evaluate('document.querySelector("#play").getAttribute("aria-label")'), "Update live score");
             const failedTime = await evaluate('Number(document.querySelector("#time").value)');
             await wait(`Number(document.querySelector('#time').value) > ${failedTime}`);
             await set("#examples", "examples/patterns.janet");
-            await wait('document.querySelector("#path").value === "examples/patterns.janet" && !document.querySelector("#play").disabled');
+            await wait('document.querySelector("#path").value === "scores/patterns.janet" && !document.querySelector("#play").disabled');
             await unloaded();
             const patternsSource = await readFile("examples/patterns.janet", "utf8");
             assert.equal(await evaluate('document.querySelector("#code").textContent'), patternsSource);
             await click("#open");
+            await wait('document.querySelector("#file-directory").value.endsWith("/scores")');
+            await click("#file-up");
+            await wait(fileButton("examples"));
+            await click('#file-list [data-name="examples"]');
             await wait(fileButton("sources"));
             assert.equal(await evaluate('document.querySelector("#code").textContent'), patternsSource, "Opening the picker does not load anything");
             await click('#file-list [data-name="sources"]');
@@ -131,7 +135,7 @@ try {
             await click('#file-list [data-name="polpo.janet"]');
             await wait('!document.querySelector("#file-dialog").open && !document.querySelector("#play").disabled');
             assert.equal(await evaluate('document.querySelector("#code").textContent'), await readFile("examples/polpo.janet", "utf8"));
-            assert.match(await evaluate('document.querySelector("#path").value'), /\/examples\/polpo\.janet$/);
+            assert.equal(await evaluate('document.querySelector("#path").value'), "scores/polpo.janet");
             await unloaded();
             await click("#play");
             await wait('Number(document.querySelector("#time").value) > 0');
@@ -144,7 +148,7 @@ try {
             await evaluate('document.querySelector("#path").focus()');
             await key("Enter", "Enter");
             await wait('!document.querySelector("#play").disabled');
-            assert.equal(await evaluate('document.querySelector("#path").value'), entry);
+            assert.equal(await evaluate('document.querySelector("#path").value'), "scores/groove.janet");
             await unloaded();
             await click("#play");
             await wait('Number(document.querySelector("#time").value) > 0');
@@ -164,13 +168,13 @@ try {
                 await call("DOM.setFileInputFiles", {nodeId, files: [upload]});
                 await wait('!document.querySelector("#file-dialog").open && !document.querySelector("#play").disabled');
                 assert.equal(await evaluate('document.querySelector("#code").textContent'), uploadedSource);
-                assert.equal(await evaluate('document.querySelector("#path").value'), "/examples/upload 音.janet");
+                assert.equal(await evaluate('document.querySelector("#path").value'), "/scores/upload 音.janet");
             }
             await unloaded();
             await click("#play");
             await wait(`document.querySelector("#errors").textContent.includes(${JSON.stringify(mode === "native" ? "Selected file imports its neighbor" : "Uploaded file imports pattern")})`);
             await set("#examples", entry);
-            await wait('document.querySelector("#path").value === "examples/groove.janet" && !document.querySelector("#play").disabled');
+            await wait('document.querySelector("#path").value === "scores/groove.janet" && !document.querySelector("#play").disabled');
             await click("#play");
             await wait('Number(document.querySelector("#time").value) > 0');
             await click("#open");

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import {documents} from "../editor/documents.js";
 import {versionTree, versions} from "../editor/versions.js";
 
 const rows = new Map(), scores = new Map();
@@ -6,6 +7,7 @@ const store = {
     path: path => path,
     list: doc => [...rows.values()].filter(row => row.doc === doc),
     read: (doc, id) => scores.get(doc + id),
+    remove(doc, id) { scores.delete(doc + id); rows.delete(id); },
     write(doc, row, source) {
         if (source !== undefined) scores.set(doc + row.content, source);
         rows.set(row.id, {...row, doc});
@@ -89,3 +91,39 @@ assert.equal(await retry.read(recovered), "new draft");
 scores.clear();
 await assert.rejects(a.read(first), /Missing/);
 console.log("OK: score versions, checkout, branches, folded saves, concurrent editors and storage isolation");
+
+const files = documents(store, assert.fail), second = documents(store, assert.fail);
+const catalog = [{path: "examples/a.janet"}];
+const picker = documents({...store, path: file => new URL(file, "file:///app/").pathname}, assert.fail);
+assert.equal(await picker.example("/app/examples/a.janet", catalog), "examples/a.janet");
+assert.equal(await picker.example("examples/./a.janet", catalog), "examples/a.janet");
+assert.equal(await picker.example("/other/examples/a.janet", catalog), undefined);
+const copy = await files.start();
+assert.deepEqual(await second.list(), []);
+files.edit("scores/a.janet", "edit", copy);
+await files.flush();
+await files.discard();
+assert.deepEqual(await second.list(), []);
+files.edit("scores/a.janet", "another edit", copy);
+await files.flush();
+assert.equal((await second.list())[0].id, copy);
+await files.discard();
+
+files.edit("a.janet", "first");
+files.edit("a.janet", "latest");
+await files.flush();
+const [draft] = await second.list();
+assert.equal(await second.read(draft), "latest");
+assert.deepEqual(await files.list(), []);
+second.edit("a.janet", "other tab");
+await second.flush();
+assert.equal(await files.read((await files.list())[0]), "other tab");
+await second.discard();
+for (let i = 0; i < 12; ++i) await files.recent(i + ".janet", "saved");
+const recent = await second.list();
+assert.equal(recent.length, 11);
+assert.equal(recent.filter(row => row.draft).length, 1);
+assert.equal(await second.read(draft), "latest");
+await files.discard();
+assert.equal((await second.list()).length, 10);
+console.log("OK: draft coalescing, concurrent editing, recent limit and cleanup");

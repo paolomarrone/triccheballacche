@@ -2,7 +2,7 @@
 # 124 BPM, relaxing in the trio and pushing forward in the last refrain.
 # Build the optional sampled piano; both hands share one instrument, without drums.
 (import ../lib/pattern :as p)
-(import ./sources/campagnola-theme :as source)
+(import ../examples/sources/campagnola-theme :as source)
 
 (def bpm 124)
 (def piano (daw/plugin :saloon "plugins/piano/build/plugin.perone"

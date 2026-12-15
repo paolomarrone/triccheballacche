@@ -39,7 +39,7 @@ try {
         assert.match(await evaluate('document.querySelector("#errors").textContent'), /missing\.janet/);
         assert.equal(await evaluate('document.querySelector("#examples").disabled'), false);
         await set("#examples", "examples/test.janet");
-        await wait('document.querySelector("#path").value === "examples/test.janet" && !document.querySelector("#play").disabled');
+        await wait('document.querySelector("#path").value === "scores/test.janet" && !document.querySelector("#play").disabled');
         for (const [file, error] of [["broken.janet", "NUL"], ["invalid.janet", "UTF-8"]]) {
             await set("#path", file);
             await evaluate('document.querySelector("#path").focus()');

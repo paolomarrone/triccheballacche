@@ -80,6 +80,7 @@ async function versionCommand(...args) {
 }
 
 export const versionStore = {
+    remove: (doc, id) => versionCommand("remove", doc, id),
     path: async path => (await versionCommand("path", path)).text,
     list: async doc => (await versionCommand("list", doc)).versions.map(text => JSON.parse(text)),
     read: async (doc, content) => (await versionCommand("read", doc, content)).text,

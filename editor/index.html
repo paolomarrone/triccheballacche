@@ -27,10 +27,11 @@
     </nav>
     <nav id="file-tools" aria-label="Files, code and settings">
         <div id="file-bar">
-            <input id="path" type="text" aria-label="Score path" title="Enter a path and press Enter to open" spellcheck="false" placeholder="examples/groove.janet" disabled>
+            <small id="new-score" title="New score · Choose a filename on first save" hidden>New</small>
+            <input id="path" type="text" aria-label="Score path" title="Enter a path and press Enter to open" spellcheck="false" placeholder="Score path" disabled>
             <span id="modified" title="Unsaved changes" aria-label="Unsaved changes"></span>
             <button id="show-history" class="icon" title="Version history" aria-label="Version history" aria-haspopup="dialog" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5v5h5M3 10a9 9 0 1 1 1.5 7M12 7v5l3 2"/></svg></button>
-            <button id="open" class="icon" title="Open file" aria-label="Open file" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9V5h6l2 2h10v2M3 9h19l-4 11H3z"/></svg></button>
+            <button id="open" class="icon" title="Open file · Ctrl+O" aria-label="Open file" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9V5h6l2 2h10v2M3 9h19l-4 11H3z"/></svg></button>
             <button id="save" class="icon" title="Save · Ctrl+S" aria-label="Save" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 21H3V3h14l4 4v14zM7 3v6h9V3M7 21v-8h10v8"/></svg></button>
         </div>
         <select id="examples" aria-label="Examples" disabled><option value="">Examples</option></select>
@@ -122,6 +123,7 @@
 <div id="automation-parameters" popover="auto" role="group" aria-label="Automation parameters"></div>
 <footer>
     <span id="state" role="status">Connecting…</span>
+    <button id="recover" hidden>Recover draft</button>
     <input id="time" type="number" min="0" step="any" value="0.00" aria-label="Position in seconds" title="Position in seconds · Enter to seek" disabled><span>s</span>
     <span id="position" title="Line:column">1:1</span>
 </footer>
@@ -250,12 +252,20 @@
 </dialog>
 <dialog id="file-dialog" aria-labelledby="file-title">
     <header><h2 id="file-title">Open file</h2><button class="icon" data-close title="Cancel" aria-label="Cancel">×</button></header>
-    <form id="file-location">
-        <button id="file-up" type="button" title="Parent directory" aria-label="Parent directory">↑</button>
-        <input id="file-directory" type="text" aria-label="Directory" spellcheck="false" autocomplete="off">
-        <button type="submit">Go</button>
-    </form>
-    <div id="file-list" aria-label="Files"></div>
+    <div id="file-body">
+        <aside>
+            <button id="file-new" title="New score · Ctrl+N">+ New score</button>
+            <div id="file-recent"></div>
+        </aside>
+        <section>
+            <form id="file-location">
+                <button id="file-up" type="button" title="Parent directory" aria-label="Parent directory">↑</button>
+                <input id="file-directory" type="text" aria-label="Directory" spellcheck="false" autocomplete="off">
+                <button type="submit">Go</button>
+            </form>
+            <div id="file-list" aria-label="Files"></div>
+        </section>
+    </div>
     <p id="file-error" role="alert" hidden></p>
     <footer id="file-local" hidden><button id="file-upload">Choose from device…</button><input id="file-input" type="file" accept=".janet,text/plain" hidden></footer>
 </dialog>

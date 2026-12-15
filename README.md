@@ -172,11 +172,17 @@ Function documentation is in [lib/daw.janet](lib/daw.janet),
 
 ## Editor
 
-Open with the folder icon, type a path and press Enter, or choose an example.
-Esc cancels a path edit. Ctrl/Command+S saves the current file. Add Shift for
-**Save As**. Saving with an edited path also opens **Save As**. On desktop,
-confirmed replacements keep the previous text in History. In the browser,
-**Download** saves a copy and updates session files. Reload restores published files.
+**Open** (Ctrl/Command+O) shows **New score**, drafts and ten recent files.
+You can also type a path and press Enter. Esc cancels the path edit.
+Examples open as **New** scores with independent histories. Only edits
+trigger a discard prompt. Save (Ctrl/Command+S) suggests a name in `scores/`,
+which Git ignores. Add Shift for **Save As**. Moving a score may break relative imports.
+
+Drafts stay local and separate from History. After an interruption, choose
+**Recover draft** to open a copy. Saving or discarding clears the active draft.
+Desktop recents point to files. Web recents keep local copies in IndexedDB.
+**Download** also updates the browser session. Confirmed replacements keep
+the previous text in History.
 
 | Control | Behavior |
 | --- | --- |

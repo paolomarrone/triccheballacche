@@ -7,8 +7,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-// The editor addresses immutable objects by SHA-256. Only the document lookup
-// accepts a path. Version metadata and score text stay under the user directory.
+// History is immutable. Only the local document index can replace or remove rows.
 static int digest(const char *id) {
 	return strlen(id) == 64 && strspn(id, "0123456789abcdef") == 64;
 }
@@ -47,7 +46,7 @@ void versions_request(webui_event_t *event) {
 		text = host_path(doc);
 		if (!text)
 			error = "Cannot resolve score path";
-	} else if (!digest(doc))
+	} else if (!digest(doc) && strcmp(doc, "documents"))
 		error = "Invalid document ID";
 	else if (!strcmp(op, "list")) {
 		snprintf(relative, sizeof(relative), "versions/%s", doc);
@@ -70,6 +69,15 @@ void versions_request(webui_event_t *event) {
 			char *path = settings_path(relative);
 			error = path ? file_read(path, &text) : "No user configuration directory";
 			free(path);
+		} else if (!strcmp(op, "remove") && !strcmp(doc, "documents")) {
+			const char *suffixes[] = {"janet", "json"};
+			for (int i = 0; i < 2 && !error; ++i) {
+				snprintf(relative, sizeof(relative), "versions/documents/%s.%s", id, suffixes[i]);
+				char *path = settings_path(relative);
+				if (!path || (host_remove(path) && errno != ENOENT))
+					error = "Cannot remove local document";
+				free(path);
+			}
 		} else if (!strcmp(op, "record") || !strcmp(op, "store")) {
 			if (webui_get_size_at(event, 3) > MAX_SOURCE)
 				error = "Version too large";

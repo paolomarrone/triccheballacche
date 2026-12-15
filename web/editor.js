@@ -1,3 +1,4 @@
+import {hash} from "../editor/versions.js";
 import {versionStore as browserVersions} from "./versions.js";
 import {midiDevices} from "./midi.js";
 import {encodeState, decodeState} from "../editor/preset.js";
@@ -42,6 +43,7 @@ export async function connect() {
     if (!crossOriginIsolated) throw Error("COOP/COEP headers required: run node test/server.mjs.");
     host = await createPlayerHost({printErr: message => log.push(message)});
     const url = new URL(options.get("project") || "../build/web/project.json", location.href);
+    versionStore.shelf = "documents:" + url.pathname;
     const response = await fetch(url, {cache: "no-store"});
     if (!response.ok) throw Error("Web catalog missing: run make web.");
     const files = await response.json();
@@ -54,6 +56,7 @@ export async function connect() {
         if (file.example === false) hidden.add(path);
     }
     await loadProject(host, files, file => fetchFile(file.path));
+    host.FS.mkdirTree("/scores");
     const catalog = host._script_library(0, 0);
     if (!catalog) throw Error("Cannot read plugin catalog");
     try { library = JSON.parse(host.UTF8ToString(catalog)); }
@@ -200,9 +203,18 @@ export async function command(op, ...args) {
             result.files = host.FS.readdir(path).filter(name => !name.startsWith(".")).map(name => ({
                 name, directory: host.FS.isDir(host.FS.stat(`${path}/${name}`).mode)
             }));
-        } else if (op === "import") {
-            result.text = checkedText(args[1]);
-            await addFile(host, path, new TextEncoder().encode(result.text));
+        } else if (op === "import" || op === "save") {
+            const file = host.perone.path(path), source = checkedText(args[1]);
+            if (file.startsWith("/examples/") && assets.has(file))
+                throw Error("Choose a new name to keep the published file intact.");
+            // Downloads still work when the browser denies persistent storage.
+            const key = await hash(file);
+            const text = await versionStore.read(versionStore.shelf, key).catch(() => undefined);
+            if (text !== undefined && text !== args[2] && text !== source)
+                return {path, text, conflict: true};
+            await addFile(host, file, new TextEncoder().encode(source));
+            if (op === "import") result.text = source;
+            else download(file.split("/").at(-1), source, "text/plain;charset=utf-8");
         } else if (op === "listen") {
             const [version, track, flags] = args;
             if (!player || version !== state.revision) throw Error("Stale track view");
@@ -228,10 +240,6 @@ export async function command(op, ...args) {
         } else if (op === "open") {
             if (!path) return {...state, path: "score.janet", text: ""};
             result.text = readScore(host, path);
-        } else if (op === "save") {
-            const source = checkedText(args[1]);
-            await addFile(host, path, new TextEncoder().encode(source));
-            download(path.split("/").at(-1), source, "text/plain;charset=utf-8");
         } else if (["run", "prepare", "update"].includes(op))
             result = await run(path, checkedText(args[1]), state, op === "update", op === "run" || state.playing);
         else if (op === "unload") {

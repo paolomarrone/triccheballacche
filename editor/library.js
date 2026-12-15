@@ -146,6 +146,7 @@ export function library(request, open, fail) {
     };
     return {
         load,
+        get data() { return data; },
         listed({product, bundle}) {
             return data?.plugins.find(p => !p.error && p.format === product.format && p.id === product.id)?.path === bundle;
         },

@@ -26,7 +26,7 @@ try {
         const revision = await evaluate('document.querySelector("#timeline").dataset.revision');
         await wait(`(async () => {
             const {frames = []} = await (await import('../web/editor.js')).command('status');
-            const frame = frames.find(([file]) => file === ${JSON.stringify(entry)});
+            const frame = frames.find(([file]) => file === document.querySelector('#path').value);
             if (!frame) return false;
             const code = document.querySelector('#code');
             code.scrollTop = (frame[1] - 1) * parseFloat(getComputedStyle(code).lineHeight);
@@ -66,6 +66,7 @@ try {
         const downloaded = source + "\n# Unicode 音\n";
         await set("#code", downloaded);
         await click("#save");
+        if (await evaluate('document.querySelector(".destination")?.open')) await click(".destination [value=save]");
         await wait('!document.querySelector("#modified").textContent');
         let contents;
         for (let i = 0; i < 100; ++i) {

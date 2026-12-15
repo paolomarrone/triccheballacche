@@ -3,7 +3,7 @@
 # New rhythm section: duet, double-time acid, break, build, reprise and cadence.
 # ./build/cli examples/oculus.janet renders/oculus.wav 48000
 (import ../lib/pattern :as p)
-(import ./sources/oculus-non-vidit :as source)
+(import ../examples/sources/oculus-non-vidit :as source)
 
 (def bpm 150)
 (def beat-ms (/ 60000 bpm))

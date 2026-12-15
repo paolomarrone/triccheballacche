@@ -4,11 +4,11 @@ export async function hash(text) {
     return Array.from(new Uint8Array(bytes), byte => byte.toString(16).padStart(2, "0")).join("");
 }
 
-export function versions(store, path, original) {
+export function versions(store, path, original, identity) {
     let document, contents, head;
 
     async function list() {
-        document ??= await hash(await store.path(path));
+        document ??= identity ?? await hash(await store.path(path));
         const rows = await store.list(document);
         rows.sort((a, b) => b.time - a.time || b.id.localeCompare(a.id));
         // A second editor may have made a different edit from the same base.
@@ -51,8 +51,15 @@ export function versions(store, path, original) {
         return source;
     }
 
+    // Keep checkpoints and their parents when an untitled score gets its first filename.
+    async function moveTo(file) {
+        const target = await hash(await store.path(file));
+        for (const row of (await list()).reverse()) await store.write(target, row, await read(row));
+        document = target;
+    }
+
     return {
-        list, record, read,
+        list, record, read, moveTo,
         get current() { return head; },
         checkout(row) { head = row; }
     };
