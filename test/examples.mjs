@@ -48,9 +48,12 @@ try {
     writeFileSync(config + "/examples/probe.janet", `
 (error "Catalogs must never run the score")
 '(daw/plugin {:format :clap :id "unused"})
+[daw/plugin {:format :clap :id "data"}]
 (import ../lib/sounds)
 (daw/plugin :lead ;sounds/acid-bass)
-(daw/plugin {:format :perone :id "piano"})
+(def instrument {:format :perone :id "piano"})
+(def keys instrument)
+(def voice "A named instance" (daw/plugin :keys keys))
 `);
     writeFileSync(config + "/examples/invalid.janet", "(");
     writeFileSync(config + "/triccheballacche/settings.json", JSON.stringify({

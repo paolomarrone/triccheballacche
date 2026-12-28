@@ -481,10 +481,11 @@ The native Examples menu checks the plugin IDs in each score against the current
 scan. Use Settings → Plugins → Rescan after installing plugins. All scores can
 also be opened directly from `examples/`.
 
-The scan reads Janet syntax without running the scores. In bundled examples, pass
-literal references to `daw/plugin`, bind them with `def`, or use presets from
-`lib/sounds`. Computed IDs are resolved only at playback. `make test-examples`
-compares the detected IDs with the prepared audio graph.
+The scan reads `daw/plugin` calls without running the score. It looks up each
+plugin by format and ID, whether supplied directly, through a top-level `def`,
+or through a preset from `lib/sounds`. It ignores unused references and quoted
+calls. Computed IDs are resolved at playback. `make test-examples` compares
+the detected plugins with the prepared audio graph.
 
 | Examples | Requirements / focus |
 | --- | --- |

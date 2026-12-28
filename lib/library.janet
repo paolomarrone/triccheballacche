@@ -46,31 +46,39 @@
     (unless (empty? (p :unit)) (put input :unit (p :unit)))
     input))
 
-# Inspect literal plugin calls, local references and sound presets without running a score.
+# A binding names one [format id]. Only a daw/plugin call requires it.
 (defn example-plugins [path presets]
-  (def refs @{})
+  (def bindings @{})
   (def required @[])
+  (defn operator [form]
+    (when (and (tuple? form) (= :parens (tuple/type form))) (first form)))
+
+  (defn resolve [arg]
+    (cond
+      (symbol? arg) (bindings arg)
+      (= 'splice (operator arg)) (bindings (get arg 1))
+      (dictionary? arg)
+      (let [{:format format :id id} arg]
+        (when (and (or (keyword? format) (string? format)) (string? id))
+          [(string format) id]))))
+
   (defn visit [form]
-    (when (indexed? form)
-      (case (first form)
+    (when (or (indexed? form) (dictionary? form))
+      (case (operator form)
         'quote nil
         'daw/plugin
-          (each arg [(get form 1) (get form 2)]
-            (def value (if (and (tuple? arg) (= (first arg) 'splice)) (get arg 1) arg))
-            (def ref (if (symbol? value) (refs value) value))
-            (when (and (dictionary? ref) (or (keyword? (ref :format)) (string? (ref :format))) (string? (ref :id)))
-              (array/push required [(string (ref :format)) (ref :id)])))
-        (each child form (visit child))))
-    (when (dictionary? form) (eachp [_ child] form (visit child))))
+          (when-let [key (or (resolve (get form 1)) (resolve (get form 2)))]
+            (array/push required key))
+        (eachp [_ child] form (visit child)))))
+
   (each form (parse-all (slurp path))
-    (when (tuple? form)
-      (def [op name value] form)
-      (when (and (= op 'def) (symbol? name) (dictionary? value)) (put refs name value))
-      (when (and (= op 'import) (= (string name) "../lib/sounds"))
+    (visit form)
+    (case (operator form)
+      'def (when (symbol? (get form 1)) (put bindings (form 1) (resolve (last form))))
+      'import (when (= (string (get form 1)) "../lib/sounds")
         (def options (table ;(slice form 2)))
         (def prefix (if-let [alias (options :as)] (string alias "/") (get options :prefix "sounds/")))
-        (each preset presets (put refs (symbol prefix (preset :name)) preset)))
-      (visit form)))
+        (each preset presets (put bindings (symbol prefix (preset :name)) (resolve preset))))))
   (distinct required))
 
 (defn examples [root presets]
