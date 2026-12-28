@@ -218,7 +218,7 @@ static void test_view(const char *bundle, int tibia) {
 
 int main(int argc, char **argv) {
 	if (argc != 4 || !*argv[1] || !*argv[2] || !*argv[3]) {
-		fputs("This test needs the native Tibia C, Tibia C++ and A-SID UI bundles. See `make test-ui`.\n", stderr);
+		fputs("Set TIBIA_PERONE, TIBIA_CXX_PERONE and ASID_PERONE to the native UI bundles.\n", stderr);
 		return 1;
 	}
 	test_close_callbacks();

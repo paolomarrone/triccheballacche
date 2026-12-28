@@ -421,10 +421,12 @@ short messages with sample offsets; SysEx is outside the Perone ABI.
 | `MDA_PERONE` | `build/library/mda` |
 | `ASID_PERONE` | `plugins/asid/build/plugin.perone` |
 | `TIBIA_PERONE` | `plugins/tibia/build/plugin.perone` |
+| `ASID_LV2` | Optional A-SID bundle searched before the LV2 paths. |
 | `CLAP_PATH`, `VST3_PATH` | Colon-separated additions to `~/.<format>`, `/usr/local/lib/<format>`, `/usr/lib/<format>`. |
 | `LV2_PATH` | Replaces the same default locations for LV2 when set. |
 
-Perone also searches `plugins/`. Each platform lists only bundles with its DSP.
+Perone searches `plugins/` after explicit overrides. Sibling checkouts are never
+searched automatically. Each platform lists only bundles with its DSP.
 Native discovery runs in a separate process with a timeout/cache; playback uses
 independent instances and cached modules in the host. Original GUIs and shared
 parameter panels use the same DSP. Unavailable plugins include a rejection reason.
@@ -466,8 +468,9 @@ On an existing checkout, remove any old `plugins/{synth_mono,fx_svf}/build/` cop
 Drums uses notes 0–6: kick, snare, hat, open
 hat, crash, high tom, low tom. The library builds the original `tibia-test` effect
 separately from the local `tibia_test` fixture. A-SID and Tibia use the host's
-parameter controls. To test their optional native UIs, build the original UI
-bundles separately and set `ASID_PERONE` and `TIBIA_PERONE`.
+parameter controls. For `make test-ui`, build the original native UI bundles
+separately and set `TIBIA_PERONE` (C), `TIBIA_CXX_PERONE` (C++) and `ASID_PERONE`
+to their bundle directories.
 
 `make test-brickworks` checks pitch bend and block-size independence on both Mono and Poly.
 

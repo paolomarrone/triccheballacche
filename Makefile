@@ -330,14 +330,8 @@ check-plugins:
 test-plugins: check-plugins build/test/plugins$(EXE)
 	./build/test/plugins$(EXE) "$(BW_MONO)" "$(BW_SVF)"
 
-TIBIA_OUTPUTS = deps/tibia/out/perone ../tibia/out/perone
-TIBIA_BUNDLES = $(addsuffix /c/build/tibia-test.perone,$(TIBIA_OUTPUTS))
-ASID_BUNDLE = ../asid/plugin/perone/build/asid.perone
-bundle-with = $(firstword $(foreach b,$(1),$(if $(wildcard $(b)/$(2)),$(b))))
-tibia-ui = $(call bundle-with,$(1),$(PERONE_PLATFORM)/tibia-test-ui$(PERONE_SUFFIX))
 test-ui: build/test/ui$(EXE)
-	./build/test/ui$(EXE) "$(call tibia-ui,$(or $(TIBIA_PERONE),$(TIBIA_BUNDLES)))" \
-	    "$(call tibia-ui,$(addsuffix /cxx/build/tibia-test.perone,$(TIBIA_OUTPUTS)))" "$(or $(ASID_PERONE),$(ASID_BUNDLE))"
+	./build/test/ui$(EXE) "$(TIBIA_PERONE)" "$(TIBIA_CXX_PERONE)" "$(ASID_PERONE)"
 
 test-editor: gui test test-code
 	node test/editor.mjs
@@ -390,14 +384,16 @@ SCORE_EXPORTS = "_score_new","_web_score_free","_score_listen","_score_duration"
 WEB_EXPORTS = '[$(VIEW_EXPORTS),$(SCORE_EXPORTS),"_score_frames","_score_buffer","_score_render","_score_normalize"]'
 PLAYER_FLAGS = -pthread -sWASM_WORKERS -DMA_ENABLE_AUDIO_WORKLETS -DMA_NO_ENCODING
 PLAYER_EXPORTS = '[$(VIEW_EXPORTS),$(SCORE_EXPORTS),"_script_library","_score_preview","_score_dsp","_score_state_save","_score_state_load","_player_time","_player_audio_time","_player_active","_player_monitor","_score_player","_transport_update_web","_transport_loop","_player_free","_player_start","_player_stop","_player_pause","_player_seek","_player_sync","_player_status","_player_context","_player_node","_player_midi","_player_midi_read","_player_midi_capture","_player_midi_panic"]'
-# Exclude Brickworks fxpp_* and synthpp_*: they duplicate the C examples.
+# Prefer an explicit bundle when it contains the Wasm DSP.
+web-bundle = $(firstword $(foreach b,$(1),$(if $(wildcard $(b)/wasm32/$(2).wasm),$(b))))
 WEB_ASID = plugins/asid/build/plugin.perone
 WEB_TIBIA = plugins/tibia/build/plugin.perone
+# Exclude Brickworks fxpp_* and synthpp_*: they duplicate the C examples.
 WEB_CONTENT ?= lib examples $(wildcard $(BRICKWORKS_PERONE)/fx_*/build/*.perone \
     $(BRICKWORKS_PERONE)/synth_*/build/*.perone $(MDA_PERONE)/*.perone) \
     $(filter-out $(WEB_ASID) $(WEB_TIBIA),$(wildcard plugins/*/build/*.perone)) \
-    $(call bundle-with,$(ASID_PERONE) $(WEB_ASID) $(ASID_BUNDLE),wasm32/asid.wasm) \
-    $(call bundle-with,$(TIBIA_PERONE) $(WEB_TIBIA) $(TIBIA_BUNDLES),wasm32/tibia-test.wasm)
+    $(call web-bundle,$(ASID_PERONE) $(WEB_ASID),asid) \
+    $(call web-bundle,$(TIBIA_PERONE) $(WEB_TIBIA),tibia-test)
 
 .PHONY: web web-offline
 web: build/web/player.mjs build/web/offline.mjs
