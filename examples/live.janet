@@ -4,7 +4,7 @@
 
 (def bass (daw/plugin :bass {:format :perone :id "bw_example_synth_mono"}
   {:volume 35 :vcf_cutoff 1200}))
-(def echo (daw/plugin :echo "plugins/echo/build/plugin.perone"))
+(def echo (daw/plugin :echo {:format :perone :id "echo"}))
 (daw/output (daw/track bass {:effects [echo] :gain 0.4}))
 (daw/tempo 132)
 

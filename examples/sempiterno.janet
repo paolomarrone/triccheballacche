@@ -7,8 +7,8 @@
 
 (defn bw [name &opt params]
   (daw/plugin {:format :perone :id (string "bw_example_" name)} params))
-(defn shape [params] (daw/plugin "plugins/shape/build/plugin.perone" params))
-(defn echo [params] (daw/plugin "plugins/echo/build/plugin.perone" params))
+(defn shape [params] (daw/plugin {:format :perone :id "shape"} params))
+(defn echo [params] (daw/plugin {:format :perone :id "echo"} params))
 
 # Soprano, alto and tenor have separate pipes. Short releases keep the tuttis dry.
 (def manuals
@@ -52,7 +52,7 @@
   (daw/track pedal {:gain 0.56}))
 (def drums
   (seq [i :range [0 4]]
-    (def voice (daw/plugin "plugins/drums/build/plugin.perone" {:seed (+ 1599 (* i 12289))}))
+    (def voice (daw/plugin {:format :perone :id "drums"} {:seed (+ 1599 (* i 12289))}))
     (array/push tracks
       (daw/track voice {:gain ([1.65 1.1 0.46 0.65] i) :pan ([0 -0.06 0.28 -0.35] i)
         :effects (case i

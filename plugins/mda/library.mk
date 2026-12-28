@@ -40,16 +40,18 @@ $(MDA_GEN)/%/Makefile: $(MDA_SOURCE)/mda-vst/src/%.cpp $(MDA_PORT)/.ready plugin
 
 $(MDA_JOBS): WASM_INITIAL_MEMORY = 2097152
 
+$(MDA_GEN)/MDA-LICENSE: $(MDA_SOURCE)/LICENSE $(MDA_SOURCE)/Reference/MIT\ License.txt
+	mkdir -p "$(@D)"
+	cat "$<" "$(MDA_SOURCE)/Reference/MIT License.txt" > "$@"
+
 .PHONY: $(MDA_JOBS)
-$(MDA_JOBS): library-mda-%: $(MDA_GEN)/%/Makefile
+$(MDA_JOBS): library-mda-%: $(MDA_GEN)/%/Makefile $(MDA_GEN)/MDA-LICENSE
 	$(MAKE) -f "$<" -I "$(<D)" OUTPUT="$(MDA_PERONE)/$*.perone" \
+	    BUNDLE_UI="$(wildcard plugins/mda/ui/*) plugins/ui/panel.js editor/parameters.js $(<D)/presets.json" \
+	    BUNDLE_FILES="LICENSE $(MDA_GEN)/MDA-LICENSE" \
 	    COMMON_DIR="$(<D)" DATA_DIR="$(<D)" API_DIR="$(<D)/src" PLUGIN_DIR="plugins/mda" \
 	    CPPFLAGS='$(MDA_INCLUDES) -I$(<D) $(if $(filter mdaSpecMeter,$*),-DMDA_METER)' \
 	    CXXFLAGS="$(MDA_FLAGS)" LDFLAGS="$(LDFLAGS)" PERONE_PLATFORM="$(PERONE_PLATFORM)" CXX="$(CXX)" $(PERONE_BUILD)
-	mkdir -p "$(MDA_PERONE)/$*.perone/ui"
-	cp plugins/mda/ui/* plugins/ui/panel.js editor/parameters.js "$(<D)/presets.json" "$(MDA_PERONE)/$*.perone/ui/"
-	cat "$(MDA_SOURCE)/LICENSE" "$(MDA_SOURCE)/Reference/MIT License.txt" > "$(MDA_PERONE)/$*.perone/MDA-LICENSE"
-	cp LICENSE "$(MDA_PERONE)/$*.perone/LICENSE"
 
 .PHONY: library-mda
 library-mda: $(MDA_JOBS)

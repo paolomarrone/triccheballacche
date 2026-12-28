@@ -1,7 +1,7 @@
 # One rhythm section, two parallel paths. MIDI and audio composition stay separate.
 (import ../lib/pattern :as p)
 
-(def kick (daw/plugin "plugins/drums/build/plugin.perone" {:seed 2026}))
+(def kick (daw/plugin {:format :perone :id "drums"} {:seed 2026}))
 (def bass (daw/plugin {:format :perone :id "bw_example_synth_mono"}
   {:vco1_wave 2 :vcf_cutoff 800 :vcf_resonance 30
    :vca_attack 3 :vca_decay 140 :vca_sustain 20 :vca_release 70}))
@@ -11,10 +11,10 @@
 
 (defn distort [signal drive]
   (daw/through signal
-    (daw/plugin "plugins/shape/build/plugin.perone" {:drive drive :level 0.6})))
+    (daw/plugin {:format :perone :id "shape"} {:drive drive :level 0.6})))
 
 (def dry (daw/mix [rhythm]))
-(def echo (daw/plugin "plugins/echo/build/plugin.perone"
+(def echo (daw/plugin {:format :perone :id "echo"}
   {:time1 214 :time2 429 :time3 643 :level1 0.35 :level2 0.2 :level3 0.1}))
 (def wet (daw/track (daw/through (distort rhythm 4) echo) {:name "Parallel" :gain 0}))
 (def master (daw/master (daw/mix [dry wet]) {:gain 0.7}))

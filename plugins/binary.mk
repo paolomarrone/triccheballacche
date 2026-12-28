@@ -14,3 +14,13 @@ $(binary_config): check-binary-config
 	@printf '%s\n' '$(subst ','"'"',$(binary_flags))' > "$@.tmp"
 	@cmp -s "$@.tmp" "$@" || mv "$@.tmp" "$@"
 	@rm -f "$@.tmp"
+
+# Install each asset directly into the bundle so missing files can be repaired individually.
+define bundle-file
+all: $(BUILD_DATA_DIR)/$(1)$(notdir $(2))
+$(BUILD_DATA_DIR)/$(1)$(notdir $(2)): $(2)
+	mkdir -p "$$(@D)"
+	cp "$$<" "$$@"
+endef
+$(foreach file,$(BUNDLE_UI),$(eval $(call bundle-file,ui/,$(file))))
+$(foreach file,$(BUNDLE_FILES),$(eval $(call bundle-file,,$(file))))

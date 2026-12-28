@@ -7,8 +7,8 @@
 
 (def asid {:format :perone :id "asid"})
 (defn synth [params] (daw/plugin {:format :perone :id "bw_example_synth_mono"} params))
-(defn echo [params] (daw/plugin "plugins/echo/build/plugin.perone" params))
-(defn shape [params] (daw/plugin "plugins/shape/build/plugin.perone" params))
+(defn echo [params] (daw/plugin {:format :perone :id "echo"} params))
+(defn shape [params] (daw/plugin {:format :perone :id "shape"} params))
 
 # Two detuned toy pianos. The upper oscillator is deliberately inharmonic.
 (def bells
@@ -52,7 +52,7 @@
 (def metal (daw/plugin asid {:cutoff 74 :lfo_amount 42 :lfo_speed 62}))
 (def drums
   (seq [i :range [0 4]]
-    (def voice (daw/plugin "plugins/drums/build/plugin.perone" {:seed (+ 15011997 (* i 7919))}))
+    (def voice (daw/plugin {:format :perone :id "drums"} {:seed (+ 15011997 (* i 7919))}))
     (def effects
       (case i
         1 [(shape {:drive 2.3 :level 0.75 :dc 0.003})

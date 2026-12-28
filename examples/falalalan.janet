@@ -16,8 +16,8 @@
 
 (defn bw [name &opt params]
   (daw/plugin {:format :perone :id (string "bw_example_" name)} params))
-(defn shape [params] (daw/plugin "plugins/shape/build/plugin.perone" params))
-(defn echo [params] (daw/plugin "plugins/echo/build/plugin.perone" params))
+(defn shape [params] (daw/plugin {:format :perone :id "shape"} params))
+(defn echo [params] (daw/plugin {:format :perone :id "echo"} params))
 
 # A short pulse lead leaves room for the bass and the answering acid sequence.
 (def lead (bw "synth_mono"
@@ -60,7 +60,7 @@
 (def bits (bw "fx_bitcrush" {:bit_depth 10 :sr_ratio 60}))
 (def drums
   (seq [i :range [0 4]]
-    (def voice (daw/plugin "plugins/drums/build/plugin.perone" {:seed (+ 1441526 (* i 65537))}))
+    (def voice (daw/plugin {:format :perone :id "drums"} {:seed (+ 1441526 (* i 65537))}))
     (array/push tracks
       (daw/track voice {:gain ([1.65 1.1 0.44 0.55] i) :pan ([0 -0.06 0.3 -0.48] i)
         :effects (case i

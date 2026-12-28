@@ -13,7 +13,7 @@
   (def node (daw/track source {:name name :gain gain :pan pan :effects effects}))
   (array/push tracks node)
   node)
-(defn drum [id seed] (daw/plugin id "plugins/drums/build/plugin.perone" {:seed seed}))
+(defn drum [id seed] (daw/plugin id {:format :perone :id "drums"} {:seed seed}))
 
 # A dry low end; the destructive processing belongs to the smaller percussion.
 (def kick (drum :kick 310301))
@@ -48,7 +48,7 @@
 (def sub-track (lane sub "06 / undertow" 0.58 0 []))
 
 # The same four-bar melodic fingerprint migrates between piano and glass.
-(def piano (daw/plugin :piano "plugins/piano/build/plugin.perone"
+(def piano (daw/plugin :piano {:format :perone :id "piano"}
   {:gain 0.72 :detune 6 :blend 0.24}))
 (def piano-space (bw :piano-space "fx_reverb"
   {:predelay 31 :bandwidth 8300 :damping 5700 :decay 63 :wet 13}))

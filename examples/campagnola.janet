@@ -5,7 +5,7 @@
 (import ../examples/sources/campagnola-theme :as source)
 
 (def bpm 124)
-(def piano (daw/plugin :saloon "plugins/piano/build/plugin.perone"
+(def piano (daw/plugin :saloon {:format :perone :id "piano"}
   {:gain 0.6 :detune 12 :blend 0.34}))
 (def lane (daw/track piano {:name "Campagnola / honky-tonk piano" :gain 0.8}))
 (def master (daw/master lane {:gain 0.9}))

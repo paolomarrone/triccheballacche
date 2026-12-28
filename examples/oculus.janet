@@ -10,8 +10,8 @@
 (def tracks @[])
 (def layers @[])
 (defn synth [id params] (daw/plugin id {:format :perone :id "bw_example_synth_mono"} params))
-(defn shape [params] (daw/plugin "plugins/shape/build/plugin.perone" params))
-(defn echo [params] (daw/plugin "plugins/echo/build/plugin.perone" params))
+(defn shape [params] (daw/plugin {:format :perone :id "shape"} params))
+(defn echo [params] (daw/plugin {:format :perone :id "echo"} params))
 (defn track [node name gain pan effects]
   (def out (daw/track node {:name name :gain gain :pan pan :effects effects}))
   (array/push tracks out)
@@ -38,11 +38,11 @@
               :level1 (if (= side 0) 0.13 0.2) :level2 0.065 :level3 0.025})]))
     (array/push layers {:part part :voice voice :track lane :gain gain})))
 
-(def kick (daw/plugin :kick "plugins/drums/build/plugin.perone" {:seed 41501}))
-(def snare (daw/plugin :snare "plugins/drums/build/plugin.perone" {:seed 41502}))
-(def hats (daw/plugin :hats "plugins/drums/build/plugin.perone" {:seed 41503}))
-(def metal (daw/plugin :metal "plugins/drums/build/plugin.perone" {:seed 41504}))
-(def crash (daw/plugin :crash "plugins/drums/build/plugin.perone" {:seed 41505}))
+(def kick (daw/plugin :kick {:format :perone :id "drums"} {:seed 41501}))
+(def snare (daw/plugin :snare {:format :perone :id "drums"} {:seed 41502}))
+(def hats (daw/plugin :hats {:format :perone :id "drums"} {:seed 41503}))
+(def metal (daw/plugin :metal {:format :perone :id "drums"} {:seed 41504}))
+(def crash (daw/plugin :crash {:format :perone :id "drums"} {:seed 41505}))
 (track kick "Kick / four on the floor" 1.72 0 [(shape {:drive 1.5 :level 0.94})])
 (track snare "Snare / warehouse" 0.91 -0.035
   [(shape {:drive 1.9 :level 0.78 :dc 0.008})

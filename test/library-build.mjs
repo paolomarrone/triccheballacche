@@ -44,10 +44,16 @@ function rebuild(extra = [], success = true, target = "library") {
     if (success) assert.equal(result.status, 0, `Library rebuild failed; see ${log}`);
     else assert.notEqual(result.status, 0, "Compiler failure must reach the top-level make");
 }
-const mtimes = () => binaries.map(path => statSync(path, {bigint: true}).mtimeNs);
-const before = mtimes();
+const mda = process.env.MDA_PERONE || "build/library/mda";
+const mdaBundles = readdirSync(mda).filter(name => name.endsWith(".perone")).map(name => join(mda, name));
+const assets = [...bundles, ...mdaBundles].flatMap(bundle =>
+    readdirSync(join(bundle, "ui")).map(file => join(bundle, "ui", file)));
+for (const bundle of mdaBundles) assets.push(join(bundle, "LICENSE"), join(bundle, "MDA-LICENSE"));
+const mtimes = (files = binaries) => files.map(path => statSync(path, {bigint: true}).mtimeNs);
+const before = mtimes(), assetTimes = mtimes(assets);
 rebuild();
 assert.deepEqual(mtimes(), before, "A cached build must not recompile any binary");
+assert.deepEqual(mtimes(assets), assetTimes, "A cached build must not rewrite interfaces or licenses");
 
 // A changed compiler option rebuilds the DSP once, without rebuilding its wrappers or siblings.
 const target = "library-build-" + names[0];

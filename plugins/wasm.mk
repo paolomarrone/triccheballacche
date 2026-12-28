@@ -1,8 +1,12 @@
 # Shared target selection for the host, local plugins and canonical library.
-PERONE_PLATFORM ?= $(shell uname -m)-$(if $(filter MINGW% MSYS%,$(shell uname -s)),windows,$(shell uname -s | tr A-Z a-z))
-ifneq ($(filter MINGW% MSYS%,$(shell uname -s)),)
+PERONE_OS := $(shell uname -s)
+ifneq ($(filter MINGW% MSYS%,$(PERONE_OS)),)
+PERONE_OS := windows
 # MSYS2 Binaryen 133 hangs with its worker pool; make -j still parallelizes targets.
 export BINARYEN_CORES ?= 1
+endif
+ifeq ($(origin PERONE_PLATFORM),undefined)
+PERONE_PLATFORM := $(shell uname -m)-$(shell echo $(PERONE_OS) | tr A-Z a-z)
 endif
 PERONE_BUILD = CC="$(CC)"
 ifeq ($(PERONE_PLATFORM),wasm32)

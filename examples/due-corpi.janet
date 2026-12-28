@@ -10,7 +10,7 @@
 (def pickup 0.2)
 (defn bw [id name params]
   (daw/plugin id {:format :perone :id (string "bw_example_" name)} params))
-(defn drum [id seed] (daw/plugin id "plugins/drums/build/plugin.perone" {:seed seed}))
+(defn drum [id seed] (daw/plugin id {:format :perone :id "drums"} {:seed seed}))
 
 # These releases expose normalized float controls and integer enum controls.
 # Convert physical envelope times and cutoff frequencies to their NIH-plug ranges.
