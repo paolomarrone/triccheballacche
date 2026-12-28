@@ -7,27 +7,27 @@
 (def bpm 126)
 (def beat (/ 60 bpm))
 (def pickup 0.18)
-(defn perone [id name params] (daw/plugin id {:format :perone :id name} params))
-(def lead (perone :lead "bw_example_synth_mono"
+(def synth-mono-ref {:format :perone :id "bw_example_synth_mono"})
+(def lead (daw/plugin :lead synth-mono-ref
   {:volume 70 :vco1_wave 2 :vco1_pw 32 :vco2_wave 3 :vco2_level 18 :vco2_fine 7
    :vcf_cutoff 7400 :vcf_resonance 8 :portamento 14 :vca_attack 3
    :vca_decay 150 :vca_sustain 26 :vca_release 55}))
-(def bass (perone :bass "bw_example_synth_mono"
+(def bass (daw/plugin :bass synth-mono-ref
   {:volume 78 :vco1_wave 2 :vco1_pw 47 :vco2_wave 3 :vco2_coarse -1 :vco2_level 38
    :vcf_cutoff 460 :vcf_resonance 22 :vcf_contour 24 :vcf_decay 180
    :vca_attack 3 :vca_decay 160 :vca_sustain 36 :vca_release 38}))
-(def drums (perone :drums "drums" {:seed 305126}))
-(def answer (perone :answer "bw_example_synth_mono"
+(def drums (daw/plugin :drums {:format :perone :id "drums"} {:seed 305126}))
+(def answer (daw/plugin :answer synth-mono-ref
   {:volume 61 :vco1_wave 3 :vco2_wave 3 :vco2_coarse 1 :vco2_fine -8 :vco2_level 25
    :vcf_cutoff 6200 :vca_attack 3 :vca_decay 240 :vca_sustain 0 :vca_release 190}))
-(def echo (perone :answer-echo "echo"
+(def echo (daw/plugin :answer-echo {:format :perone :id "echo"}
   {:time1 (* beat 750) :time2 (* beat 1250) :time3 (* beat 1750)
    :level1 0.27 :level2 0.15 :level3 0.08}))
-(def keys (perone :keys "bw_example_synth_poly"
+(def keys (daw/plugin :keys {:format :perone :id "bw_example_synth_poly"}
   {:volume 55 :vco1_wave 3 :vco2_wave 3 :vco2_fine 5 :vco2_level 22
    :vcf_cutoff 2600 :vcf_resonance 6 :vca_attack 5 :vca_decay 370
    :vca_sustain 12 :vca_release 150}))
-(def hiss (perone :hiss "bw_example_synth_mono"
+(def hiss (daw/plugin :hiss synth-mono-ref
   {:volume 100 :vco1_level 0 :vco2_level 0 :vco3_level 0
    :noise_color 1 :noise_level 100 :vcf_cutoff 14000
    :vca_attack 10 :vca_sustain 100 :vca_release 30}))

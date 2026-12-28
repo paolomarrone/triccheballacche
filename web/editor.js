@@ -10,7 +10,9 @@ import {addFile, loadProject, checkedText, readScore, analyzeFrames as analyze} 
 
 export const saveLabel = "Download", saveTitle = "Download a copy of the score · Ctrl+S";
 export const canUpload = true;
-export const versionStore = browserVersions(path => host.perone.path(path));
+const options = new URLSearchParams(location.search);
+const catalogUrl = new URL(options.get("project") || "../build/web/project.json", location.href);
+export const versionStore = browserVersions(path => host.perone.path(path), catalogUrl);
 export const analyzeFrames = (...args) => analyze(host, ...args);
 const chatPrefs = "triccheballacche.chat";
 const keyName = slot => "triccheballacche." + slot + ".key";
@@ -31,7 +33,6 @@ export const chatStore = {
     }
 };
 
-const options = new URLSearchParams(location.search);
 let entry;
 const assets = new Map();
 let library;
@@ -42,9 +43,7 @@ const midi = midiDevices(() => player, error => { failure = String(error); midiF
 export async function connect() {
     if (!crossOriginIsolated) throw Error("COOP/COEP headers required: run node test/server.mjs.");
     host = await createPlayerHost({printErr: message => log.push(message)});
-    const url = new URL(options.get("project") || "../build/web/project.json", location.href);
-    versionStore.shelf = "documents:" + url.pathname;
-    const response = await fetch(url, {cache: "no-store"});
+    const response = await fetch(catalogUrl, {cache: "no-store"});
     if (!response.ok) throw Error("Web catalog missing: run make web.");
     const files = await response.json();
     assets.clear();
@@ -52,7 +51,7 @@ export async function connect() {
     for (const file of files) {
         const path = host.perone.path(file.path);
         if (assets.has(path)) throw Error("Duplicate catalog path: " + file.path);
-        assets.set(path, new URL(file.url, url).href);
+        assets.set(path, new URL(file.url, catalogUrl).href);
         if (file.example === false) hidden.add(path);
     }
     await loadProject(host, files, file => fetchFile(file.path));
@@ -65,7 +64,7 @@ export async function connect() {
     library.files = library.files.filter(file => !hidden.has(host.perone.path(file.path)));
     const scores = library.files.map(file => file.path);
     entry = options.get("score") || (scores.includes("examples/groove.janet") ? "examples/groove.janet" : scores[0]);
-    library.sources = [{format: "perone", paths: [url.href]}];
+    library.sources = [{format: "perone", paths: [catalogUrl.href]}];
     transport = host._transport_new();
     if (!transport) throw Error("Out of memory");
 }

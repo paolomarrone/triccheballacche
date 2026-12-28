@@ -6,8 +6,13 @@
 
 (def bpm 158)
 (def beat-ms (/ 60000 bpm))
-(defn bw [id name params]
-  (daw/plugin id {:format :perone :id (string "bw_example_" name)} params))
+(def fx-hp1-ref {:format :perone :id "bw_example_fx_hp1"})
+(def fx-bitcrush-ref {:format :perone :id "bw_example_fx_bitcrush"})
+(def fx-drive-ref {:format :perone :id "bw_example_fx_drive"})
+(def fx-ring-mod-ref {:format :perone :id "bw_example_fx_ring_mod"})
+(def synth-mono-ref {:format :perone :id "bw_example_synth_mono"})
+(def fx-reverb-ref {:format :perone :id "bw_example_fx_reverb"})
+(def fx-pan-ref {:format :perone :id "bw_example_fx_pan"})
 (def tracks @[])
 (defn lane [source name gain pan effects]
   (def node (daw/track source {:name name :gain gain :pan pan :effects effects}))
@@ -18,31 +23,31 @@
 # A dry low end; the destructive processing belongs to the smaller percussion.
 (def kick (drum :kick 310301))
 (def kick-track (lane kick "01 / impact" 1.04 0
-  [(bw :kick-satur "fx_satur" {:gain 1.7}) (bw :kick-hp "fx_hp1" {:cutoff 27})]))
+  [(daw/plugin :kick-satur {:format :perone :id "bw_example_fx_satur"} {:gain 1.7}) (daw/plugin :kick-hp fx-hp1-ref {:cutoff 27})]))
 (def snare (drum :snare 310302))
-(def snare-crush (bw :snare-crush "fx_bitcrush" {:sr_ratio 76 :bit_depth 13 :gate 1}))
+(def snare-crush (daw/plugin :snare-crush fx-bitcrush-ref {:sr_ratio 76 :bit_depth 13 :gate 1}))
 (def snare-track (lane snare "02 / broken spine" 0.67 -0.035
-  [(bw :snare-drive "fx_drive" {:drive 20 :tone 62 :volume 81}) snare-crush
-   (bw :snare-hp "fx_hp1" {:cutoff 155})]))
+  [(daw/plugin :snare-drive fx-drive-ref {:drive 20 :tone 62 :volume 81}) snare-crush
+   (daw/plugin :snare-hp fx-hp1-ref {:cutoff 155})]))
 (def hats (drum :hats 310303))
 (def hat-track (lane hats "03 / needles" 0.32 0.33
-  [(bw :hat-crush "fx_bitcrush" {:sr_ratio 69 :bit_depth 12 :gate 1})
-   (bw :hat-hp "fx_hp1" {:cutoff 4300})]))
+  [(daw/plugin :hat-crush fx-bitcrush-ref {:sr_ratio 69 :bit_depth 12 :gate 1})
+   (daw/plugin :hat-hp fx-hp1-ref {:cutoff 4300})]))
 (def fragments (drum :fragments 310304))
-(def fragment-ring (bw :fragment-ring "fx_ring_mod" {:frequency 293 :amount 73}))
-(def fragment-comb (bw :fragment-comb "fx_comb"
+(def fragment-ring (daw/plugin :fragment-ring fx-ring-mod-ref {:frequency 293 :amount 73}))
+(def fragment-comb (daw/plugin :fragment-comb {:format :perone :id "bw_example_fx_comb"}
   {:ff_delay 8 :fb_delay 21 :blend 0.85 :ff 0.38 :fb 0.31}))
 (def fragment-track (lane fragments "04 / insect legs" 0.46 -0.48
-  [fragment-ring fragment-comb (bw :fragment-hp "fx_hp1" {:cutoff 430})]))
+  [fragment-ring fragment-comb (daw/plugin :fragment-hp fx-hp1-ref {:cutoff 430})]))
 
-(def bass (bw :acid "synth_mono"
+(def bass (daw/plugin :acid synth-mono-ref
   {:volume 79 :vco1_wave 2 :vco1_pw 37 :vco2_wave 1 :vco2_fine -6 :vco2_level 23
    :vcf_cutoff 360 :vcf_resonance 48 :vcf_contour 35 :vcf_decay 125 :vcf_sustain 0
    :vca_attack 2 :vca_decay 125 :vca_sustain 32 :vca_release 19 :portamento 23}))
-(def bass-drive (bw :bass-drive "fx_drive" {:drive 17 :tone 37 :volume 81}))
+(def bass-drive (daw/plugin :bass-drive fx-drive-ref {:drive 17 :tone 37 :volume 81}))
 (def bass-track (lane bass "05 / acid skeleton" 0.70 0
-  [bass-drive (bw :bass-hp "fx_hp1" {:cutoff 63})]))
-(def sub (bw :sub "synth_mono"
+  [bass-drive (daw/plugin :bass-hp fx-hp1-ref {:cutoff 63})]))
+(def sub (daw/plugin :sub synth-mono-ref
   {:volume 88 :vco1_wave 3 :vcf_cutoff 155 :vcf_resonance 0
    :vca_attack 3 :vca_decay 210 :vca_sustain 64 :vca_release 34}))
 (def sub-track (lane sub "06 / undertow" 0.58 0 []))
@@ -50,43 +55,43 @@
 # The same four-bar melodic fingerprint migrates between piano and glass.
 (def piano (daw/plugin :piano {:format :perone :id "piano"}
   {:gain 0.72 :detune 6 :blend 0.24}))
-(def piano-space (bw :piano-space "fx_reverb"
+(def piano-space (daw/plugin :piano-space fx-reverb-ref
   {:predelay 31 :bandwidth 8300 :damping 5700 :decay 63 :wet 13}))
 (def piano-track (lane piano "07 / crooked music box" 0.82 -0.12
-  [(bw :piano-wobble "fx_vibrato" {:rate 2.3 :amount 0.011})
-   (bw :piano-hp "fx_hp1" {:cutoff 165}) piano-space]))
-(def glass (bw :glass "synth_mono"
+  [(daw/plugin :piano-wobble {:format :perone :id "bw_example_fx_vibrato"} {:rate 2.3 :amount 0.011})
+   (daw/plugin :piano-hp fx-hp1-ref {:cutoff 165}) piano-space]))
+(def glass (daw/plugin :glass synth-mono-ref
   {:volume 64 :vco1_wave 3 :vco2_wave 3 :vco2_coarse 1 :vco2_fine 9 :vco2_level 27
    :vcf_cutoff 6700 :vcf_resonance 4 :vcf_contour 0
    :vca_attack 2 :vca_decay 255 :vca_sustain 0 :vca_release 180}))
-(def glass-ring (bw :glass-ring "fx_ring_mod" {:frequency 443 :amount 26}))
-(def glass-pan (bw :glass-pan "fx_pan" {:pan 23}))
-(def glass-space (bw :glass-space "fx_reverb"
+(def glass-ring (daw/plugin :glass-ring fx-ring-mod-ref {:frequency 443 :amount 26}))
+(def glass-pan (daw/plugin :glass-pan fx-pan-ref {:pan 23}))
+(def glass-space (daw/plugin :glass-space fx-reverb-ref
   {:predelay 57 :bandwidth 10000 :damping 6400 :decay 64 :wet 16}))
 (def glass-track (lane glass "08 / glass insects" 1.25 0 [glass-ring glass-pan glass-space]))
 
 # A real parallel delay send; the shared instrument is rendered only once.
-(def glass-echo (daw/through glass (bw :glass-delay "fx_delay" {:delay (* beat-ms 0.75)})))
+(def glass-echo (daw/through glass (daw/plugin :glass-delay {:format :perone :id "bw_example_fx_delay"} {:delay (* beat-ms 0.75)})))
 (lane glass-echo "09 / glass afterimage" 0.26 -0.61
-  [(bw :glass-echo-filter "fx_svf" {:cutoff 3100 :q 0.7})])
-(def chord (bw :chords "synth_poly"
+  [(daw/plugin :glass-echo-filter {:format :perone :id "bw_example_fx_svf"} {:cutoff 3100 :q 0.7})])
+(def chord (daw/plugin :chords {:format :perone :id "bw_example_synth_poly"}
   {:volume 51 :vco1_wave 2 :vco1_pw 24 :vco2_wave 3 :vco2_fine -8 :vco2_level 31
    :vcf_cutoff 1550 :vcf_resonance 9 :vcf_contour 14 :vcf_decay 230 :vcf_sustain 0
    :vca_attack 4 :vca_decay 290 :vca_sustain 0 :vca_release 170}))
 (def chord-track (lane chord "10 / bent harmonics" 0.40 0.12
-  [(bw :chord-pan "fx_pan" {:pan -19})
-   (bw :chord-space "fx_reverb" {:predelay 18 :damping 3700 :decay 53 :wet 11})]))
-(def wire (bw :wire "synth_simple"
+  [(daw/plugin :chord-pan fx-pan-ref {:pan -19})
+   (daw/plugin :chord-space fx-reverb-ref {:predelay 18 :damping 3700 :decay 53 :wet 11})]))
+(def wire (daw/plugin :wire {:format :perone :id "bw_example_synth_simple"}
   {:volume 57 :pulse_width 16 :cutoff 4800 :resonance 31
    :attack 2 :decay 42 :sustain 0 :release 18}))
-(def wire-crush (bw :wire-crush "fx_bitcrush" {:sr_ratio 25 :bit_depth 9 :gate 1}))
+(def wire-crush (daw/plugin :wire-crush fx-bitcrush-ref {:sr_ratio 25 :bit_depth 9 :gate 1}))
 (def wire-track (lane wire "11 / faulty arithmetic" 0.40 0.55
-  [wire-crush (bw :wire-hp "fx_hp1" {:cutoff 760})]))
+  [wire-crush (daw/plugin :wire-hp fx-hp1-ref {:cutoff 760})]))
 
 (def mix (daw/mix tracks {:gain 0.68}))
 (def master (daw/master mix {:gain 0.88 :effects
-  [(bw :master-hp "fx_hp1" {:cutoff 24})
-   (bw :master-comp "fx_comp" {:threshold -10 :ratio 1.9 :attack 15 :release 105 :gain 0})]}))
+  [(daw/plugin :master-hp fx-hp1-ref {:cutoff 24})
+   (daw/plugin :master-comp {:format :perone :id "bw_example_fx_comp"} {:threshold -10 :ratio 1.9 :attack 15 :release 105 :gain 0})]}))
 (daw/output master)
 
 (def events @[])

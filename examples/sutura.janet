@@ -2,35 +2,36 @@
 (import ../lib/pattern :as p)
 (import ../lib/sounds :as s)
 
-(defn plugin [key id params] (daw/plugin key {:format :perone :id id} params))
-(def kit (plugin :kit "drums" {:seed 14411}))
-(def piston (plugin :piston "bw_example_synth_mono"
+(def synth-mono-ref {:format :perone :id "bw_example_synth_mono"})
+(def shape-ref {:format :perone :id "shape"})
+(def kit (daw/plugin :kit {:format :perone :id "drums"} {:seed 14411}))
+(def piston (daw/plugin :piston synth-mono-ref
   {:volume 94 :vco1_wave 3 :vco2_wave 1 :vco2_coarse 1 :vco2_level 80 :vco3_wave 2 :vco3_coarse 2
    :vco3_pw 17 :vco3_level 65 :vcf_cutoff 1440 :vcf_contour 38 :vcf_decay 58 :vcf_sustain 0
    :vca_attack 2 :vca_decay 125 :vca_sustain 49 :vca_release 22}))
-(def crush (plugin :crush "shape" {:drive 6.8 :level 0.85 :lowpass 0.46}))
-(def sub (plugin :sub "bw_example_synth_mono"
+(def crush (daw/plugin :crush shape-ref {:drive 6.8 :level 0.85 :lowpass 0.46}))
+(def sub (daw/plugin :sub synth-mono-ref
   {:volume 88 :vco1_wave 3 :vco2_wave 2 :vco2_pw 27 :vco2_level 37 :portamento 72
    :vcf_cutoff 320 :vcf_contour 18 :vcf_decay 110 :vcf_sustain 0
    :vca_attack 8 :vca_decay 260 :vca_sustain 76 :vca_release 48}))
-(def reed (plugin :reed "bw_example_synth_mono"
+(def reed (daw/plugin :reed synth-mono-ref
   {:volume 83 :vco1_wave 1 :vco2_wave 2 :vco2_pw 34 :vco2_fine 7 :vco2_level 29
    :noise_level 14 :vcf_cutoff 7100 :portamento 61
    :vca_attack 13 :vca_decay 180 :vca_sustain 72 :vca_release 81}))
-(def iron (plugin :iron "mda_dx10"
+(def iron (daw/plugin :iron {:format :perone :id "mda_dx10"}
   {:attack 0 :decay 0.32 :release 0.31 :coarse 0.82 :fine 0.43
    :mod_init 0.89 :mod_dec 0.22 :mod_sus 0.06 :mod_thru 0.60 :waveform 0.39}))
-(def edge (plugin :edge "shape" {:drive 1}))
-(def wire (plugin :wire "bw_example_fx_comb"
+(def edge (daw/plugin :edge shape-ref {:drive 1}))
+(def wire (daw/plugin :wire {:format :perone :id "bw_example_fx_comb"}
   {:blend 0.76 :ff_delay 3.7 :ff 0.39 :fb_delay 7.3 :fb 0.65}))
 (def choir (daw/plugin :choir ;s/slow-pad))
 (def tines (daw/plugin :tines ;s/soft-keys))
-(def wobble (plugin :wobble "bw_example_fx_vibrato" {:rate 2.2 :amount 0.18}))
-(def room (plugin :room "bw_example_fx_reverb" {:predelay 31 :damping 3700 :decay 58 :wet 25}))
+(def wobble (daw/plugin :wobble {:format :perone :id "bw_example_fx_vibrato"} {:rate 2.2 :amount 0.18}))
+(def room (daw/plugin :room {:format :perone :id "bw_example_fx_reverb"} {:predelay 31 :damping 3700 :decay 58 :wet 25}))
 
 # Both resonances hear the same reed. Moving them independently articulates the vowels.
 (defn formant [key hz q level]
-  (daw/through reed (plugin key "bw_example_fx_mm2" {:in 0 :bp level :cutoff hz :q q})))
+  (daw/through reed (daw/plugin key {:format :perone :id "bw_example_fx_mm2"} {:in 0 :bp level :cutoff hz :q q})))
 (def jaw (formant :jaw 320 5 0.66))
 (def tongue (formant :tongue 850 7 0.51))
 (def voice (daw/track (daw/mix [jaw tongue] {:id :mouth})
@@ -42,7 +43,7 @@
                    (daw/track sub {:name "Tendon" :gain 0.72})
                    (daw/track tines {:name "Bent tines" :gain 0.80 :pan 0.30 :effects [wobble]})
                    voice metal air] {:id :sum}))
-(daw/output (daw/through sum (plugin :saturation "shape" {:drive 1.24 :level 0.77})))
+(daw/output (daw/through sum (daw/plugin :saturation shape-ref {:drive 1.24 :level 0.77})))
 (daw/tempo 144)
 
 (defn line [node span root notes]

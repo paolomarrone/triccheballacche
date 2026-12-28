@@ -8,8 +8,7 @@
 (def bpm 144)
 (def beat (/ 60 bpm))
 (def pickup 0.2)
-(defn bw [id name params]
-  (daw/plugin id {:format :perone :id (string "bw_example_" name)} params))
+(def fx-hp1-ref {:format :perone :id "bw_example_fx_hp1"})
 (defn drum [id seed] (daw/plugin id {:format :perone :id "drums"} {:seed seed}))
 
 # These releases expose normalized float controls and integer enum controls.
@@ -42,20 +41,20 @@
 (def hats (drum :hats 144017))
 
 (def tines-track (daw/track sampler {:name "Samplo / tines" :gain 0.74 :pan -0.23
-  :effects [(bw :tines-hp "fx_hp1" {:cutoff 180})]}))
+  :effects [(daw/plugin :tines-hp fx-hp1-ref {:cutoff 180})]}))
 (def bass-track (daw/track bass {:name "Vitsel / bass" :gain 0.57 :effects
-  [(bw :bass-satur "fx_satur" {:gain 1.65}) (bw :bass-hp "fx_hp1" {:cutoff 33})]}))
+  [(daw/plugin :bass-satur {:format :perone :id "bw_example_fx_satur"} {:gain 1.65}) (daw/plugin :bass-hp fx-hp1-ref {:cutoff 33})]}))
 (def reply-track (daw/track reply {:name "Vitsel / reply" :gain 0.35 :pan 0.34}))
-(def echo (daw/through sampler (bw :tine-echo "fx_delay" {:delay (* beat 750)})))
+(def echo (daw/through sampler (daw/plugin :tine-echo {:format :perone :id "bw_example_fx_delay"} {:delay (* beat 750)})))
 (def echo-track (daw/track echo {:name "Samplo / echo" :gain 0.21 :pan 0.65
-  :effects [(bw :echo-hp "fx_hp1" {:cutoff 1250})
-            (bw :echo-space "fx_reverb" {:predelay 18 :bandwidth 7400 :damping 4300 :decay 55 :wet 32})]}))
+  :effects [(daw/plugin :echo-hp fx-hp1-ref {:cutoff 1250})
+            (daw/plugin :echo-space {:format :perone :id "bw_example_fx_reverb"} {:predelay 18 :bandwidth 7400 :damping 4300 :decay 55 :wet 32})]}))
 (def master (daw/master (daw/mix
   [(daw/track kick {:name "Kick" :gain 0.94})
    (daw/track snare {:name "Snare" :gain 0.50 :pan -0.04})
    (daw/track hats {:name "Hat" :gain 0.25 :pan 0.26})
    bass-track tines-track reply-track echo-track])
-  {:gain 0.72 :effects [(bw :master-hp "fx_hp1" {:cutoff 25})]}))
+  {:gain 0.72 :effects [(daw/plugin :master-hp fx-hp1-ref {:cutoff 25})]}))
 (daw/output master)
 (daw/tempo bpm)
 

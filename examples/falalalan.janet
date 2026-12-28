@@ -14,26 +14,26 @@
                      [69 0.5] [67 0.5] [65 0.5] [67 0.5] [64 1] [62 2]]))
 (def shards [69 67 69 65 64 62 64 65 67 69 69])
 
-(defn bw [name &opt params]
-  (daw/plugin {:format :perone :id (string "bw_example_" name)} params))
+(def synth-mono-ref {:format :perone :id "bw_example_synth_mono"})
+(def fx-hp1-ref {:format :perone :id "bw_example_fx_hp1"})
 (defn shape [params] (daw/plugin {:format :perone :id "shape"} params))
 (defn echo [params] (daw/plugin {:format :perone :id "echo"} params))
 
 # A short pulse lead leaves room for the bass and the answering acid sequence.
-(def lead (bw "synth_mono"
+(def lead (daw/plugin synth-mono-ref
   {:volume 85 :vco1_wave 2 :vco1_pw 42 :vco2_wave 1 :vco2_fine 4 :vco2_level 42
    :vcf_cutoff 3200 :vcf_resonance 12 :vcf_contour 30 :vcf_decay 100 :vcf_sustain 0
    :vca_attack 3 :vca_decay 170 :vca_sustain 46 :vca_release 42}))
 (def lead-echo (echo {:time1 312.5 :time2 625 :time3 937.5 :level1 0.17 :level2 0.08 :level3 0.035}))
 (array/push tracks
   (daw/track lead {:gain 0.8 :pan 0.12 :effects [lead-echo]}))
-(def bass (bw "synth_mono"
+(def bass (daw/plugin synth-mono-ref
   {:volume 90 :vco1_wave 2 :vco1_pw 48 :vco2_wave 3 :vco2_level 80
    :vcf_cutoff 550 :vcf_resonance 10 :vcf_contour 32 :vcf_decay 115 :vcf_sustain 0
    :vca_attack 3 :vca_decay 165 :vca_sustain 30 :vca_release 35}))
 (def bass-track (daw/track bass {:gain 1 :effects [(shape {:drive 1.8 :level 0.8 :dc 0.001})]}))
 (array/push tracks bass-track)
-(def acid (bw "synth_mono"
+(def acid (daw/plugin synth-mono-ref
   {:volume 82 :vco1_wave 1 :vco2_wave 2 :vco2_coarse -1 :vco2_level 42
    :vcf_cutoff 800 :vcf_resonance 72 :vcf_contour 45 :vcf_decay 140 :vcf_sustain 0
    :vca_attack 2 :vca_decay 150 :vca_sustain 26 :vca_release 24}))
@@ -43,21 +43,21 @@
   [sid (shape {:drive 2.8 :level 0.72 :dc 0.001})
    (echo {:time1 156.25 :time2 312.5 :time3 468.75 :level1 0.16 :level2 0.08 :level3 0.04})]}))
 (array/push tracks acid-track)
-(def stab (bw "synth_poly"
+(def stab (daw/plugin {:format :perone :id "bw_example_synth_poly"}
   {:volume 76 :vco1_wave 1 :vco2_wave 2 :vco2_fine -5 :vco2_level 55
    :vcf_cutoff 1800 :vcf_contour 30 :vcf_decay 90 :vcf_sustain 0
    :vca_attack 3 :vca_decay 170 :vca_sustain 0 :vca_release 90}))
-(def room (bw "fx_reverb" {:predelay 26 :damping 3800 :decay 65 :wet 15}))
+(def room (daw/plugin {:format :perone :id "bw_example_fx_reverb"} {:predelay 26 :damping 3800 :decay 65 :wet 15}))
 (def stab-track (daw/track stab {:gain 0.58 :pan 0.42 :effects
-  [(bw "fx_chorus" {:rate 0.4 :depth 12}) room]}))
+  [(daw/plugin {:format :perone :id "bw_example_fx_chorus"} {:rate 0.4 :depth 12}) room]}))
 (array/push tracks stab-track)
-(def air (bw "synth_mono"
+(def air (daw/plugin synth-mono-ref
   {:volume 55 :vco1_level 0 :noise_level 100 :vcf_cutoff 900
    :vca_attack 70 :vca_sustain 100 :vca_release 320}))
 (array/push tracks
-  (daw/track air {:gain 0.5 :pan -0.15 :effects [(bw "fx_hp1" {:cutoff 700})]}))
+  (daw/track air {:gain 0.5 :pan -0.15 :effects [(daw/plugin fx-hp1-ref {:cutoff 700})]}))
 
-(def bits (bw "fx_bitcrush" {:bit_depth 10 :sr_ratio 60}))
+(def bits (daw/plugin {:format :perone :id "bw_example_fx_bitcrush"} {:bit_depth 10 :sr_ratio 60}))
 (def drums
   (seq [i :range [0 4]]
     (def voice (daw/plugin {:format :perone :id "drums"} {:seed (+ 1441526 (* i 65537))}))
@@ -73,7 +73,7 @@
     voice))
 (def master
   (daw/master (daw/mix tracks)
-    {:effects [(bw "fx_hp1" {:cutoff 26})
+    {:effects [(daw/plugin fx-hp1-ref {:cutoff 26})
                (shape {:drive 1.12 :level 0.9 :lowpass 0.96})]}))
 (daw/output master)
 

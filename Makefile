@@ -136,7 +136,7 @@ $(filter-out build/test/score_view$(EXE),$(NATIVE_PROGRAMS) $(NATIVE_TESTS)): $(
 $(filter-out build/test/score_view$(EXE),$(NATIVE_PROGRAMS) $(NATIVE_TESTS)): private LDLIBS += @"$(LV2_DEPS)/libs.rsp"
 
 build/obj/native/test/%.o: override CFLAGS += -UNDEBUG
-$(addprefix build/obj/native/,score_janet.o script.o trace.o native/files.o native/prepare.o tools/perone-host.o test/dsp.o test/daw.o test/routing.o test/plugins.o test/ui.o): | $(JANET)/Makefile
+$(addprefix build/obj/native/,score_janet.o script.o trace.o native/files.o native/prepare.o tools/perone-host.o test/dsp.o test/daw.o test/routing.o test/plugins.o test/ui.o test/examples.o): | $(JANET)/Makefile
 SCRIPT_INCLUDES = $(addprefix build/generated/,daw.inc perone.inc plugin.inc library.inc)
 build/obj/native/script.o: $(SCRIPT_INCLUDES)
 $(addprefix build/obj/native/,audio.o player.o native/cli.o native/export.o native/gui.o native/microphone.o tools/perone-host.o test/player.o): $(MINIAUDIO)
@@ -294,10 +294,19 @@ test-midi-devices: build/test/midi_devices$(EXE)
 	./build/test/midi_devices$(EXE)
 
 .PHONY: test-midi-ui
-test-midi-ui: gui test-web
-	node test/record.mjs
-	node test/midi-devices.mjs
+test-midi-ui: gui test-web test-js-record test-js-midi-devices
 	node test/midi-ui.mjs
+
+JS_TESTS := $(addprefix test-js-,parameters sound record midi-devices request versions chatgpt)
+.PHONY: check test-js $(JS_TESTS)
+test-js: $(JS_TESTS)
+$(JS_TESTS): test-js-%: test/%.mjs
+	$(NODE) $<
+
+check: test test-js test-clap test-examples
+ifeq ($(TARGET_OS),Linux)
+check: test-lv2 test-vst3 test-midi
+endif
 
 .PHONY: test test-plugins test-ui test-editor test-polpo test-brickworks check-plugins polpo
 test: $(addsuffix $(EXE),$(addprefix build/test/,platform dsp daw player routing score_view sequence perone_midi)) $(NATIVE_FIXTURES) $(MIXER_FIXTURE)
@@ -452,9 +461,8 @@ test-build: $(MINIAUDIO) | build/test
 test-build-web: $(MINIAUDIO) $(JANET)/Makefile | build/test
 	node test/build.mjs "$(MAKE)" "$(CC)" "$(MINIAUDIO)" "$(EMCC)"
 
-test-web: build/web/offline.mjs build/web/player.mjs cli build/test/view_json$(EXE) $(NATIVE_FIXTURES) $(WEB_FIXTURES)
+test-web: build/web/offline.mjs build/web/player.mjs cli build/test/view_json$(EXE) $(NATIVE_FIXTURES) $(WEB_FIXTURES) test-js-request
 	node test/catalog.mjs
-	node test/request.mjs
 	node test/web.mjs
 	node test/plugin-references.mjs
 	node test/perone-controls.mjs
@@ -469,9 +477,7 @@ test-live: gui test-web
 	node test/live-editor.mjs
 
 .PHONY: test-chat
-test-chat: gui test-web
-	node test/versions.mjs
-	node test/chatgpt.mjs
+test-chat: gui test-web test-js-versions test-js-chatgpt
 	node test/analysis.mjs
 	node test/chat.mjs
 
@@ -507,9 +513,7 @@ test-editor-ui: gui test-web test-parameter-ui
 	node test/automation.mjs
 
 # Shared parameter controls can be checked without compiling either audio backend.
-test-parameter-ui:
-	node test/parameters.mjs
-	node test/sound.mjs
+test-parameter-ui: test-js-parameters test-js-sound
 	node test/parameter-ui.mjs
 
 .PHONY: test-code

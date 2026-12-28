@@ -1,16 +1,17 @@
 import assert from "node:assert/strict";
 import {documents} from "../editor/documents.js";
 import {versionTree, versions} from "../editor/versions.js";
+import {versionStore} from "../web/versions.js";
 
 const rows = new Map(), scores = new Map();
 const store = {
     path: path => path,
     list: doc => [...rows.values()].filter(row => row.doc === doc),
     read: (doc, id) => scores.get(doc + id),
-    remove(doc, id) { scores.delete(doc + id); rows.delete(id); },
+    remove(doc, id) { scores.delete(doc + id); rows.delete(doc + id); },
     write(doc, row, source) {
         if (source !== undefined) scores.set(doc + row.content, source);
-        rows.set(row.id, {...row, doc});
+        rows.set(doc + row.id, {...row, doc});
     }
 };
 
@@ -18,7 +19,7 @@ const a = versions(store, "beat.janet", "original");
 const concurrent = versions(store, "beat.janet", "original");
 await concurrent.list();
 const first = await a.record("first");
-const original = rows.get(first.parents[0]);
+const original = (await a.list()).find(row => row.id === first.parents[0]);
 assert.equal(await a.read(original), "original");
 assert.equal((await a.record("first")).id, first.id);
 assert.equal(rows.size, 2);
@@ -26,7 +27,7 @@ assert.equal(rows.size, 2);
 const b = versions(store, "beat.janet", "first");
 await b.list();
 const ai = await a.record("ai", {before: "manual", author: "ai"});
-const manual = rows.get(ai.parents[0]);
+const manual = (await a.list()).find(row => row.id === ai.parents[0]);
 assert.equal(manual.author, "user");
 assert.equal(await a.read(manual), "manual");
 assert.deepEqual(manual.parents, [first.id]);
@@ -91,6 +92,37 @@ assert.equal(await retry.read(recovered), "new draft");
 scores.clear();
 await assert.rejects(a.read(first), /Missing/);
 console.log("OK: score versions, checkout, branches, folded saves, concurrent editors and storage isolation");
+
+// One site, separate projects, same score path. Only the storage backend is simulated.
+const project = url => ({...versionStore(store.path, new URL(url, "https://example.org")), ...store});
+const file = "/scores/beat.janet";
+const shared = versions(store, file, "old");
+const previous = await shared.record("earlier");
+const left = versions(project("/a.json"), file, "left");
+const right = versions(project("/b.json"), file, "right");
+assert.deepEqual(await left.list(), []);
+const local = await left.record("changed");
+assert.deepEqual(await right.list(), []);
+assert.deepEqual(await versions(project("/a.json?v=2"), file, "").list(), []);
+assert.deepEqual(await versions(project("https://other.example/a.json"), file, "").list(), []);
+const reopened = versions(project("/a.json#fragment"), file, "changed");
+const saved = await reopened.list();
+assert.equal(reopened.current.id, local.id);
+const copyEarlier = await reopened.shared(saved);
+await copyEarlier();
+assert.equal(await reopened.read(previous), "earlier");
+assert.equal(await reopened.shared(await reopened.list()), undefined);
+assert.deepEqual((await reopened.record("later")).parents, [local.id]);
+assert.deepEqual((await shared.list()).map(row => row.id), [previous.id, ...previous.parents]);
+assert.deepEqual(await right.list(), []);
+const untitled = versions(project("/b.json"), "Untitled.janet", "right", "draft-id");
+const checkpoint = await untitled.record("take");
+assert.equal(await untitled.shared(await untitled.list()), undefined);
+await untitled.moveTo(file);
+assert.equal((await right.list())[0].id, checkpoint.id);
+assert.equal(await right.read(checkpoint), "take");
+assert(!(await reopened.list()).some(row => row.id === checkpoint.id));
+console.log("OK: project history, explicit import of older versions and first save");
 
 const files = documents(store, assert.fail), second = documents(store, assert.fail);
 const catalog = [{path: "examples/a.janet"}];

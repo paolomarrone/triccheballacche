@@ -7,8 +7,13 @@ export async function hash(text) {
 export function versions(store, path, original, identity) {
     let document, contents, head;
 
+    async function key(file) {
+        const name = await store.path(file);
+        return hash(store.project ? JSON.stringify([store.project, name]) : name);
+    }
+
     async function list() {
-        document ??= identity ?? await hash(await store.path(path));
+        document ??= identity ?? await key(path);
         const rows = await store.list(document);
         rows.sort((a, b) => b.time - a.time || b.id.localeCompare(a.id));
         // A second editor may have made a different edit from the same base.
@@ -45,21 +50,37 @@ export function versions(store, path, original, identity) {
         return append(source, author, message);
     }
 
-    async function read(row) {
-        const source = await store.read(document, row.content);
+    async function read(row, from = document) {
+        const source = await store.read(from, row.content);
         if (typeof source !== "string" || await hash(source) !== row.content) throw Error("Missing or damaged score version.");
         return source;
     }
 
     // Keep checkpoints and their parents when an untitled score gets its first filename.
     async function moveTo(file) {
-        const target = await hash(await store.path(file));
+        const target = await key(file);
         for (const row of (await list()).reverse()) await store.write(target, row, await read(row));
         document = target;
+        identity = undefined;
+        path = file;
+    }
+
+    // Older web versions were shared by every catalog on the site. Only copy them on request.
+    async function shared(rows) {
+        if (!store.project || identity) return;
+        const old = await hash(await store.path(path));
+        const known = new Set(rows.map(row => row.id));
+        const missing = (await store.list(old)).filter(row => !known.has(row.id));
+        if (!missing.length) return;
+        return async () => {
+            for (const row of missing.sort((a, b) => a.time - b.time))
+                await store.write(document, row, await read(row, old));
+            if (!head) contents = undefined;
+        };
     }
 
     return {
-        list, record, read, moveTo,
+        list, record, read, moveTo, shared,
         get current() { return head; },
         checkout(row) { head = row; }
     };

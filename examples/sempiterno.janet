@@ -5,38 +5,37 @@
 
 (def tracks @[])
 
-(defn bw [name &opt params]
-  (daw/plugin {:format :perone :id (string "bw_example_" name)} params))
+(def synth-mono-ref {:format :perone :id "bw_example_synth_mono"})
 (defn shape [params] (daw/plugin {:format :perone :id "shape"} params))
 (defn echo [params] (daw/plugin {:format :perone :id "echo"} params))
 
 # Soprano, alto and tenor have separate pipes. Short releases keep the tuttis dry.
 (def manuals
   (seq [i :range [0 3]]
-    (bw "synth_mono"
+    (daw/plugin synth-mono-ref
       {:volume ([82 73 79] i) :vco1_wave (if (= i 1) 2 3) :vco1_pw 50
        :vco2_wave 3 :vco2_coarse 1 :vco2_level ([62 35 28] i)
        :vco3_wave 3 :vco3_coarse 2 :vco3_level 26 :vcf_cutoff 7200
        :vca_attack 3 :vca_sustain 100 :vca_release 18})))
 (def rooms
   (seq [i :range [0 3]]
-    (bw "fx_reverb" {:predelay (+ 13 (* i 7)) :damping 5800 :decay 60 :wet 12})))
+    (daw/plugin {:format :perone :id "bw_example_fx_reverb"} {:predelay (+ 13 (* i 7)) :damping 5800 :decay 60 :wet 12})))
 (def manual-tracks
   (seq [[i voice] :pairs manuals]
     (daw/track voice {:gain ([0.48 0.28 0.36] i) :pan ([-0.1 0.3 -0.3] i)
                      :effects [(rooms i)]})))
 (array/concat tracks manual-tracks)
-(def mixture (bw "synth_mono"
+(def mixture (daw/plugin synth-mono-ref
   {:volume 74 :vco1_wave 2 :vco1_pw 50 :vco2_wave 3 :vco2_coarse 1.584963
    :vco2_level 45 :vco3_wave 3 :vco3_coarse 2 :vco3_level 38
    :vcf_cutoff 9800 :vca_attack 2 :vca_sustain 100 :vca_release 12}))
-(def rotor (bw "fx_trem" {:rate 5 :amount 20}))
+(def rotor (daw/plugin {:format :perone :id "bw_example_fx_trem"} {:rate 5 :amount 20}))
 (def mixture-track (daw/track mixture {:gain 0.3 :pan 0.38 :effects
   [rotor (echo {:time1 94 :time2 188 :time3 375 :level1 0.12 :level2 0.07 :level3 0.04})]}))
 (array/push tracks mixture-track)
 
 # A-SID supplies the moving acid filter; the pedal keeps the original tenor's roots.
-(def bass (bw "synth_mono"
+(def bass (daw/plugin synth-mono-ref
   {:volume 86 :vco1_wave 2 :vco1_pw 29 :vco2_wave 1 :vco2_coarse -1 :vco2_level 28
    :vcf_cutoff 9800 :portamento 12 :vca_attack 2 :vca_decay 95
    :vca_sustain 38 :vca_release 14}))
@@ -45,7 +44,7 @@
 (def grit (shape {:drive 3.5 :level 0.7 :dc 0.001 :lowpass 0.88}))
 (array/push tracks
   (daw/track bass {:gain 0.76 :effects [sid grit]}))
-(def pedal (bw "synth_mono"
+(def pedal (daw/plugin synth-mono-ref
   {:volume 80 :vco1_wave 3 :vcf_cutoff 210 :vca_attack 3
    :vca_decay 170 :vca_sustain 42 :vca_release 28}))
 (array/push tracks
@@ -64,7 +63,7 @@
 # Leave transients room. This explicit bound also applies during live playback.
 (def master
   (daw/master (daw/mix tracks)
-    {:effects [(bw "fx_hp1" {:cutoff 24})
+    {:effects [(daw/plugin {:format :perone :id "bw_example_fx_hp1"} {:cutoff 24})
                (shape {:drive 1.05 :level 0.9 :lowpass 0.96})]}))
 (daw/output master)
 

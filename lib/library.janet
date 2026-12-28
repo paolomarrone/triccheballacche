@@ -46,14 +46,47 @@
     (unless (empty? (p :unit)) (put input :unit (p :unit)))
     input))
 
-(defn examples [root]
+# Inspect literal plugin calls, local references and sound presets without running a score.
+(defn example-plugins [path presets]
+  (def refs @{})
+  (def required @[])
+  (defn visit [form]
+    (when (indexed? form)
+      (case (first form)
+        'quote nil
+        'daw/plugin
+          (each arg [(get form 1) (get form 2)]
+            (def value (if (and (tuple? arg) (= (first arg) 'splice)) (get arg 1) arg))
+            (def ref (if (symbol? value) (refs value) value))
+            (when (and (dictionary? ref) (or (keyword? (ref :format)) (string? (ref :format))) (string? (ref :id)))
+              (array/push required [(string (ref :format)) (ref :id)])))
+        (each child form (visit child))))
+    (when (dictionary? form) (eachp [_ child] form (visit child))))
+  (each form (parse-all (slurp path))
+    (when (tuple? form)
+      (def [op name value] form)
+      (when (and (= op 'def) (symbol? name) (dictionary? value)) (put refs name value))
+      (when (and (= op 'import) (= (string name) "../lib/sounds"))
+        (def options (table ;(slice form 2)))
+        (def prefix (if-let [alias (options :as)] (string alias "/") (get options :prefix "sounds/")))
+        (each preset presets (put refs (symbol prefix (preset :name)) preset)))
+      (visit form)))
+  (distinct required))
+
+(defn examples [root presets]
   (when (= :directory (os/stat root :mode))
     (each name (sort (os/dir root))
       (unless (string/has-prefix? "." name)
         (def path (string root "/" name))
         (case (os/lstat path :mode)
-          :directory (unless (= path "examples/sources") (examples path))
-          :file (when (string/has-suffix? ".janet" name) (array/push files {:path path})))))))
+          :directory (unless (= path "examples/sources") (examples path presets))
+          :file (when (string/has-suffix? ".janet" name)
+            # Web catalogs already validate examples by rendering them.
+            (def file @{:path path})
+            (unless host/plugin-paths
+              (try (put file :plugins (example-plugins path presets))
+                ([err] (put file :error (string err)))))
+            (array/push files file)))))))
 
 (defn inspect [format path]
   (def resolved (os/realpath path))
@@ -99,10 +132,11 @@
         ([err] (put root :error (string err))))
       (array/push roots root))
     (array/push sources {:format (string format) :paths paths :defaults defaults :roots roots}))
-  (examples "examples")
+  (def presets (sounds))
+  (examples "examples" presets)
   {:sources sources :settingsPath host/settings-path :settingsError settings-error :editable (not (not host/settings-path))
    :api (array/concat @[] (reference "daw") (reference "pattern") (reference "music"))
-   :sounds (sounds) :files files :plugins plugins
+   :sounds presets :files files :plugins plugins
    :phrases {"drums" [0 2 1 4 0 0 1 3]
              "acid-bass" [36 36 48 43 34 36]
              "sub" [36 43 34 36]

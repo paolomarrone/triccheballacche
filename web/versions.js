@@ -24,9 +24,11 @@ async function transaction(stores, mode, run) {
     } finally { db.close(); }
 }
 
-export function versionStore(path) {
+export function versionStore(path, url) {
     return {
         path,
+        shelf: "documents:" + url.pathname,
+        project: url.href.split("#")[0],
         list: doc => transaction("versions", "readonly", tx => tx.objectStore("versions").index("document").getAll(doc)),
         read: (doc, content) => transaction("scores", "readonly", tx => tx.objectStore("scores").get([doc, content])),
         remove: (doc, id) => transaction(["scores", "versions"], "readwrite", tx => {

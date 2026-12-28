@@ -1,19 +1,9 @@
 import {scoreReference} from "./reference.js";
 
-// Check the demos against the current scan. All scores remain accessible from the file picker.
-const external = {
-    "examples/crocevia.janet": [
-        ["lv2", "https://www.orastron.com/asid"], ["clap", "org.surge-synth-team.surge-xt"],
-        ["vst3", "3347F70263444985B2010E0E7FD7CD3F"]
-    ],
-    "examples/denoiser.janet": [["vst3", "ABCDEF019182FAEB4272746D446E636C"], ["vst3", "FDEF4AACEADD4EFAA4C00EC372FE9602"]],
-    "examples/due-corpi.janet": [["clap", "dev.mlm-games.samplo"], ["clap", "dev.example.vitsel"]],
-    "examples/surge.janet": [["clap", "org.surge-synth-team.surge-xt"], ["clap", "org.surge-synth-team.surge-xt-fx"]]
-};
-
+// Keep unavailable scores in the file picker. Web catalogs already filter by rendering.
 export function examplePaths({files, plugins}) {
     const installed = ([format, id]) => plugins.some(p => !p.error && p.format === format && p.id === id);
-    return files.map(file => file.path).filter(path => !external[path] || external[path].every(installed));
+    return files.filter(file => !file.error && (!file.plugins || file.plugins.every(installed))).map(file => file.path);
 }
 
 // Settings, examples and the score reference share one scan.
@@ -84,7 +74,8 @@ export function library(request, open, fail) {
     const changed = () => inputs().some((input, i) => JSON.stringify(lines(input)) !== JSON.stringify(data.sources[i].paths));
     function status() {
         const disabled = !enabled || !data || !!loading, dirty = !!data && changed();
-        examples.disabled = byId("plugin-defaults").disabled = disabled;
+        examples.disabled = disabled || examples.length === 1;
+        byId("plugin-defaults").disabled = disabled;
         byId("plugin-apply").disabled = disabled || !(dirty || data.settingsError);
         byId("plugin-revert").disabled = disabled || !dirty;
         byId("plugin-refresh").disabled = disabled || dirty;
@@ -131,6 +122,7 @@ export function library(request, open, fail) {
                 const plugins = result.plugins.slice().sort((a, b) => (a.name || a.path).localeCompare(b.name || b.path) || a.path.localeCompare(b.path));
                 data = {...result, plugins};
                 examples.length = 1;
+                examples.title = scores.length ? "" : "No examples available with the current plugins";
                 for (const path of scores.sort()) examples.add(new Option(path.replace(/^examples\//, ""), path));
                 sources(); catalog();
                 if (data.settingsError) error = `Cannot read settings: ${data.settingsError}. Apply to save the paths shown.`;

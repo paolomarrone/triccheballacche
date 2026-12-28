@@ -8,8 +8,10 @@
 (def bpm 112)
 (def intro-rest 8) # Beats before the arpeggio enters.
 
-(defn bw [name &opt params]
-  (daw/plugin {:format :perone :id (string "bw_example_" name)} params))
+(def fx-reverb-ref {:format :perone :id "bw_example_fx_reverb"})
+(def fx-pan-ref {:format :perone :id "bw_example_fx_pan"})
+(def synth-mono-ref {:format :perone :id "bw_example_synth_mono"})
+(def fx-hp1-ref {:format :perone :id "bw_example_fx_hp1"})
 
 # Local builders collect explicit events; no daw/* calls while composing.
 (defn control [items node beat parameter value]
@@ -25,66 +27,66 @@
   (array/push items [beat (+ beat duration) [:note node pitch 100]]))
 
 # Pads: pulse + detuned saw, chorus, mono-to-stereo pan, stereo reverb.
-(def pad (bw "synth_poly"
+(def pad (daw/plugin {:format :perone :id "bw_example_synth_poly"}
   {:volume 68 :vco1_wave 2 :vco1_pw 42 :vco2_level 68 :vco2_fine 7
    :vcf_cutoff 650 :vcf_resonance 5 :vcf_contour 12
    :vcf_attack 350 :vcf_decay 700 :vcf_sustain 55
    :vca_attack 240 :vca_decay 600 :vca_sustain 70 :vca_release 850}))
-(def chorus (bw "fx_chorus" {:rate 0.25 :depth 28}))
-(def pad-space (bw "fx_reverb" {:predelay 28 :damping 4200 :decay 72 :wet 27}))
+(def chorus (daw/plugin {:format :perone :id "bw_example_fx_chorus"} {:rate 0.25 :depth 28}))
+(def pad-space (daw/plugin fx-reverb-ref {:predelay 28 :damping 4200 :decay 72 :wet 27}))
 (def pad-track (daw/track pad
-  {:gain 0.26 :effects [chorus (bw "fx_pan" {:pan -15}) pad-space]}))
+  {:gain 0.26 :effects [chorus (daw/plugin fx-pan-ref {:pan -15}) pad-space]}))
 (array/push tracks pad-track)
 
 # Bass: a resonant saw with a triangle underneath and a little distortion.
-(def bass (bw "synth_mono"
+(def bass (daw/plugin synth-mono-ref
   {:vco2_wave 3 :vco2_coarse -1 :vco2_level 72 :portamento 16
    :vcf_cutoff 180 :vcf_resonance 22 :vcf_contour 24
    :vcf_decay 150 :vcf_sustain 0 :vcf_release 90
    :vca_decay 190 :vca_sustain 42 :vca_release 65}))
-(def drive (bw "fx_dist" {:distortion 12 :tone 38 :volume 65}))
+(def drive (daw/plugin {:format :perone :id "bw_example_fx_dist"} {:distortion 12 :tone 38 :volume 65}))
 (array/push tracks
   (daw/track bass {:gain 1.25 :effects [drive]}))
 
 # The simple synth plucks eighth notes; its panner travels across the stereo field.
-(def arp (bw "synth_simple"
+(def arp (daw/plugin {:format :perone :id "bw_example_synth_simple"}
   {:pulse_width 32 :cutoff 1500 :resonance 13 :decay 130 :sustain 0 :release 90}))
-(def phaser (bw "fx_phaser" {:rate 0.17 :amount 1.4 :center 1200}))
-(def arp-pan (bw "fx_pan"))
-(def arp-space (bw "fx_reverb" {:predelay 60 :damping 5800 :decay 65 :wet 20}))
+(def phaser (daw/plugin {:format :perone :id "bw_example_fx_phaser"} {:rate 0.17 :amount 1.4 :center 1200}))
+(def arp-pan (daw/plugin fx-pan-ref))
+(def arp-space (daw/plugin fx-reverb-ref {:predelay 60 :damping 5800 :decay 65 :wet 20}))
 (array/push tracks
   (daw/track arp {:gain 0.45 :effects [phaser arp-pan arp-space]}))
 
-(def lead (bw "synth_mono"
+(def lead (daw/plugin synth-mono-ref
   {:vco1_wave 2 :vco1_pw 38 :vco2_wave 3 :vco2_level 66 :vco2_fine -5
    :portamento 38 :vcf_cutoff 2800 :vcf_resonance 8 :vcf_contour 10
    :vcf_decay 260 :vcf_sustain 30
    :vca_attack 12 :vca_decay 230 :vca_sustain 55 :vca_release 240}))
-(def lead-space (bw "fx_reverb" {:predelay 85 :damping 4600 :decay 73 :wet 22}))
+(def lead-space (daw/plugin fx-reverb-ref {:predelay 85 :damping 4600 :decay 73 :wet 22}))
 (array/push tracks
-  (daw/track lead {:gain 0.38 :effects [(bw "fx_pan" {:pan 22}) lead-space]}))
+  (daw/track lead {:gain 0.38 :effects [(daw/plugin fx-pan-ref {:pan 22}) lead-space]}))
 
 # The drums are three more synth instances: pitched triangle, snare, filtered noise.
-(def kick (bw "synth_mono"
+(def kick (daw/plugin synth-mono-ref
   {:vco1_wave 3 :vcf_cutoff 450 :vca_decay 170 :vca_sustain 0 :vca_release 70}))
 (array/push tracks
   (daw/track kick {:gain 1.05}))
-(def snare (bw "synth_mono"
+(def snare (daw/plugin synth-mono-ref
   {:vco1_wave 3 :vco1_level 50 :noise_level 100 :vcf_cutoff 6500
    :vca_decay 150 :vca_sustain 0 :vca_release 85}))
 (array/push tracks
   (daw/track snare {:gain 1.9 :pan -0.1
-    :effects [(bw "fx_reverb" {:predelay 9 :damping 3800 :decay 35 :wet 9})]}))
-(def hat (bw "synth_mono"
+    :effects [(daw/plugin fx-reverb-ref {:predelay 9 :damping 3800 :decay 35 :wet 9})]}))
+(def hat (daw/plugin synth-mono-ref
   {:vco1_level 0 :noise_level 100 :vcf_cutoff 11000
    :vca_decay 38 :vca_sustain 0 :vca_release 25}))
 (array/push tracks
-  (daw/track hat {:gain 0.75 :pan 0.32 :effects [(bw "fx_hp1" {:cutoff 7200})]}))
+  (daw/track hat {:gain 0.75 :pan 0.32 :effects [(daw/plugin fx-hp1-ref {:cutoff 7200})]}))
 
 # Remove DC from the asymmetric pulse waves and leave room below the kick.
 (def master
   (daw/master (daw/mix tracks)
-    {:effects [(bw "fx_hp1" {:cutoff 25})]}))
+    {:effects [(daw/plugin fx-hp1-ref {:cutoff 25})]}))
 (daw/output master)
 
 (defn thump [items beat volume]

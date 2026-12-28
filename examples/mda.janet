@@ -2,33 +2,32 @@
 (import ../lib/music)
 (import ../lib/pattern :as p)
 
-(defn mda [id &opt parameters]
-  (daw/plugin {:format :perone :id id} (or parameters {})))
+(def mda-dx10-ref {:format :perone :id "mda_dx10"})
 
-(def bass (mda "mda_jx10" {:osc_mix 0.2 :vcf_freq 0.34 :vcf_reso 0.35
+(def bass (daw/plugin {:format :perone :id "mda_jx10"} {:osc_mix 0.2 :vcf_freq 0.34 :vcf_reso 0.35
   :vcf_env 0.65 :vcf_att 0 :vcf_dec 0.3 :vcf_sus 0 :vcf_rel 0.2
   :env_att 0 :env_dec 0.35 :env_sus 0.2 :env_rel 0.15 :noise 0 :glide 0.55}))
-(def drive (mda "mda_overdrive" {:drive 0.18 :muffle 0.25 :output 0.4}))
+(def drive (daw/plugin {:format :perone :id "mda_overdrive"} {:drive 0.18 :muffle 0.25 :output 0.4}))
 (def bass-track (daw/track bass {:name "Rubber" :effects [drive] :gain 0.45}))
 
-(def keys (mda "mda_epiano" {:envelope_decay 0.35 :envelope_release 0.25 :hardness 0.7
+(def keys (daw/plugin {:format :perone :id "mda_epiano"} {:envelope_decay 0.35 :envelope_release 0.25 :hardness 0.7
   :modulation 0.25 :lfo_rate 0.35 :overdrive 0.2}))
-(def rotor (mda "mda_leslie" {:speed 0.25 :output 0.4}))
-(def room (mda "mda_ambience" {:size 0.65 :mix 0.24 :output 0.45}))
+(def rotor (daw/plugin {:format :perone :id "mda_leslie"} {:speed 0.25 :output 0.4}))
+(def room (daw/plugin {:format :perone :id "mda_ambience"} {:size 0.65 :mix 0.24 :output 0.45}))
 (def keys-track (daw/track keys {:name "Copper" :effects [rotor room] :gain 0.45}))
 
-(def bell (mda "mda_dx10" {:attack 0 :decay 0.2 :release 0.15 :mod_init 0.5 :mod_dec 0.35 :mod_sus 0.1}))
-(def echo (mda "mda_dubdelay" {:delay 0.3 :feedback 0.65 :fb_tone 0.38 :lfo_dep 0.1 :fx_mix 0.3 :output 0.4}))
+(def bell (daw/plugin mda-dx10-ref {:attack 0 :decay 0.2 :release 0.15 :mod_init 0.5 :mod_dec 0.35 :mod_sus 0.1}))
+(def echo (daw/plugin {:format :perone :id "mda_dubdelay"} {:delay 0.3 :feedback 0.65 :fb_tone 0.38 :lfo_dep 0.1 :fx_mix 0.3 :output 0.4}))
 (def bell-track (daw/track bell {:name "Glass" :effects [echo] :gain 0.3 :pan 0.2}))
 
-(def kick (mda "mda_dx10" {:attack 0 :decay 0.3 :release 0.1 :mod_init 0.8 :mod_dec 0.12 :mod_sus 0 :waveform 0.1}))
+(def kick (daw/plugin mda-dx10-ref {:attack 0 :decay 0.3 :release 0.1 :mod_init 0.8 :mod_dec 0.12 :mod_sus 0 :waveform 0.1}))
 (def kick-track (daw/track kick {:name "Pulse" :gain 0.4}))
-(def hat (mda "mda_dx10" {:attack 0 :decay 0.06 :release 0.03 :coarse 0.83 :fine 0.32 :mod_init 1 :mod_dec 0.12 :mod_sus 0 :mod_thru 0.8}))
-(def crush (mda "mda_degrade" {:quant 0.4 :rate 0.2 :headroom 0.9 :output 0.4}))
+(def hat (daw/plugin mda-dx10-ref {:attack 0 :decay 0.06 :release 0.03 :coarse 0.83 :fine 0.32 :mod_init 1 :mod_dec 0.12 :mod_sus 0 :mod_thru 0.8}))
+(def crush (daw/plugin {:format :perone :id "mda_degrade"} {:quant 0.4 :rate 0.2 :headroom 0.9 :output 0.4}))
 (def hat-track (daw/track hat {:name "Dust" :effects [crush] :gain 0.12 :pan -0.25}))
 
-(def glue (mda "mda_dynamics" {:thresh 0.75 :ratio 0.4 :output 0.1 :mix 0.65}))
-(def meter (mda "mda_specmeter"))
+(def glue (daw/plugin {:format :perone :id "mda_dynamics"} {:thresh 0.75 :ratio 0.4 :output 0.1 :mix 0.65}))
+(def meter (daw/plugin {:format :perone :id "mda_specmeter"}))
 (daw/through (daw/mix [bass-track keys-track bell-track kick-track hat-track]) glue)
 (daw/through glue meter)
 (daw/output meter)

@@ -5,11 +5,12 @@ export function history(editor) {
     const get = id => document.getElementById(id);
     const dialog = get("history"), list = get("version-list"), close = get("history-close");
     const form = get("version-form"), name = get("version-name");
+    const earlier = get("version-import");
     const date = new Intl.DateTimeFormat(undefined, {dateStyle: "medium", timeStyle: "medium"});
     const draft = proposal(editor, null, error, "version-");
     const label = document.createElement("strong");
     label.textContent = "Current";
-    let state, versions, loading, initial;
+    let state, versions, loading, initial, importEarlier;
 
     function error(message) {
         get("history-error").textContent = message;
@@ -20,6 +21,7 @@ export function history(editor) {
         if (!dialog.open) return false;
         list.inert = !state.enabled || state.pending;
         form.inert = list.inert || !!loading;
+        earlier.disabled = form.inert;
         get("version-proposal").inert = !!loading;
         close.disabled = !!loading || !state.enabled;
         return draft.status(state);
@@ -110,6 +112,8 @@ export function history(editor) {
             list.append(fold);
         }
         list.querySelector("[aria-current]")?.scrollIntoView({block: "nearest"});
+        importEarlier = await versions.shared(rows);
+        earlier.hidden = !importEarlier;
     }
 
     function hide() {
@@ -117,11 +121,19 @@ export function history(editor) {
         if (state.source !== initial) editor.checkpoint();
         initial = undefined;
         versions = undefined;
+        earlier.hidden = true;
+        importEarlier = undefined;
         label.remove();
         list.replaceChildren();
         name.value = "";
     }
 
+    earlier.onclick = () => run(async () => {
+        if (!confirm("Import earlier versions of this file? They may include edits from other projects on this site.")) return;
+        if (!await draft.dismiss()) return;
+        await importEarlier();
+        await render();
+    });
     form.onsubmit = event => {
         event.preventDefault();
         run(async () => {

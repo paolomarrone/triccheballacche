@@ -262,8 +262,12 @@ snapshot without writing the file. Named versions, chat edits you **Keep**
 and branch points stay visible.
 
 History covers the current Janet file only. It lives under `versions/` beside
-native settings or in IndexedDB for the current site. Each version references
-its parent and a SHA-256 digest of the text. Identical scores share storage.
+native settings or in IndexedDB in the browser. Each web catalog URL has its own
+history, including the query string and ignoring the fragment. **Import earlier
+site history** copies versions saved before this separation. They may include
+edits from other projects at the same file path. The originals stay available.
+Each version references its parent and a SHA-256 digest of the text. Identical
+scores share storage within a document.
 
 ### Chat
 
@@ -470,9 +474,14 @@ bundles separately and set `ASID_PERONE` and `TIBIA_PERONE`.
 ## Examples
 
 `make library` supplies the plugins for 17 scores, including the piano samples.
-The Examples menu shows the four native plugin demos when their plugin IDs are
-available. Use Settings → Plugins → Rescan after installing plugins. All scores
-can also be opened directly from `examples/`.
+The native Examples menu checks the plugin IDs in each score against the current
+scan. Use Settings → Plugins → Rescan after installing plugins. All scores can
+also be opened directly from `examples/`.
+
+The scan reads Janet syntax without running the scores. In bundled examples, pass
+literal references to `daw/plugin`, bind them with `def`, or use presets from
+`lib/sounds`. Computed IDs are resolved only at playback. `make test-examples`
+compares the detected IDs with the prepared audio graph.
 
 | Examples | Requirements / focus |
 | --- | --- |
@@ -506,13 +515,16 @@ Use English for prose/comments; keep musical names. Formatting is defined by
 `.editorconfig` and `.clang-format` (clang-format 21).
 
 ```sh
-make -j4 test test-clap test-lv2 test-vst3 test-midi
+make -j4 check                     # Native tests, JavaScript, plugin formats and bundled examples
+make -j4 test-js                   # Node.js 22.13+ only, no browser or compilation
 make -j4 test-examples             # Build the library and render the start of each bundled score
 make format-check
 make test-web test-editor-ui test-chat  # Emscripten, Node.js, Chromium, native audio
 make test-mda test-brickworks-ui   # Also requires the production plugin library
 ```
 
+`make check` needs no display or audio device. It runs `test`, `test-js`,
+`test-clap` and `test-examples`, plus `test-lv2`, `test-vst3` and `test-midi` on Linux.
 Prebuild the library for both native and Wasm before `test-mda`.
 `make test-mda-build` checks port preparation with LF/CRLF checkouts without Wasm or a browser.
 `make test` uses local fixtures without an audio device or sibling checkout.

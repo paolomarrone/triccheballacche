@@ -7,19 +7,21 @@
 
 (def bpm 138)
 (def beat (/ 60 bpm))
-(defn perone [name params] (daw/plugin {:format :perone :id name} params))
+(def drums-ref {:format :perone :id "drums"})
+(def synth-mono-ref {:format :perone :id "bw_example_synth_mono"})
+(def shape-ref {:format :perone :id "shape"})
 
-(def kick (perone "drums" {:seed 138001}))
-(def snare (perone "drums" {:seed 138003}))
-(def hats (perone "drums" {:seed 138007}))
-(def metal (perone "drums" {:seed 138011}))
-(def bass (perone "bw_example_synth_mono"
+(def kick (daw/plugin drums-ref {:seed 138001}))
+(def snare (daw/plugin drums-ref {:seed 138003}))
+(def hats (daw/plugin drums-ref {:seed 138007}))
+(def metal (daw/plugin drums-ref {:seed 138011}))
+(def bass (daw/plugin synth-mono-ref
   {:volume 78 :vco1_wave 2 :vco1_pw 33 :vco2_wave 3 :vco2_level 35
    :portamento 18 :vcf_cutoff 7200 :vcf_resonance 8
    :vca_attack 2 :vca_decay 140 :vca_sustain 30 :vca_release 55}))
 (def mouth (daw/plugin :mouth {:format :lv2 :id "https://www.orastron.com/asid"}
   {:cutoff 42 :lfo_amount 12 :lfo_speed 26 :enabled 1}))
-(def dirt (perone "shape" {:drive 2.2 :level 0.55 :dc 0.002 :lowpass 0.85}))
+(def dirt (daw/plugin shape-ref {:drive 2.2 :level 0.55 :dc 0.002 :lowpass 0.85}))
 
 # Surge's CLAP controls use native IDs and normalized values.
 # These are amp-envelope decay, sustain, release and scene pan, respectively.
@@ -30,7 +32,7 @@
 (def stabs (daw/plugin :stabs {:format :clap :id "org.surge-synth-team.surge-xt"}
   {decay 0.39 sustain 0.18 release 0.31 :2005836581 0.015}))
 
-(def bell (perone "bw_example_synth_mono"
+(def bell (daw/plugin synth-mono-ref
   {:volume 72 :vco1_wave 3 :vco2_wave 3 :vco2_coarse 1 :vco2_level 32
    :vco2_fine 6 :vcf_cutoff 5400 :vca_attack 2
    :vca_decay 210 :vca_sustain 0 :vca_release 180}))
@@ -49,10 +51,10 @@
             (daw/track snare {:name "Snare" :gain 0.64 :pan -0.08})
             (daw/track hats {:name "Hats" :gain 0.27 :pan 0.36})
             (daw/track metal {:name "Metal" :gain 0.22 :pan -0.42
-              :effects [(perone "echo" {:time1 (* beat 250) :time2 (* beat 750)
+              :effects [(daw/plugin {:format :perone :id "echo"} {:time1 (* beat 250) :time2 (* beat 750)
                                        :time3 (* beat 1250) :level1 0.24 :level2 0.16 :level3 0.09})]})
             bass-track chord-track bell-track])
-  {:effects [(perone "shape" {:drive 1.35 :level 0.88 :dc 0.0005 :lowpass 0.94})]}))
+  {:effects [(daw/plugin shape-ref {:drive 1.35 :level 0.88 :dc 0.0005 :lowpass 0.94})]}))
 (daw/output master)
 (daw/tempo bpm)
 

@@ -2,15 +2,12 @@
 # Stop the timeline to adjust parameters without automation taking over.
 (import ../lib/pattern :as p)
 
-(defn bw [name params]
-  (daw/plugin {:format :perone :id (string "bw_example_" name)} params))
-
-(def synth (bw "synth_mono"
+(def synth (daw/plugin {:format :perone :id "bw_example_synth_mono"}
   {:volume 45 :vco1_wave 2 :vco1_pw 35 :vco2_level 30 :vco2_fine 7
    :vcf_cutoff 6000 :vcf_contour 15 :vcf_decay 180 :vcf_sustain 30
    :vca_attack 4 :vca_decay 180 :vca_sustain 35 :vca_release 120}))
-(def filter (bw "fx_svf" {:cutoff 2400 :q 1.4}))
-(def eq (bw "fx_eq_3band" {:ls_gain 2 :peak_cutoff 900 :peak_gain -4 :hs_gain -2}))
+(def filter (daw/plugin {:format :perone :id "bw_example_fx_svf"} {:cutoff 2400 :q 1.4}))
+(def eq (daw/plugin {:format :perone :id "bw_example_fx_eq_3band"} {:ls_gain 2 :peak_cutoff 900 :peak_gain -4 :hs_gain -2}))
 (daw/output (daw/track synth {:effects [filter eq] :gain 0.25}))
 (daw/tempo 120)
 
