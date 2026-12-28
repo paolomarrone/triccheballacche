@@ -1,6 +1,6 @@
 # Campagnola Stomp — solo honky-tonk piano, 4/4, 68 bars + decay.
 # 124 BPM, relaxing in the trio and pushing forward in the last refrain.
-# Build the optional sampled piano; both hands share one instrument, without drums.
+# Both hands share one sampled instrument, without drums.
 (import ../lib/pattern :as p)
 (import ../examples/sources/campagnola-theme :as source)
 

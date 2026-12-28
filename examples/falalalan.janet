@@ -24,9 +24,9 @@
   {:volume 85 :vco1_wave 2 :vco1_pw 42 :vco2_wave 1 :vco2_fine 4 :vco2_level 42
    :vcf_cutoff 3200 :vcf_resonance 12 :vcf_contour 30 :vcf_decay 100 :vcf_sustain 0
    :vca_attack 3 :vca_decay 170 :vca_sustain 46 :vca_release 42}))
-(def delay (echo {:time1 312.5 :time2 625 :time3 937.5 :level1 0.17 :level2 0.08 :level3 0.035}))
+(def lead-echo (echo {:time1 312.5 :time2 625 :time3 937.5 :level1 0.17 :level2 0.08 :level3 0.035}))
 (array/push tracks
-  (daw/track lead {:gain 0.8 :pan 0.12 :effects [delay]}))
+  (daw/track lead {:gain 0.8 :pan 0.12 :effects [lead-echo]}))
 (def bass (bw "synth_mono"
   {:volume 90 :vco1_wave 2 :vco1_pw 48 :vco2_wave 3 :vco2_level 80
    :vcf_cutoff 550 :vcf_resonance 10 :vcf_contour 32 :vcf_decay 115 :vcf_sustain 0
@@ -37,7 +37,7 @@
   {:volume 82 :vco1_wave 1 :vco2_wave 2 :vco2_coarse -1 :vco2_level 42
    :vcf_cutoff 800 :vcf_resonance 72 :vcf_contour 45 :vcf_decay 140 :vcf_sustain 0
    :vca_attack 2 :vca_decay 150 :vca_sustain 26 :vca_release 24}))
-(def sid (daw/plugin (or (os/getenv "ASID_PERONE") "../asid/plugin/perone/build/asid.perone")
+(def sid (daw/plugin {:format :perone :id "asid"}
   {:cutoff 85 :lfo_amount 6 :lfo_speed 28}))
 (def acid-track (daw/track acid {:gain 0.82 :pan -0.3 :effects
   [sid (shape {:drive 2.8 :level 0.72 :dc 0.001})
@@ -106,7 +106,7 @@
   (control items 0 lead :vca_decay (if dub 400 170))
   (control items 0 lead :vca_release (if dub 220 42))
   (control items 0 lead :vcf_cutoff (if boot 1600 (if dub 2400 (if hot 7600 4600))))
-  (control items 0 delay :level1 (if dub 0.38 0.17))
+  (control items 0 lead-echo :level1 (if dub 0.38 0.17))
   (control items 0 bass :vcf_cutoff (if hot 1100 (if dub 300 650)))
   (control items 0 bass :vca_sustain (if dub 55 30))
   (control items 0 stab :vca_release (if dub 620 90))

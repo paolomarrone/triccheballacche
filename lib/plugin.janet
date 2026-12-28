@@ -46,16 +46,24 @@
 (def plugin/formats [:perone :clap :lv2 :vst3])
 (def- plugin/windows (or (= (os/which) :windows) (= (os/which) :mingw)))
 
+# Keep older checkouts usable until the bundled DSP has been built.
+(defn- plugin/extra-bundle [variable name id paths]
+  (def binary? |(host/has-binary? (string $ "/" host/platform "/" id host/binary-suffix)))
+  (or (os/getenv variable)
+      (unless (binary? (string "plugins/" name "/build/plugin.perone"))
+        (find binary? paths))))
+
 (defn plugin/default-paths [format]
   (or (plugin/host-paths format)
     (distinct
       (if (= format :perone)
         [(or (os/getenv "BRICKWORKS_PERONE") "build/library/brickworks")
          (or (os/getenv "MDA_PERONE") "build/library/mda")
-         "plugins"
-         (or (os/getenv "ASID_PERONE") "../asid/plugin/perone/build/asid.perone")
-         ;(if-let [path (os/getenv "TIBIA_PERONE")] [path]
-            ["deps/tibia/out/perone/c/build/tibia-test.perone" "../tibia/out/perone/c/build/tibia-test.perone"])]
+         ;(filter identity
+           [(plugin/extra-bundle "ASID_PERONE" "asid" "asid" ["../asid/plugin/perone/build/asid.perone"])
+            (plugin/extra-bundle "TIBIA_PERONE" "tibia" "tibia-test"
+              ["deps/tibia/out/perone/c/build/tibia-test.perone" "../tibia/out/perone/c/build/tibia-test.perone"])])
+         "plugins"]
         (do
           (def variable (case format :clap "CLAP_PATH" :lv2 "LV2_PATH" :vst3 "VST3_PATH" (error "unsupported plugin format")))
           (def custom (os/getenv variable))
@@ -67,9 +75,13 @@
              (string (or (os/getenv "COMMONPROGRAMFILES") "C:/Program Files/Common Files") "/" (string/ascii-upper suffix))]
             [(string (or (os/getenv "HOME") "") "/." suffix)
              (string "/usr/local/lib/" suffix) (string "/usr/lib/" suffix)]))
-          (filter |(> (length $) 0)
+          (def paths (filter |(> (length $) 0)
             (if (and (= format :lv2) custom) (string/split separator custom)
-              (array/concat @[] (string/split separator (or custom "")) defaults))))))))
+              (array/concat @[] (string/split separator (or custom "")) defaults))))
+          (if (= format :lv2)
+            (let [asid (or (os/getenv "ASID_LV2") (unless custom "../asid/plugin/lv2/build/asid.lv2"))]
+              (if (and asid (os/stat asid)) [asid ;paths] paths))
+            paths))))))
 
 # Preferences contain only discovery paths; explicit score references are unchanged.
 (defn plugin/check-paths [paths]

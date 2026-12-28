@@ -3,7 +3,7 @@ Third-party licenses and notices
 These components retain their upstream licenses. This file records the host's
 bundled or linked dependencies and the optional example assets. Build tools,
 system libraries and separately supplied plugins retain their own notices too.
-Git records the Brickworks and Tibia revisions under deps/. Other pins are in
+Git records the Brickworks, Tibia and A-SID revisions under deps/. Other pins are in
 Makefile, plugins/deps.mk, plugins/mda/library.mk, tools/lv2-deps.sh and win32/build.mk.
 Local dependency changes are in patches/. For a binary release, retain the notices and provide
 the corresponding sources required by each component's license.
@@ -58,13 +58,14 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
-A-SID (optional external plugin)
--------------------------------
+A-SID
+-----
 https://github.com/Orastron/asid
+https://github.com/paolomarrone/asid
 
 Copyright (C) 2021, 2022 Orastron srl unipersonale.
 Authors: Stefano D'Angelo, Paolo Marrone.
-GNU GPL version 3; see LICENSE. Its sources and bundles are built separately.
+GNU GPL version 3. See LICENSE. The Perone DSP is built from deps/asid.
 
 Janet 1.43.1
 ------------
@@ -299,18 +300,17 @@ Copyright (c) 2020 Anton Medvedev.
 editor/vendor/codejar/codejar.js is the unmodified dist/codejar.js from the
 npm package. Its full MIT notice is in editor/vendor/codejar/LICENSE.
 
-Florestan piano samples (optional download)
-------------------------------------------
+Florestan piano samples
+-----------------------
 https://dev.nando.audio/pages/soundfonts.html
-https://dev.nando.audio/_static/sf2/000_Florestan_Piano.zip
+https://github.com/mitjafelicijan/ttdaw/blob/65d948c937641430541570e43eea75382bf1bb50/soundfonts/florestan-piano.sf2
 
 Samples: Nando Florestan, 000 Florestan Piano.
 The original SoundFont's ICOP field reads "Public Domain".
 SoundFont SHA-256:
 8d5cab8434f794e66d9b49064422c9e2434b77e8b976358197d3a482dba9bbd6
 
-plugins/piano/fetch.py verifies the archive and bank. The optional piano build
-embeds these samples; the source SoundFont remains in .deps/florestan-piano/.
+The piano build embeds the samples from plugins/piano/000_Florestan_Piano.sf2.
 The samples are not relicensed under the project's GPL.
 
 Musical themes

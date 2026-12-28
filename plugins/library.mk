@@ -11,7 +11,7 @@ CFLAGS ?= -O2 -Wall -Wextra
 include plugins/wasm.mk
 
 .PHONY: library library-deps library-build
-library-deps: $(BRICKWORKS)/include/bw_buf.h $(TIBIA_DEPS)
+library-deps: $(BRICKWORKS)/include/bw_buf.h $(TIBIA_DEPS) deps/asid/plugin/perone-src/plugin.h
 
 # A second make discovers the examples only after a fresh download has finished.
 # Recursive make also shares the parent's jobserver for make -j builds.
@@ -36,7 +36,7 @@ BW_UI_COMMON := plugins/ui/panel.js plugins/brickworks/ui/panel.css \
 	plugins/brickworks/ui/plot.js editor/parameters.js
 
 # The local bundles use the same standalone build as make -C plugins.
-LOCAL_JOBS := $(addprefix library-local-,drums shape echo)
+LOCAL_JOBS := $(addprefix library-local-,drums shape echo asid tibia piano)
 .PHONY: $(LOCAL_JOBS)
 local-checkout = $(if $(or $(filter /%,$1),$(findstring :/,$1)),$1,../../$1)
 $(LOCAL_JOBS): library-local-%: $(TIBIA_DEPS)

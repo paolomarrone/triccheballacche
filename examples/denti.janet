@@ -5,7 +5,7 @@
 
 (def tracks @[])
 
-(def asid (or (os/getenv "ASID_PERONE") "../asid/plugin/perone/build/asid.perone"))
+(def asid {:format :perone :id "asid"})
 (defn synth [params] (daw/plugin {:format :perone :id "bw_example_synth_mono"} params))
 (defn echo [params] (daw/plugin "plugins/echo/build/plugin.perone" params))
 (defn shape [params] (daw/plugin "plugins/shape/build/plugin.perone" params))
@@ -106,13 +106,13 @@
       (note items t 0.65 sub (- chord-root 12) 76)
       (unless quiet (note items (+ t 2.75) 0.42 sub (- chord-root 12) 62))))
   (each [a b pitch] (p/flatten tune)
-    (for repeat 0 (math/ceil (/ beats (tune :length)))
-      (def t (+ a (* repeat (tune :length))))
+    (for cycle-index 0 (math/ceil (/ beats (tune :length)))
+      (def t (+ a (* cycle-index (tune :length))))
       (when (< t beats)
-        (note items t (if quiet 0.42 0.22) (bells (% repeat 2)) (+ root 24 pitch)
+        (note items t (if quiet 0.42 0.22) (bells (% cycle-index 2)) (+ root 24 pitch)
           (if quiet 74 57))
-        (when (and savage (= (% repeat 2) 1) (< (+ t 0.1875) beats))
-          (note items (+ t 0.1875) 0.08 (bells (if (even? repeat) 1 0)) (+ root 36 pitch) 38)))))
+        (when (and savage (= (% cycle-index 2) 1) (< (+ t 0.1875) beats))
+          (note items (+ t 0.1875) 0.08 (bells (if (even? cycle-index) 1 0)) (+ root 36 pitch) 38)))))
 
   # The drummer remembers the backbeat, then keeps changing everything around it.
   (unless quiet

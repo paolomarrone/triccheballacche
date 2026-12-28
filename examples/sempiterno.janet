@@ -40,7 +40,7 @@
   {:volume 86 :vco1_wave 2 :vco1_pw 29 :vco2_wave 1 :vco2_coarse -1 :vco2_level 28
    :vcf_cutoff 9800 :portamento 12 :vca_attack 2 :vca_decay 95
    :vca_sustain 38 :vca_release 14}))
-(def sid (daw/plugin (or (os/getenv "ASID_PERONE") "../asid/plugin/perone/build/asid.perone")
+(def sid (daw/plugin {:format :perone :id "asid"}
   {:cutoff 49 :lfo_amount 16 :lfo_speed 31}))
 (def grit (shape {:drive 3.5 :level 0.7 :dc 0.001 :lowpass 0.88}))
 (array/push tracks
@@ -131,10 +131,10 @@
     (control items 0 (rooms i) :decay (if quiet 67 42)))
 
   (eachp [v voice] manuals
-    (for repeat 0 (math/ceil (/ beats 24))
+    (for cycle-index 0 (math/ceil (/ beats 24))
       (each [a b pitch] (flattened-parts v)
         (def cadence (= kind :amen))
-        (def t (if cadence (* 4 (- a 22)) (+ a (* repeat 24))))
+        (def t (if cadence (* 4 (- a 22)) (+ a (* cycle-index 24))))
         (when (<= 0 t (- beats 0.001))
           (def length (* (- b a) (if cadence 4 1)))
           (note items t (if quiet (* length 0.96) (min (if wild 0.19 0.38) (* length 0.8))) voice pitch)

@@ -1,5 +1,21 @@
 import {scoreReference} from "./reference.js";
 
+// Check the demos against the current scan. All scores remain accessible from the file picker.
+const external = {
+    "examples/crocevia.janet": [
+        ["lv2", "https://www.orastron.com/asid"], ["clap", "org.surge-synth-team.surge-xt"],
+        ["vst3", "3347F70263444985B2010E0E7FD7CD3F"]
+    ],
+    "examples/denoiser.janet": [["vst3", "ABCDEF019182FAEB4272746D446E636C"], ["vst3", "FDEF4AACEADD4EFAA4C00EC372FE9602"]],
+    "examples/due-corpi.janet": [["clap", "dev.mlm-games.samplo"], ["clap", "dev.example.vitsel"]],
+    "examples/surge.janet": [["clap", "org.surge-synth-team.surge-xt"], ["clap", "org.surge-synth-team.surge-xt-fx"]]
+};
+
+export function examplePaths({files, plugins}) {
+    const installed = ([format, id]) => plugins.some(p => !p.error && p.format === format && p.id === id);
+    return files.map(file => file.path).filter(path => !external[path] || external[path].every(installed));
+}
+
 // Settings, examples and the score reference share one scan.
 export function library(request, open, fail) {
     const byId = id => document.getElementById(id);
@@ -111,7 +127,7 @@ export function library(request, open, fail) {
                 error = undefined;
                 fail(null);
                 const result = await request(op, ...(settings ? [settings] : []));
-                const scores = result.files.map(file => file.path);
+                const scores = examplePaths(result);
                 const plugins = result.plugins.slice().sort((a, b) => (a.name || a.path).localeCompare(b.name || b.path) || a.path.localeCompare(b.path));
                 data = {...result, plugins};
                 examples.length = 1;

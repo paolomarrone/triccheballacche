@@ -6,6 +6,7 @@ import {serve} from "./server.mjs";
 import {withBrowser} from "./chromium.mjs";
 import {nativeEditor} from "./native.mjs";
 import {scoreReference} from "../editor/reference.js";
+import {examplePaths} from "../editor/library.js";
 
 const entry = "examples/groove.janet", original = await readFile(entry, "utf8");
 const manifest = JSON.parse(await readFile("build/web/project.json", "utf8"));
@@ -91,7 +92,10 @@ try {
             assert.equal(await evaluate('document.querySelector("#play").getAttribute("aria-label")'), "Stop", "Escape closes Settings without stopping playback");
             assert.equal(await evaluate('document.activeElement.id'), "settings");
             const examples = await evaluate('[...document.querySelector("#examples").options].map(option => option.value).filter(Boolean).sort()');
-            assert.deepEqual(examples, expectedExamples.filter(path => mode === "native" || !hidden.has(path)));
+            if (mode === "native") {
+                const catalog = await evaluate('webui.call("command", "library").then(JSON.parse)');
+                assert.deepEqual(examples, examplePaths(catalog).sort());
+            } else assert.deepEqual(examples, expectedExamples.filter(path => !hidden.has(path)));
             const draft = "# draft\n" + original;
             await set("#code", draft);
             await evaluate('globalThis.confirmations = []; globalThis.confirm = message => { confirmations.push(message); return false; }');

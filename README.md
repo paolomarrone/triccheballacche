@@ -10,9 +10,9 @@ must be trusted, and plugin crashes are not isolated.
 ## Build and run
 
 Run commands from the repository root. Install a C compiler, GNU Make, git, curl,
-Meson, Ninja and pkg-config. The plugin library also needs C++17 and Node.js.
-Make initializes the pinned `paolomarrone/brickworks` (main) and
-`paolomarrone/tibia` (perone) submodules in `deps/` as needed.
+Meson, Ninja and pkg-config. The plugin library also needs C++17, Node.js and
+Python 3.9+ for the sampled piano. Make initializes the pinned Brickworks,
+Tibia and A-SID submodules in `deps/` as needed.
 The CLI uses only the Brickworks submodule. Other dependencies are
 fetched at pinned versions into `.deps/`; Janet and Spork's JSON module are embedded.
 After switching revisions, run `git submodule sync && git submodule update --init`.
@@ -28,7 +28,7 @@ mkdir -p renders
 | --- | --- |
 | `make` / `make cli` | `build/cli`: playback and WAV export. |
 | `make gui` | `build/gui`: native editor. |
-| `make library` | `build/library/{brickworks,mda}/`: 40 Brickworks C examples and 39 MDA plugins, plus drums, shape and echo in `plugins/`. |
+| `make library` | 40 Brickworks and 39 MDA bundles in `build/library/`, plus drums, shape, echo, piano, A-SID and Tibia's test effect in `plugins/`. |
 | `make web` | `build/web/player.{mjs,wasm}` and a catalog of scripts and prebuilt Wasm bundles. |
 | `make web-offline` | `build/web/offline.{mjs,wasm}`: offline rendering runtime. |
 | `make tools` | `build/tools/{perone-host,plugin-scan}`: plugin diagnostics. |
@@ -88,7 +88,7 @@ open **MSYS2 UCRT64**, then:
 
 ```sh
 pacman -Syu
-pacman -S --needed make git diffutils mingw-w64-ucrt-x86_64-{gcc,cmake,meson,pkgconf,nodejs}
+pacman -S --needed make git diffutils mingw-w64-ucrt-x86_64-{gcc,cmake,meson,pkgconf,nodejs,python}
 make -j4 cli gui tools library
 make test test-clap test-brickworks
 ./build/gui.exe
@@ -415,8 +415,8 @@ short messages with sample offsets; SysEx is outside the Perone ABI.
 | --- | --- |
 | `BRICKWORKS_PERONE` | `build/library/brickworks` |
 | `MDA_PERONE` | `build/library/mda` |
-| `ASID_PERONE` | `../asid/plugin/perone/build/asid.perone` |
-| `TIBIA_PERONE` | `out/perone/c/build/tibia-test.perone` under `deps/tibia`, then `../tibia`. |
+| `ASID_PERONE` | `plugins/asid/build/plugin.perone` |
+| `TIBIA_PERONE` | `plugins/tibia/build/plugin.perone` |
 | `CLAP_PATH`, `VST3_PATH` | Colon-separated additions to `~/.<format>`, `/usr/local/lib/<format>`, `/usr/lib/<format>`. |
 | `LV2_PATH` | Replaces the same default locations for LV2 when set. |
 
@@ -460,13 +460,19 @@ This builds the canonical `synth_mono` and `fx_svf` bundles in `build/library/br
 and `tibia_test`, `drums`, `shape` and `echo` in `plugins/<name>/build/plugin.perone`.
 On an existing checkout, remove any old `plugins/{synth_mono,fx_svf}/build/` copies from the catalog.
 Drums uses notes 0–6: kick, snare, hat, open
-hat, crash, high tom, low tom. The optional piano needs Python 3:
-`python3 plugins/piano/fetch.py`, then `make -C plugins/piano` with the same Tibia
-setting. Build A-SID and Tibia's original DSP/UI bundles in their own repositories.
+hat, crash, high tom, low tom. The library builds the original `tibia-test` effect
+separately from the local `tibia_test` fixture. A-SID and Tibia use the host's
+parameter controls. To test their optional native UIs, build the original UI
+bundles separately and set `ASID_PERONE` and `TIBIA_PERONE`.
 
 `make test-brickworks` checks pitch bend and block-size independence on both Mono and Poly.
 
 ## Examples
+
+`make library` supplies the plugins for 17 scores, including the piano samples.
+The Examples menu shows the four native plugin demos when their plugin IDs are
+available. Use Settings → Plugins → Rescan after installing plugins. All scores
+can also be opened directly from `examples/`.
 
 | Examples | Requirements / focus |
 | --- | --- |
@@ -475,9 +481,9 @@ setting. Build A-SID and Tibia's original DSP/UI bundles in their own repositori
 | [patterns](examples/patterns.janet), [controls](examples/controls.janet), [Rame](examples/rame.janet) | Canonical Brickworks library; patterns, automation and plugin UIs. |
 | [mda](examples/mda.janet) | MDA library instruments and effects. |
 | [live](examples/live.janet), [routing](examples/routing.janet), [midi](examples/midi.janet), [Polpo](examples/polpo.janet), [Oculus](examples/oculus.janet) | Local plugins; loops, routing, MIDI and complete pieces. |
-| [gui](examples/gui.janet) | A-SID and Tibia UIs. |
+| [gui](examples/gui.janet) | A-SID and Tibia effects with automated parameters. |
 | [Denti](examples/denti.janet), [Sempiterno](examples/sempiterno.janet), [Falalalan](examples/falalalan.janet) | Local plugins and A-SID. |
-| [Campagnola](examples/campagnola.janet), [Insetti di vetro](examples/insetti-di-vetro.janet) | Also require the sampled piano. |
+| [Campagnola](examples/campagnola.janet), [Insetti di vetro](examples/insetti-di-vetro.janet) | Sampled piano. |
 | [surge](examples/surge.janet) | Surge XT/Effects 1.3.4; choose CLAP, LV2 or VST3 in the score. |
 | [Crocevia](examples/crocevia.janet) | Perone, Surge CLAP, A-SID LV2 (`ASID_LV2` override) and Brickworks comb VST3. |
 | [Denoiser](examples/denoiser.janet) | Perone, Clack.DIGITAL Ue Ue Wah and Bertom Denoiser Classic VST3. |
@@ -501,6 +507,7 @@ Use English for prose/comments; keep musical names. Formatting is defined by
 
 ```sh
 make -j4 test test-clap test-lv2 test-vst3 test-midi
+make -j4 test-examples             # Build the library and render the start of each bundled score
 make format-check
 make test-web test-editor-ui test-chat  # Emscripten, Node.js, Chromium, native audio
 make test-mda test-brickworks-ui   # Also requires the production plugin library
@@ -516,7 +523,7 @@ Tests/artifacts go in `build/`, exported audio in `renders/`. `make clean` prese
 `.deps/` and local plugin builds; `make -C plugins clean` removes the latter.
 Use one `make -j` invocation for targets sharing a build directory.
 
-Git pins the Brickworks and Tibia submodules. Other dependency pins live in
+Git pins the Brickworks, Tibia and A-SID submodules. Other dependency pins live in
 [Makefile](Makefile), [plugins/deps.mk](plugins/deps.mk),
 [plugins/mda/library.mk](plugins/mda/library.mk) and [tools/lv2-deps.sh](tools/lv2-deps.sh).
 Fixes in [patches/](patches/) apply to generated copies, leaving downloads intact.

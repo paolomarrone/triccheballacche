@@ -3,19 +3,23 @@ ROOT := ..
 include deps.mk
 
 PLUGINS = tibia_test shape echo drums
+STANDALONE = $(PLUGINS) piano asid tibia
 BW = synth_mono fx_svf
 
-.PHONY: all clean $(PLUGINS) piano $(BW) brickworks
+.PHONY: all clean $(STANDALONE) $(BW) brickworks
 all: $(PLUGINS) brickworks
 
 # Initialize shared inputs once before the parallel plugin builds.
 ifeq ($(TIBIA),$(ROOT)/deps/tibia)
-$(PLUGINS) piano brickworks: $(TIBIA_DEPS)
+$(STANDALONE) brickworks: $(TIBIA_DEPS)
 endif
 ifeq ($(BRICKWORKS),$(ROOT)/deps/brickworks)
 brickworks: $(BRICKWORKS)/include/bw_buf.h
+ifneq ($(filter all brickworks $(BW),$(MAKECMDGOALS)),)
+asid: | $(BRICKWORKS)/include/bw_buf.h
 endif
-$(PLUGINS) piano:
+endif
+$(STANDALONE):
 	$(MAKE) -C $@
 
 $(BW): brickworks ;
@@ -30,4 +34,4 @@ brickworks:
 	$(MAKE) -C .. -f plugins/library.mk $(addprefix library-build-,$(BW)) $(checkouts)
 
 clean:
-	@for plugin in $(PLUGINS) piano; do $(MAKE) -C "$$plugin" clean || exit; done
+	@for plugin in $(STANDALONE); do $(MAKE) -C "$$plugin" clean || exit; done

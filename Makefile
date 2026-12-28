@@ -36,7 +36,7 @@ PLUGIN_OBJECTS = $(HOST_OBJECTS) $(addprefix build/obj/native/,midi.o plugin.o s
 SCORE_OBJECTS = $(addprefix build/obj/native/,score_janet.o score.o score_view.o score_automation.o record.o session.o sequence.o) $(PLUGIN_OBJECTS)
 VIEW_OBJECTS = $(VIEW_SOURCES:%.c=build/obj/native/%.o)
 NATIVE_PROGRAMS = build/cli$(EXE) build/gui$(EXE) build/tools/perone-host$(EXE) build/tools/plugin-scan$(EXE)
-NATIVE_TESTS = $(addsuffix $(EXE),$(addprefix build/test/,platform dsp daw player routing score_view plugins ui view_json sequence clap lv2 vst3 midi midi_devices perone_midi))
+NATIVE_TESTS = $(addsuffix $(EXE),$(addprefix build/test/,platform dsp daw player routing score_view plugins ui view_json sequence clap lv2 vst3 midi midi_devices perone_midi examples))
 FORMAT_SOURCES = $(filter-out perone.h perone_ui.h,$(wildcard *.c *.h host/*.c host/*.h native/*.c native/*.h win32/*.c win32/*.h test/posix/*.c test/posix/*.h test/x11/*.c test/x11/*.h test/win32/*.c test/win32/*.h posix/*.c posix/*.h gtk/*.c x11/*.c x11/*.h tools/*.c test/*.c test/*.cpp test/*.h test/perone/*.c test/clap/*.c test/lv2/*.c test/vst3/*.c web/*.c web/*.h plugins/*/*.h plugins/*/*.cpp plugins/*/test.c))
 
 .PHONY: all cli gui tools clean format format-check
@@ -204,6 +204,7 @@ build/test/view_json$(EXE): $(VIEW_OBJECTS)
 build/test/player$(EXE): $(VIEW_OBJECTS)
 build/test/sequence$(EXE): build/obj/native/snapshot.o
 build/test/perone_midi$(EXE): $(SCORE_OBJECTS)
+build/test/examples$(EXE): $(SCORE_OBJECTS)
 
 TEST_BUNDLE = build/test/fixture.perone
 TEST_EFFECT = build/test/effect.perone
@@ -320,10 +321,14 @@ check-plugins:
 test-plugins: check-plugins build/test/plugins$(EXE)
 	./build/test/plugins$(EXE) "$(BW_MONO)" "$(BW_SVF)"
 
-tibia-ui = $(firstword $(foreach b,$(1),$(if $(wildcard $(b)/$(PERONE_PLATFORM)/tibia-test-ui$(PERONE_SUFFIX)),$(b))))
+TIBIA_OUTPUTS = deps/tibia/out/perone ../tibia/out/perone
+TIBIA_BUNDLES = $(addsuffix /c/build/tibia-test.perone,$(TIBIA_OUTPUTS))
+ASID_BUNDLE = ../asid/plugin/perone/build/asid.perone
+bundle-with = $(firstword $(foreach b,$(1),$(if $(wildcard $(b)/$(2)),$(b))))
+tibia-ui = $(call bundle-with,$(1),$(PERONE_PLATFORM)/tibia-test-ui$(PERONE_SUFFIX))
 test-ui: build/test/ui$(EXE)
-	./build/test/ui$(EXE) "$(call tibia-ui,$(TIBIA_PERONE))" \
-	    "$(call tibia-ui,$(addsuffix /cxx/build/tibia-test.perone,$(TIBIA_OUTPUTS)))" "$(ASID_PERONE)"
+	./build/test/ui$(EXE) "$(call tibia-ui,$(or $(TIBIA_PERONE),$(TIBIA_BUNDLES)))" \
+	    "$(call tibia-ui,$(addsuffix /cxx/build/tibia-test.perone,$(TIBIA_OUTPUTS)))" "$(or $(ASID_PERONE),$(ASID_BUNDLE))"
 
 test-editor: gui test test-code
 	node test/editor.mjs
@@ -355,7 +360,10 @@ test-brickworks: build/test/dsp$(EXE) build/test/plugins$(EXE)
 	./build/test/dsp$(EXE) $(BW_BUNDLES)
 	$(if $(BW_SYNTH_BUNDLES),./build/test/plugins$(EXE) --synths $(BW_SYNTH_BUNDLES))
 
-.PHONY: test-library-build
+.PHONY: test-examples test-library-build
+test-examples: library build/test/examples$(EXE)
+	$(NODE) test/examples.mjs
+
 test-library-build: library cli build/test/dsp$(EXE) | build/test
 	$(NODE) test/library-build.mjs "$(BRICKWORKS)" "$(BRICKWORKS_PERONE)" "$(PERONE_PLATFORM)" "$(MAKE)" "$(LIBRARY_DEPS)"
 
@@ -374,12 +382,13 @@ WEB_EXPORTS = '[$(VIEW_EXPORTS),$(SCORE_EXPORTS),"_score_frames","_score_buffer"
 PLAYER_FLAGS = -pthread -sWASM_WORKERS -DMA_ENABLE_AUDIO_WORKLETS -DMA_NO_ENCODING
 PLAYER_EXPORTS = '[$(VIEW_EXPORTS),$(SCORE_EXPORTS),"_script_library","_score_preview","_score_dsp","_score_state_save","_score_state_load","_player_time","_player_audio_time","_player_active","_player_monitor","_score_player","_transport_update_web","_transport_loop","_player_free","_player_start","_player_stop","_player_pause","_player_seek","_player_sync","_player_status","_player_context","_player_node","_player_midi","_player_midi_read","_player_midi_capture","_player_midi_panic"]'
 # Exclude Brickworks fxpp_* and synthpp_*: they duplicate the C examples.
-TIBIA_OUTPUTS = deps/tibia/out/perone ../tibia/out/perone
-TIBIA_PERONE ?= $(addsuffix /c/build/tibia-test.perone,$(TIBIA_OUTPUTS))
-ASID_PERONE ?= ../asid/plugin/perone/build/asid.perone
+WEB_ASID = plugins/asid/build/plugin.perone
+WEB_TIBIA = plugins/tibia/build/plugin.perone
 WEB_CONTENT ?= lib examples $(wildcard $(BRICKWORKS_PERONE)/fx_*/build/*.perone \
-    $(BRICKWORKS_PERONE)/synth_*/build/*.perone $(MDA_PERONE)/*.perone plugins/*/build/*.perone \
-    $(ASID_PERONE) $(TIBIA_PERONE))
+    $(BRICKWORKS_PERONE)/synth_*/build/*.perone $(MDA_PERONE)/*.perone) \
+    $(filter-out $(WEB_ASID) $(WEB_TIBIA),$(wildcard plugins/*/build/*.perone)) \
+    $(call bundle-with,$(ASID_PERONE) $(WEB_ASID) $(ASID_BUNDLE),wasm32/asid.wasm) \
+    $(call bundle-with,$(TIBIA_PERONE) $(WEB_TIBIA) $(TIBIA_BUNDLES),wasm32/tibia-test.wasm)
 
 .PHONY: web web-offline
 web: build/web/player.mjs build/web/offline.mjs

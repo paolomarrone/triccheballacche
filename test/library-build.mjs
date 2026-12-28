@@ -22,8 +22,10 @@ for (let i = 0; i < names.length; i++) {
     assert.equal(readFileSync(join(bundles[i], "ui/parameters.js"), "utf8"), readFileSync("editor/parameters.js", "utf8"),
         "Bundles carry the shared parameter mappings without runtime host imports");
 }
-for (const name of ["drums", "shape", "echo"])
-    assert(statSync(join("plugins", name, "build/plugin.perone", platform, name + suffix)).size > 0);
+for (const name of ["drums", "shape", "echo", "piano", "asid", "tibia"]) {
+    const id = name === "tibia" ? "tibia-test" : name;
+    assert(statSync(join("plugins", name, "build/plugin.perone", platform, id + suffix)).size > 0);
+}
 execFileSync("./build/test/dsp", bundles, {stdio: "inherit"});
 
 const log = "build/test/library-build.log";

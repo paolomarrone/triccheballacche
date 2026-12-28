@@ -4,6 +4,8 @@ include ../deps.mk
 CFLAGS ?= -O2 -Wall -Wextra
 PLUGIN_DIR ?= .
 PRODUCT ?= $(PLUGIN_DIR)/product.json
+comma := ,
+PRODUCT_FILES = $(subst $(comma), ,$(PRODUCT))
 PLUGIN ?= $(PLUGIN_DIR)/plugin.h
 TEMPLATES = $(wildcard $(TIBIA)/templates/api/* $(TIBIA)/templates/api/src/* \
     $(TIBIA)/templates/perone/* $(TIBIA)/templates/perone/src/* \
@@ -14,7 +16,7 @@ $(TEMPLATES): ;
 .PHONY: all clean
 all: build/plugin.perone
 
-build/gen/Makefile: $(PRODUCT) $(PLUGIN) $(TIBIA_DEPS) $(TEMPLATES) build/config/plugin-sources Makefile ../plugin.mk ../wasm.mk
+build/gen/Makefile: $(PRODUCT_FILES) $(PLUGIN) $(TIBIA_DEPS) $(TEMPLATES) build/config/plugin-sources Makefile ../plugin.mk ../wasm.mk
 	mkdir -p build/gen
 	$(NODE) $(TIBIA)/tibia $(PRODUCT) $(TIBIA)/templates/api build/gen/src
 	$(NODE) $(TIBIA)/tibia $(PRODUCT) $(TIBIA)/templates/perone build/gen

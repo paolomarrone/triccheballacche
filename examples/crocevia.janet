@@ -1,6 +1,6 @@
 # Crocevia — 40 bars of electro at 138 BPM, crossing four native plugin formats.
 # Requires local Perone plugins, Surge XT CLAP and Brickworks fx_comb VST3.
-# A-SID LV2 comes from ../asid; ASID_LV2 can select another current build.
+# Install A-SID LV2 or set ASID_LV2 to its bundle.
 # With the local Surge download: CLAP_PATH=.deps/clap-test-plugins ./build/gui examples/crocevia.janet
 (import ../lib/pattern :as p)
 (import ../lib/music)
@@ -17,8 +17,7 @@
   {:volume 78 :vco1_wave 2 :vco1_pw 33 :vco2_wave 3 :vco2_level 35
    :portamento 18 :vcf_cutoff 7200 :vcf_resonance 8
    :vca_attack 2 :vca_decay 140 :vca_sustain 30 :vca_release 55}))
-(def mouth (daw/plugin :mouth {:format :lv2 :id "https://www.orastron.com/asid"
-  :path (or (os/getenv "ASID_LV2") "../asid/plugin/lv2/build/asid.lv2")}
+(def mouth (daw/plugin :mouth {:format :lv2 :id "https://www.orastron.com/asid"}
   {:cutoff 42 :lfo_amount 12 :lfo_speed 26 :enabled 1}))
 (def dirt (perone "shape" {:drive 2.2 :level 0.55 :dc 0.002 :lowpass 0.85}))
 

@@ -1,7 +1,6 @@
 # Insetti di vetro — original fractured electronica, 158 BPM, 96 bars + a scored tail.
 # Glass melody, unstable piano, acid/sub, broken drums and short bursts of machine failure.
 # Form: specimen / pulse / fracture / suspension / swarm / missing clock / return / coda.
-# Build: make library; build local drums and the optional embedded piano (see README).
 # Render: ./build/cli examples/insetti-di-vetro.janet renders/insetti-di-vetro.wav 48000
 (import ../lib/pattern :as p)
 

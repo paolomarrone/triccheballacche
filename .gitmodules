@@ -6,3 +6,7 @@
 	path = deps/tibia
 	url = https://github.com/paolomarrone/tibia.git
 	branch = perone
+[submodule "deps/asid"]
+	path = deps/asid
+	url = https://github.com/paolomarrone/asid.git
+	branch = main
