@@ -314,7 +314,8 @@ export function chat(editor) {
             controller.signal.throwIfAborted();
             const requestText = [compareNow ? "Compare the original and draft mixes." : "", question, analysis?.speech].filter(Boolean).join("\n");
             const recording = compareNow ? {kind: "comparison", ...analysis} :
-                analysis?.report ? {kind: clip.kind, from: clip.from, to: clip.to, report: analysis.report, melody: analysis.melody} : undefined;
+                analysis?.report || analysis?.rhythm ? {kind: clip.kind, from: clip.from, to: clip.to,
+                    report: analysis.report, melody: analysis.melody, rhythm: analysis.rhythm} : undefined;
             if (clip) {
                 ask.textContent = requestText;
                 player.add(ask, clip);

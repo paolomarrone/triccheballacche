@@ -328,15 +328,20 @@ instruments can confuse the pitch estimate.
 For audio analysis, add an OpenAI API key under **Settings → Chat → Audio**.
 Attach one clip per message.
 
-- **Microphone** · Hold or click to start and stop. Speak and hum in one take (60 s).
+- **Microphone** · Hold or click to start and stop. Speak, hum or beatbox in one take (60 s).
 - **File** · WAV, MP3, M4A, WebM or Ogg, up to 32 MiB.
 - **Mix** · Record from the playhead or capture the next full A–B loop
   (up to 16 s or 1,536,000 frames). Starts playback if stopped.
 
 Preview locally. Without **Notes**, **Send** shares the clip with GPT-6.3 Astra.
 When the microphone report includes music, chat also receives local note
-estimates when available. Ask by voice or
-text to hear the mix or up to two separate track, bus or plugin outputs from
+estimates when available. For vocal percussion, say “Use this groove for
+the drums”, beatbox, then choose **Send**. The report marks the passages
+to analyze. The editor estimates each hit's timing, accent and likely sound
+(kick, snare, closed or open hi-hat) locally, without snapping hits to a grid.
+The sound labels are approximate. You can also ask to use the rhythm for a bass line.
+
+Ask by voice or text to hear the mix or up to two separate track, bus or plugin outputs from
 the same pass. If needed, **Prepare** runs the current Janet score locally.
 Review the selection and choose **Play & send** (**Send audio** during playback)
 or **Skip**. For a full mix, **Prepare & send mix** can cover both steps.
@@ -573,12 +578,16 @@ Optional checks after `make check` use local recordings or a Chat Completions se
 
 ```sh
 node test/voice.mjs /path/to/vocadito
+node test/voice.mjs /path/to/AVP_Dataset --beatbox
 node test/voice.mjs /path/to/speech-or-percussion --controls
 node test/agent.mjs http://127.0.0.1:8080/v1 MODEL
 ```
 
 The [vocadito](https://zenodo.org/records/5578807) test matches annotator 1
-within 50 ms and half a semitone, ignoring duration. Controls count clips
+within 50 ms and half a semitone, ignoring duration. The [AVP](https://zenodo.org/records/3250230)
+test uses the annotated improvisations outside `Discarded`, matches hits
+within 50 ms and scores sound labels separately on matched hits. It treats
+each clip as one beatbox passage. Controls count clips
 with detected notes in a folder of mono PCM16 WAV files. The model test sends
 three requests about `groove.janet` to the specified server and measures
 latency and exact edits. Only the reference edits run locally.

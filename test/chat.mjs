@@ -467,7 +467,7 @@ try {
                 const fetch = window.fetch;
                 window.recordings = [];
                 window.inspections = [];
-                window.voice = {speech: "Raddoppia il basso", music: "Two short rising notes."};
+                window.voice = {speech: "Raddoppia il basso", music: "Two short rising notes.", beatbox: []};
                 window.audioReads = 0;
                 window.fetch = async (url, options) => {
                     if (String(url).startsWith("data:audio/")) ++window.audioReads;

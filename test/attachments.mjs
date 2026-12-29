@@ -111,6 +111,7 @@ export async function attachments({call, click, wait, evaluate, set, ask, last})
     assert.equal(last().context.request, "Raddoppia il basso");
     assert.equal(last().context.audio.report, "Two short rising notes.");
     assert(last().context.audio.melody.some(row => row[2] === 69));
+    assert.equal(last().context.audio.rhythm, undefined);
     assert(!JSON.stringify(last()).includes("data:audio"));
     await wait('!document.querySelector("#proposal").hidden');
     await click("#discard");
@@ -122,7 +123,7 @@ export async function attachments({call, click, wait, evaluate, set, ask, last})
     assert(!JSON.stringify(last()).includes("data:audio"));
 
     // A spoken request can ask for playback. Sending it only authorizes the microphone.
-    await evaluate('window.voice = {speech: "Compare Keys with its input", music: ""}');
+    await evaluate('window.voice = {speech: "Compare Keys with its input", music: "", beatbox: []}');
     await click("#chat-mic");
     await wait('!document.querySelector("#clip-stop").hidden');
     await new Promise(resolve => setTimeout(resolve, 200));

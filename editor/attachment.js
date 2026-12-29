@@ -169,7 +169,7 @@ export function attachment(editor, update, error, pauseReplay) {
         error("");
         update();
         try {
-            const rows = await transcribe(clip.urls[0], editor.analyzeFrames, task.signal);
+            const {melody: rows} = await transcribe(clip.urls[0], editor.analyzeFrames, task.signal);
             task.signal.throwIfAborted();
             if (!rows.length) throw Error("No steady pitches found. Try humming one note at a time.");
             const data = rows.map(row => "[" + row.join(" ") + "]").join("\n ");

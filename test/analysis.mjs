@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import {analyze as native} from "./analyze.mjs";
-import {scan, measurements, melody} from "../editor/analysis.js";
+import {scan, measurements, melody, rhythm, transcribe} from "../editor/analysis.js";
+import {analyzeAudio, audioEndpoint} from "../editor/listen.js";
 
 let analyze = native;
 if (!process.argv.includes("--native")) {
@@ -85,6 +86,68 @@ assert.deepEqual(await pitches(glissando), [57, 61]);
 assert.deepEqual(await pitches(noise), []);
 assert.deepEqual(await pitches(noise.map((x, i) => x * Math.exp(-(i % 3200) / 160))), []);
 assert.deepEqual(await pitches(vibrato.map((x, i) => x + noise[i] * .1 + .04 * sine(146.83, i / rate))), [57]);
+
+// A pitched lead-in, an uneven groove, a quieter double kick and an open hat.
+const beats = [[.313, 110, .8, .12], [.547, 6100, .24, .05], [.808, 1450, .43, .1],
+    [1.051, 6100, .23, .05], [1.281, 110, .65, .075], [1.391, 110, .27, .075], [1.623, 6100, .3, .25]];
+const clip = audio(2, t => {
+    if (t < .18) return sine(335, t) * .3;
+    const beat = beats.find(([at, , , length]) => t >= at && t < at + length);
+    if (!beat) return 0;
+    const [at, frequency, level, length] = beat;
+    return level * sine(frequency, t) * Math.exp(-2 * (t - at) / length);
+});
+assert.deepEqual(rhythm(silence), []);
+assert.deepEqual(rhythm(await scan(analyze, noise, 0, 1, 50, signal)), []);
+assert.deepEqual((await transcribe(null, analyze, signal, clip)).rhythm, []);
+
+// A loud lead-in must not raise the detection threshold for the following quiet hits.
+const quietHits = audio(1, t => {
+    if (t < .35) return .85 * sine(440, t);
+    return (t >= .5 && t < .58 || t >= .75 && t < .83) ? .01 * sine(120, t) : 0;
+});
+const passages = [{from: .7, to: .9}, {from: .5, to: .8}];
+const quietBeat = await transcribe(null, analyze, signal, quietHits, passages);
+assert.deepEqual(quietBeat.rhythm.map(row => row[1]), ["kick", "kick"]);
+close(quietBeat.rhythm[0][0], .5, .025);
+close(quietBeat.rhythm[1][0], .75, .025);
+assert.deepEqual(quietBeat.melody.map(row => row[2]), [69]);
+const heldHat = audio(1, t => t >= .513 && t < .813 ? .35 * sine(6100, t) : 0);
+const single = await transcribe(null, analyze, signal, heldHat, [{from: .513, to: .813}]);
+assert.deepEqual(single.rhythm.map(row => row[1]), ["open-hat"]);
+close(single.rhythm[0][0], .513, .025);
+
+// Only the existing mic request supplies passage boundaries. All hits come from the local scan.
+const originalFetch = globalThis.fetch;
+let calls = 0;
+globalThis.fetch = async (url, options) => {
+    if (url !== audioEndpoint) return originalFetch(url, options);
+    ++calls;
+    const body = JSON.parse(options.body);
+    assert(body.text.format.schema.required.includes("beatbox"));
+    const text = JSON.stringify({speech: "Keep the groove", music: "Vocal drums", beatbox: [{from: .313, to: 1.9}]});
+    return Response.json({status: "completed", output: [{content: [{type: "output_text", text}]}]});
+};
+globalThis.OfflineAudioContext = class {
+    decodeAudioData() { return {duration: 2, numberOfChannels: 1, getChannelData: () => clip}; }
+};
+try {
+    const mic = {kind: "microphone", urls: ["data:audio/wav;base64,AA=="]};
+    const result = await analyzeAudio("test", mic, signal, "low", analyze);
+    assert.equal(calls, 1);
+    assert.equal(result.speech, "Keep the groove");
+    assert.equal(result.melody.length, 1);
+    assert.deepEqual(result.rhythm.map(row => row[1]), ["kick", "hat", "snare", "hat", "kick", "kick", "open-hat"]);
+    for (const [i, [time, , velocity]] of result.rhythm.entries()) {
+        close(time, beats[i][0], .025);
+        assert(velocity >= 1 && velocity <= 127);
+    }
+    assert(result.rhythm[4][2] > result.rhythm[5][2]);
+} finally {
+    globalThis.fetch = originalFetch;
+    delete globalThis.OfflineAudioContext;
+}
+
 const rows = overview.rows;
 for (let i = 1; i < phrase.length; ++i) {
     const [end, f] = phrase[i];
@@ -103,4 +166,4 @@ await assert.rejects(scan(analyze, motif, -1, 2, 80, signal), /range/);
 assert.throws(() => measurements(frame, 0, 9000), /frequency/);
 const cancelled = AbortSignal.abort();
 await assert.rejects(scan(analyze, tone, 0, 1, 80, cancelled), {name: "AbortError"});
-console.log("OK: Hann spectrum, linear autocorrelation, silence, noise, harmonic dominance, 90 ms passing tone and zoom");
+console.log("OK: spectrum, autocorrelation, melody, vocal percussion, accents and mic timing");
