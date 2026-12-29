@@ -7,7 +7,7 @@ import {documents} from "./documents.js";
 import {codeEditor} from "./code.js";
 import {workspace} from "./workspace.js";
 import {chat} from "./chat.js";
-import {audioOutputs, pluginTarget, scoreExcerpt} from "./reference.js";
+import {audioOutputs, musicalContext, pluginTarget, scoreExcerpt} from "./reference.js";
 import {versions} from "./versions.js";
 import {history} from "./history.js";
 import {dictionary, soundDialog} from "./sound.js";
@@ -70,7 +70,8 @@ function update() {
         path: savedPath, source: code.value, active: prepared ? tracedSource : undefined, activePath: tracedPath,
         enabled, pending: !!pending, playing, live,
         canCapture: prepared && !pending && !monitorOnly && scoreView?.output >= 0,
-        loop, seconds, audio, listening: projection.listening
+        loop, seconds, audio, listening: projection.listening,
+        focus: scoreView?.nodes[projection.focus?.node], bpm: scoreView?.bpm
     };
     const chatPreview = assistant.status(state), historyPreview = past.status(state);
     const preview = chatPreview || historyPreview;
@@ -135,6 +136,7 @@ function showError(error, source) {
 function showScore({score, listening, nativeAvailable, bpm}) {
     lastTake = undefined;
     scoreView = score;
+    score.bpm = bpm;
     projection.score(score, listening, bpm);
     controls.score(score, nativeAvailable);
     preferences.score(score);
@@ -151,6 +153,7 @@ function request(op, ...args) {
             Number.isInteger(response.revision) && response.revision !== scoreView.revision) {
             const result = response.score ? response : await backend.command("score");
             if (result.error) throw Error(result.error);
+            result.score.bpm = result.bpm ?? scoreView.bpm;
             scoreView = result.score;
             projection.revise(result.score);
             controls.revise(result.score);
@@ -446,11 +449,22 @@ const editor = {
         const view = scoreView, {from, to} = loop?.enabled ? loop : {from: 0, to: 0};
         const context = {time: seconds, loop, playing, revision: view.revision};
         context.pluginChanges = selected => view === scoreView ? controls.changes(file, selected) : undefined;
-        if (to) context.inspect = async () => {
-            const result = await request("excerpt", view.revision, String(from), String(to));
-            if (result.stale) throw Error("The score changed. Ask again.");
-            return scoreExcerpt(view, result, file);
-        };
+        const focus = projection.focus;
+        const bar = 240 / view.bpm, start = Math.floor(seconds / bar) * bar;
+        const range = to ? {from, to} : {from: start, to: Math.min(start + bar, view.end || Infinity)};
+        let excerpt;
+        async function read() {
+            if (view !== scoreView) throw Error("The score changed. Ask again.");
+            if (!excerpt) {
+                const result = await request("excerpt", view.revision, String(range.from), String(range.to));
+                if (result.stale || view !== scoreView) throw Error("The score changed. Ask again.");
+                excerpt = scoreExcerpt(view, result, file);
+            }
+            return excerpt;
+        }
+        if (to) context.inspect = read;
+        if (view.bpm > 0) context.music = async () => musicalContext(view, focus, context.time, range,
+            !monitorOnly && range.to - range.from > .001 ? await read() : undefined);
         if (view.output < 0 || monitorOnly) {
             context.unavailable = view.output < 0 ? "This score has no audio output." : "This score has no timeline.";
             return context;

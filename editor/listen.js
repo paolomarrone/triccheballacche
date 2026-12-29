@@ -1,4 +1,4 @@
-import {decode, measurements, rate, scan} from "./analysis.js";
+import {decode, measurements, rate, scan, transcribe} from "./analysis.js";
 import {spectrogram} from "./spectrogram.js";
 
 // Only microphone speech can carry a request. The score stays out of the audio call.
@@ -58,8 +58,12 @@ async function respond(key, body, signal) {
 export async function analyzeAudio(key, clip, signal, effort, analyze) {
     const voice = clip.kind === "microphone";
     const {nodes, urls} = clip;
-    const inspect = inspectionTool(nodes);
-    const compare = urls.length > 1
+    // A mix pair is indexed by version. Those indices are not score node IDs.
+    const outputs = clip.kind === "comparison" ? [0, 1] : nodes;
+    const inspect = inspectionTool(outputs);
+    const compare = clip.kind === "comparison"
+        ? " These are two passes of the same loop. Output 0 is Original, output 1 is Draft. Compare their groove, pitch, dynamics and mix. Identify audible differences and uncertainty."
+        : urls.length > 1
         ? ` These are synchronized outputs of nodes ${nodes.join(" and ")} in that order. Identify each by ID and compare timing, levels and spectral overlap.`
         : "";
     const body = {
@@ -89,7 +93,7 @@ export async function analyzeAudio(key, clip, signal, effort, analyze) {
         let result;
         try {
             const args = JSON.parse(call.arguments);
-            const index = urls.length === 1 ? 0 : nodes.indexOf(args.node);
+            const index = urls.length === 1 ? 0 : outputs.indexOf(args.node);
             if (index < 0) throw RangeError("Unknown audio output.");
             mono[index] ??= await decode(urls[index], signal);
             result = await inspectClip(mono[index], args, analyze, signal);
@@ -103,8 +107,15 @@ export async function analyzeAudio(key, clip, signal, effort, analyze) {
     const report = output.flatMap(item => item.content || [])
         .filter(part => part.type === "output_text").map(part => part.text).join("\n").trim();
     if (!report) throw Error("Incomplete audio analysis.");
-    if (!voice) return {from: clip.from, to: clip.to, nodes, report};
+    if (!voice) return {from: clip.from, to: clip.to, nodes, report, versions: clip.versions};
     const {speech, music: notes} = JSON.parse(report);
     if (!speech && !notes) throw Error("No speech or music detected.");
-    return {speech, report: notes};
+    let melody;
+    if (notes && !clip.notesOnly) {
+        try {
+            const rows = await transcribe(urls[0], analyze, signal, mono[0]);
+            if (rows.length) melody = rows;
+        } catch { signal.throwIfAborted(); } // The report remains usable without local decoding.
+    }
+    return {speech, report: notes, melody};
 }

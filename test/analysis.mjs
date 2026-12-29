@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {createHost, analyzeFrames} from "../web/host.js";
-import {scan, measurements} from "../editor/analysis.js";
+import {scan, measurements, melody} from "../editor/analysis.js";
 
 const host = await createHost();
 const analyze = (input, output, count) => analyzeFrames(host, input, output, count);
@@ -57,6 +57,11 @@ const motif = audio(1.8, t => {
     return fade * (.25 * Math.sin(phase) + .5 * Math.sin(2 * phase));
 });
 const overview = measurements(await scan(analyze, motif, 0, 1.8, 80, signal));
+const notes = melody(await scan(analyze, motif, 0, 1.8, 90, signal));
+assert.deepEqual(notes.map(row => row[2]), [53, 52, 50, 48, 45]);
+close(notes[2][1], .09, .03);
+assert.deepEqual(melody(silence), []);
+assert.deepEqual(melody(random), []);
 const rows = overview.rows;
 for (let i = 1; i < phrase.length; ++i) {
     const [end, f] = phrase[i];

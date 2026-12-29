@@ -89,7 +89,10 @@
         <div id="chat-log" role="log" aria-label="Conversation"></div>
         <div id="proposal" class="proposal" hidden>
             <div class="settings-actions">
-                <button id="listen">Preview</button><button id="keep">Keep</button><button id="discard">Discard</button>
+                <button id="listen">Preview</button><button id="keep">Keep</button>
+                <button id="fix" title="Send the preview error and ask for a correction" hidden>Ask to fix</button>
+                <button id="compare-loop" title="Compare original and draft over this loop" hidden>Compare…</button>
+                <button id="discard">Discard</button>
                 <button id="diff" aria-expanded="false" aria-controls="changes">Diff</button>
             </div>
             <pre id="changes" class="changes" hidden></pre>
@@ -99,6 +102,7 @@
         <div id="chat-plan" hidden>Using ChatGPT plan <button class="chatgpt-usage">Manage usage</button></div>
         <div id="attachment" hidden>
             <div><small id="clip-name" role="status"></small>
+                <button type="button" id="clip-notes" title="Extract a monophonic melody locally and edit the notes in your message" hidden>Notes</button>
                 <button id="clip-stop" class="icon" title="Finish recording" aria-label="Finish recording" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-stop"/></svg></button>
                 <button id="clip-remove" class="icon" title="Remove audio" aria-label="Remove audio">×</button>
             </div>

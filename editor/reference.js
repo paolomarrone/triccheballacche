@@ -28,6 +28,41 @@ export function audioOutputs(score) {
     return outputs;
 }
 
+// Use the ruler's four-beat grid, not a guessed time signature. Group pitches
+// that start together without assigning chord names to drums or layered parts.
+export function musicalContext(score, focus, time, range, excerpt) {
+    const {bpm, end, nodes, tracks} = score;
+    const beats = t => +(t * bpm / 60).toFixed(4);
+    const position = t => {
+        const beat = beats(t);
+        return {bar: 1 + Math.floor(beat / 4), beat: +(1 + beat % 4).toFixed(4)};
+    };
+    const selected = nodes[focus?.node];
+    const track = tracks[focus?.track] ?? (selected && tracks.find(t => t.includes(focus.node)));
+    const music = {bpm, endSeconds: end || undefined, beatsPerGridBar: 4, playhead: position(time)};
+    if (selected) music.focus = {node: focus.node, key: label(selected.key), name: label(selected.name),
+        track: track && label(trackName(score, track)), noteAt: focus.start == null ? undefined : position(focus.start)};
+    if (!excerpt) return music;
+    music.range = {from: position(range.from), to: position(range.to)};
+    music.format = "Parts [onset beats from range start, duration beats, simultaneous MIDI pitches]. Negative offsets sustain into the range.";
+    music.parts = [];
+    let remaining = 48;
+    for (const part of [...excerpt.nodes].sort((a, b) => Number(b.id === focus?.node) - Number(a.id === focus?.node))) {
+        if (!part.notes && !part.summary) continue;
+        if (music.parts.length === 12) { music.partial = true; break; }
+        const events = [];
+        for (const [start, duration, pitch] of part.notes ?? []) {
+            if (!remaining) { music.partial = true; break; }
+            --remaining;
+            const at = beats(start - range.from), length = beats(duration), last = events.at(-1);
+            if (last && last[0] === at && last[1] === length) last[2].push(pitch);
+            else events.push([at, length, [pitch]]);
+        }
+        music.parts.push({node: part.id, name: part.name, key: label(nodes[part.id].key), events, summary: part.summary});
+    }
+    return music;
+}
+
 // Keep node indices for shared effects. Only resolve source lines in the supplied score.
 export function scoreExcerpt(score, {parts, curves, frames, truncated}, path) {
     const source = frames.map(([file, line]) => file === path && line);

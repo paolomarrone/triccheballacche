@@ -297,7 +297,7 @@ test-midi-devices: build/test/midi_devices$(EXE)
 test-midi-ui: gui test-web test-js-record test-js-midi-devices
 	node test/midi-ui.mjs
 
-JS_TESTS := $(addprefix test-js-,parameters sound record midi-devices request versions chatgpt)
+JS_TESTS := $(addprefix test-js-,parameters sound record midi-devices request versions chatgpt composition)
 .PHONY: check test-js $(JS_TESTS)
 test-js: $(JS_TESTS)
 $(JS_TESTS): test-js-%: test/%.mjs

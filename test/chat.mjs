@@ -72,7 +72,7 @@ const model = createServer(async (req, res) => {
         res.end(JSON.stringify({choices: [{message: {content: "**Bass**\n- Try `60` <img>"}}]}));
         return;
     }
-    if (request === "question" || (request === "inspect" && result)) {
+    if (request === "question" || last.context.audio?.kind === "comparison" || (request === "inspect" && result)) {
         res.setHeader("Content-Type", "application/json");
         res.end(JSON.stringify({choices: [{message: {content: result ? "Six notes." : "A loop."}}]}));
         return;
@@ -97,7 +97,9 @@ const model = createServer(async (req, res) => {
             request === "tempo" ? edit.replace("tempo 120", "tempo 128") :
             request === "use this sound" ? edit.replace("{:gain 0.02}", "{:gain 0.02} " + last.context.selectedSounds?.[0]?.overrides) :
             request === "refine" ? last.context.score.replace("48 55 60", "36 43 48") : edit;
-        res.write(data("\n```janet\n" + code + "```"));
+        if (request === "edit-loop")
+            res.write(data('\n```janet-edit\n[{"find":"60 64 67","replace":"48 55 60"}]\n```'));
+        else res.write(data("\n```janet\n" + code + "```"));
         if (request !== "truncated") res.write(data("", "stop") + "data: [DONE]\n\n");
         res.end();
     };
@@ -295,6 +297,12 @@ try {
             await wait('document.querySelector("#errors").textContent.includes("broken proposal")');
             assert.match(await evaluate('document.querySelector("#chat-error").textContent'), /broken proposal/);
             assert.equal(await evaluate(revision), initial);
+            assert(await evaluate('document.querySelector("#keep").disabled'));
+            await click("#fix");
+            await wait(ready);
+            assert.match(last.context.previewError, /broken proposal/);
+            assert(last.context.draft && last.context.score.includes("broken proposal"));
+            assert(await evaluate('!document.querySelector("#keep").disabled'));
             await click("#discard");
 
             const attachSound = async () => {
@@ -446,6 +454,9 @@ try {
 
             await click("#loop");
             assert.deepEqual(await askLoop(), {from: 0, to: 2, enabled: true});
+            assert.equal(last.context.music.bpm, 120);
+            assert.deepEqual(last.context.music.range.to, {bar: 2, beat: 1});
+            assert.deepEqual(last.context.music.parts[0].events[0], [0, .5, [60]]);
             assert.equal(last.context.playheadSeconds, 0);
             assert.equal(last.tools[0].function.name, "inspect_score");
             assert(!last.messages.some(m => m.role === "tool"));
@@ -793,6 +804,28 @@ try {
             await wait(done);
             assert(await evaluate('!document.querySelector("#chat-error").hidden'));
             assert.equal(await evaluate('document.querySelectorAll(".recording").length'), 3);
+
+            // Same range, two revisions. Only the comparison report goes to the chat provider.
+            await click("#loop");
+            await wait('document.querySelector("#loop").checked');
+            await ask("edit-loop");
+            await wait(ready);
+            await click("#compare-loop");
+            await wait('document.querySelector("#chat-log .settings-actions button")?.textContent === "Compare & send"');
+            await click(approve);
+            await wait(done);
+            assert.equal(await evaluate('document.querySelector("#chat-error").textContent'), "");
+            const pairReport = last.context.audio;
+            assert.equal(pairReport.kind, "comparison");
+            assert(!("nodes" in pairReport));
+            assert.deepEqual(await evaluate('recordings.at(-1).tools[0].parameters.properties.node.enum'), [0, 1]);
+            assert.equal(pairReport.to - pairReport.from, .25);
+            assert.equal(pairReport.versions.draft, last.context.scoreHash);
+            assert.notEqual(pairReport.versions.original, pairReport.versions.draft);
+            assert(!JSON.stringify(last.messages).includes("data:audio"));
+            assert.equal(await evaluate('recordings.at(-1).input[0].content.filter(p => p.type === "input_audio").length'), 2);
+            await click("#discard");
+            await wait('document.querySelector("#proposal").hidden');
 
             await set("#code", source);
             await click("#chat-close");

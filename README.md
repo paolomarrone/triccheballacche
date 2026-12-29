@@ -271,6 +271,11 @@ scores share storage within a document.
 
 ### Chat
 
+Try **Groove**. Play it, select **Bass** on the timeline and loop the last bar.
+Hum a phrase into the microphone and ask “Use this rhythm on the bass, just
+here.” Review the change, then **Preview**. Ask for a variation or use
+**Compare…** to hear how the two mixes differ. **Keep** accepts one edit.
+
 Choose a provider in Settings → Chat. Each request includes the score, selected
 line numbers and up to six recent exchanges with that account or endpoint.
 While tracking, chat also receives the playhead time, any A–B range and changes
@@ -278,9 +283,12 @@ to visible plugin inputs without automation. Ask it to use the current setup, or
 choose **{} → Attach to chat** on one or more plugins to attach their settings to
 the next message. Attachments keep their values even if you move a knob later.
 Only **Send** shares them. No audio is included unless requested separately.
-With Loop on, “this part” refers to that range. Models with tool support can
-request its scheduled notes, automation, routing and source lines once per turn.
-Dense passages are summarized.
+With Loop on, “this part” refers to that range. For a prepared score, chat gets
+the tempo, position, selected track, routing node or note and a short summary
+of the loop or current bar. Positions use the ruler's four-beat grid. Notes
+starting together with the same duration are grouped. Models with tool support
+can inspect the loop's scheduled notes, automation, routing and source lines
+once per turn. Dense passages are summarized.
 Chat compares edits with the last score in that conversation. The provider also
 receives Janet signatures, plugin names and IDs, available sounds and the input
 parameters of plugins in use or mentioned in the score or request. Large
@@ -302,18 +310,35 @@ Only override it for models that support reasoning effort.
 Preferences live beside native settings in `chat.json` or in browser local storage.
 URLs with query strings stay in memory.
 
-For audio, add an OpenAI API key under **Settings → Chat → Audio**. Attach one clip per message.
+For a hummed melody, choose **Notes** on a microphone or file attachment.
+The editor estimates one pitch at a time and puts editable rows in the message
+with start and duration in seconds, MIDI pitch and velocity. **Send** shares
+the edited text and keeps the recording local. This needs no audio key.
+Use a clean solo line up to a minute long. Speech, vibrato and background
+instruments can confuse the pitch estimate.
+
+For audio analysis, add an OpenAI API key under **Settings → Chat → Audio**.
+Attach one clip per message.
 
 - **Microphone** · Hold or click to start and stop. Speak and hum in one take (60 s).
 - **File** · WAV, MP3, M4A, WebM or Ogg, up to 32 MiB.
 - **Mix** · Record from the playhead or capture the next full A–B loop
   (up to 16 s or 1,536,000 frames). Starts playback if stopped.
 
-Preview locally. **Send** shares the clip with GPT-6.3 Astra. Ask by voice or
+Preview locally. Without **Notes**, **Send** shares the clip with GPT-6.3 Astra.
+When the microphone report includes music, chat also receives local note
+estimates when available. Ask by voice or
 text to hear the mix or up to two separate track, bus or plugin outputs from
 the same pass. If needed, **Prepare** runs the current Janet score locally.
 Review the selection and choose **Play & send** (**Send audio** during playback)
-or **Skip**. Microphone and playback analysis are billed separately.
+or **Skip**. For a full mix, **Prepare & send mix** can cover both steps.
+Microphone and playback analysis are billed separately.
+
+With a draft and an active loop up to 16 seconds, ask to compare both versions
+or choose **Compare…**. **Compare & send** records the current mix, runs the
+other version locally and captures the same range. Playback stays on the
+second version. The two clips are labelled **Original** and **Draft** regardless
+of capture order. The audio service receives both together for one analysis.
 
 For clips up to a minute, Astra can inspect two ranges in total, choosing
 the output, frequency band and spectrogram or measurements (spectral peaks
@@ -328,10 +353,16 @@ Replay clips and individual outputs in the conversation. Playback stays
 local. **Clear**, opening a score or reloading releases the recordings.
 
 Ask for revisions before **Keep**. Each request works from the latest draft.
+Small edits can replace exact passages. Ambiguous or overlapping matches
+leave the draft intact. Full-score proposals still work.
 Review **Diff** before **Preview**, which executes the proposed Janet code with
 the same permissions as your score. Compatible live edits switch on the grid.
-Stop first to change the graph. **Original** switches back, **Discard** drops the
-proposal and **Keep** makes one undoable edit. Save separately.
+Stop first to change the graph. In the message box, Ctrl/Command+Enter switches
+between **Preview** and **Original** while a draft is open. If preview fails,
+**Keep** is disabled until a successful retry or a new proposal. **Ask to fix**
+or the next message sends a short diagnostic with the draft. Review each
+correction before running it. **Discard** drops the proposal and **Keep**
+makes one undoable edit. Save separately.
 
 ## MIDI
 

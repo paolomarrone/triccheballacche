@@ -1,3 +1,24 @@
+// All matches refer to the same snapshot. Never guess which repetition to edit.
+export function editScore(source, edits) {
+    if (!Array.isArray(edits) || !edits.length || edits.length > 64) throw Error("Expected 1–64 score edits.");
+    const spans = edits.map(edit => {
+        const {find, replace} = edit ?? {};
+        if (typeof find !== "string" || !find.trim() || typeof replace !== "string" || replace.includes("\0"))
+            throw Error("Invalid score edit.");
+        const start = source.indexOf(find);
+        if (start < 0 || source.indexOf(find, start + 1) >= 0)
+            throw Error("The edit needs a unique match in this score. Ask for more surrounding lines.");
+        return {start, end: start + find.length, replace};
+    }).sort((a, b) => a.start - b.start);
+    let result = "", cursor = 0;
+    for (const {start, end, replace} of spans) {
+        if (start < cursor) throw Error("Overlapping score edits.");
+        result += source.slice(cursor, start) + replace;
+        cursor = end;
+    }
+    return result + source.slice(cursor);
+}
+
 // Unique, unchanged lines make cheap anchors even in long scores.
 export function changes(before, after) {
     if (before === after) return [];
@@ -37,8 +58,8 @@ export function showChanges(text, before, after) {
 export function proposal({audition, restore}, finish, error, prefix = "") {
     const get = id => document.getElementById(prefix + id);
     const panel = get("proposal"), listen = get("listen"), diff = get("diff"), text = get("changes");
-    const keep = get("keep"), discard = get("discard"), note = get("proposal-note");
-    let draft, state;
+    const keep = get("keep"), discard = get("discard"), note = get("proposal-note"), fix = get("fix");
+    let draft, state, locked = false;
 
     function auditioning(source) {
         return !!draft.before && state.activePath === draft.path && state.active === source;
@@ -54,7 +75,8 @@ export function proposal({audition, restore}, finish, error, prefix = "") {
     function stale() {
         return !!draft && (state.path !== draft.path || state.source !== draft.base);
     }
-    function status(current, locked = false) {
+    function status(current, lock = locked) {
+        locked = lock;
         state = current;
         if (!draft) return false;
         const preview = auditioning(draft.source);
@@ -63,7 +85,11 @@ export function proposal({audition, restore}, finish, error, prefix = "") {
         listen.disabled = waiting || changed || !current.path.trim() || !(preview ? draft.base : draft.source).trim();
         const label = !preview ? "Preview" : draft.source === draft.base && !draft.before.playing ? "Stop" : "Original";
         if (listen.textContent !== label) listen.textContent = label;
-        keep.disabled = waiting || changed;
+        keep.disabled = waiting || changed || !!draft.failure;
+        if (fix) {
+            fix.hidden = !draft.failure;
+            fix.disabled = waiting || changed;
+        }
         if (discard) discard.disabled = waiting;
         const message = changed ? "The document changed. Discard and ask again." : !current.path.trim() ? "Enter a score path." :
             current.pending ? "Waiting for the next grid." : "";
@@ -76,7 +102,8 @@ export function proposal({audition, restore}, finish, error, prefix = "") {
         if (visible && !text.childNodes.length) showChanges(text, draft.base, draft.source);
     }
     diff.onclick = () => showDiff(text.hidden);
-    listen.onclick = async () => {
+    async function toggle(before = state) {
+        const current = draft;
         error("");
         const preview = auditioning(draft.source);
         if (preview && draft.source === draft.base) {
@@ -88,13 +115,18 @@ export function proposal({audition, restore}, finish, error, prefix = "") {
         }
         // Capture the transport once, even when comparing the two versions repeatedly.
         const first = !draft.before;
-        draft.before ??= state;
+        draft.before ??= before;
         const failure = await audition(preview ? draft.base : draft.source, draft.before);
+        if (current !== draft) return;
+        if (!prefix && !preview) draft.failure = failure?.message;
         if (failure) {
             if (first) draft.before = undefined;
             error(failure.message);
         }
-    };
+        status(state);
+        return failure;
+    }
+    listen.onclick = () => toggle();
     async function accept() {
         if (!draft || keep.disabled) return;
         try {
@@ -119,6 +151,7 @@ export function proposal({audition, restore}, finish, error, prefix = "") {
     return {
         get pending() { return !!draft; },
         get source() { return draft?.source; },
+        get failure() { return draft?.failure; },
         get stale() { return stale(); },
         get comparing() { return !text.hidden; },
         show({path, source}, next, apply, compare = false) {
@@ -127,6 +160,6 @@ export function proposal({audition, restore}, finish, error, prefix = "") {
             showDiff(compare);
             status(state);
         },
-        clear, status, dismiss, accept
+        clear, status, dismiss, accept, toggle
     };
 }

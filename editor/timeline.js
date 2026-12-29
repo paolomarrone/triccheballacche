@@ -16,13 +16,14 @@ export function timeline(request, select, inspect, seek, error) {
     let score, data, from = 0, scale = defaultScale, time = 0, playing = false;
     let width = 0, height = 0, row = defaultRow, label = 220, version = 0, pending = false, scheduled = false;
     let loaded, latency = 0, position = 0, stamp = 0, animation = 0;
-    let drag, selected, trackIndex = 0;
+    let drag, selected, focus, trackIndex = 0;
     let listening = [], outputs = [], enabled = false;
     const changing = new Set();
     const loop = loopRuler(request, seek, error);
     const envelopes = automation(request, changed);
     const map = trackGraph(get("track-routing"), (id, path, index) => {
         highlightTrack(index);
+        focus = {track: index, node: id};
         inspect.node(id, path);
     });
     let labelWidth = 380;
@@ -330,6 +331,7 @@ export function timeline(request, select, inspect, seek, error) {
         if (!curve && !found) return;
         const revision = score.revision;
         selected = curve ? {node: curve.node, order: curve.order} : {node: found.node, order: found.note[0], start: found.note[1]};
+        focus = {node: selected.node, start: selected.start};
         const selection = selected;
         if (!curve) detail.textContent = noteText(found.note);
         draw();
@@ -349,6 +351,7 @@ export function timeline(request, select, inspect, seek, error) {
 
     function chooseTrack(index) {
         highlightTrack(index);
+        focus = {track: index, node: score.tracks[index][0] < 0 ? score.tracks[index][1] : score.tracks[index][0]};
         map.clear();
         inspect.track(index);
     }
@@ -400,6 +403,7 @@ export function timeline(request, select, inspect, seek, error) {
     }).catch(renderError);
 
     return {
+        get focus() { return focus; },
         get listening() { return listening; },
         status({prepared, busy, loop: range, monitorOnly, queued}) {
             const value = prepared && !busy;
@@ -410,7 +414,7 @@ export function timeline(request, select, inspect, seek, error) {
         },
         score(value, flags = [], bpm) {
             loop.score(value.end, bpm);
-            score = value; data = selected = undefined; latency = 0; roll.scrollTop = 0;
+            score = value; data = selected = focus = undefined; latency = 0; roll.scrollTop = 0;
             if (!loop.active) from = 0;
             map.score(score);
             envelopes.score(score);
@@ -453,6 +457,7 @@ export function timeline(request, select, inspect, seek, error) {
         },
         revise(value) {
             score = value;
+            if (focus) focus = {track: focus.track, node: focus.node};
             map.score(score, true);
             envelopes.score(score, true);
             for (const [index, lane] of Array.from(tracks.children).entries())

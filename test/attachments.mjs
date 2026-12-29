@@ -110,6 +110,7 @@ export async function attachments({call, click, wait, evaluate, set, ask, last})
     assert.equal(last().context.audio.kind, "microphone");
     assert.equal(last().context.request, "Raddoppia il basso");
     assert.equal(last().context.audio.report, "Two short rising notes.");
+    assert(last().context.audio.melody.some(row => row[2] === 69));
     assert(!JSON.stringify(last()).includes("data:audio"));
     await wait('!document.querySelector("#proposal").hidden');
     await click("#discard");
@@ -154,6 +155,18 @@ export async function attachments({call, click, wait, evaluate, set, ask, last})
     assert.equal(await evaluate('document.querySelectorAll(".recording").length'), 5);
     assert.equal(await evaluate("recordings.length"), sent);
     await evaluate("source.close()");
+
+    // Keep an editable melody while withholding the recording.
+    await attach(1, "tone.webm");
+    await click("#clip-notes");
+    await wait('document.querySelector("#prompt").value.includes(" 69 ")');
+    const melody = await evaluate('document.querySelector("#prompt").value.replace(" 69 ", " 67 ")');
+    await set("#prompt", melody);
+    await click("#send");
+    await checkSent();
+    assert.equal(last().context.request, melody);
+    assert(!last().context.audio);
+    await click("#discard");
 
     // The model can also stop after one inspection or revisit the same passage.
     await inspect("both");

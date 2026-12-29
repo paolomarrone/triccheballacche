@@ -85,6 +85,40 @@ function periodicity(r) {
     return [Math.round(10 * rate / lag) / 10, Math.round(100 * r[best]) / 100];
 }
 
+// A single voice, on the same grid as the spectrum. Reject unvoiced frames,
+// tolerate vibrato and bridge a single missing frame, but keep real rests.
+export function melody({frames, from, step}) {
+    const notes = [];
+    let active;
+    function finish() {
+        if (!active) return;
+        const {start, end, pitch, peak} = active;
+        if ((end - start) * step >= .07)
+            notes.push([+(from + start * step).toFixed(3), +((end - start) * step).toFixed(3),
+                Math.round(pitch), Math.min(127, Math.max(1, Math.round(120 + 20 * Math.log10(peak))))]);
+        active = undefined;
+    }
+    for (const [i, {power, correlation}] of frames.entries()) {
+        const [frequency, confidence] = periodicity(correlation);
+        let level = 0;
+        for (const p of power) level += p;
+        if (confidence < .72 || frequency < 65 || frequency > 1200 || level < .00001) continue;
+        const pitch = 69 + 12 * Math.log2(frequency / 440);
+        if (active && (i > active.end + 1 || Math.abs(pitch - active.pitch) > .7)) finish();
+        active ??= {start: i, pitch, peak: 0};
+        active.pitch += (pitch - active.pitch) / (i + 1 - active.start);
+        active.end = i + 1;
+        active.peak = Math.max(active.peak, level);
+    }
+    finish();
+    return notes;
+}
+
+export async function transcribe(url, analyze, signal, samples) {
+    const mono = samples ?? await decode(url, signal);
+    return melody(await scan(analyze, mono, 0, mono.length / rate, Math.ceil(mono.length / 320), signal));
+}
+
 export function measurements({from, step, frames}, low = 0, high = rate / 2) {
     if (!Number.isFinite(low) || !Number.isFinite(high) || low < 0 || high > rate / 2 || low >= high)
         throw RangeError("Invalid frequency range.");

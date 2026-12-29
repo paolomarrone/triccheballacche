@@ -1,3 +1,5 @@
+import {transcribe} from "./analysis.js";
+
 const formats = {wav: "audio/wav", mp3: "audio/mpeg", m4a: "audio/mp4", webm: "audio/webm", ogg: "audio/ogg"};
 
 function audioURL(blob, type) {
@@ -53,6 +55,7 @@ export function attachment(editor, update, error, pauseReplay) {
     const mic = get("chat-mic"), file = get("chat-file"), input = get("chat-file-input"), mix = get("chat-mix");
     const panel = get("attachment"), preview = get("clip-preview"), label = get("clip-name");
     const stop = get("clip-stop"), remove = get("clip-remove");
+    const notes = get("clip-notes"), prompt = get("prompt");
     let clip, job, state, pressed;
 
     function clear() {
@@ -73,7 +76,9 @@ export function attachment(editor, update, error, pauseReplay) {
         mix.disabled = file.disabled || !canCapture;
         panel.hidden = sending || (!clip && (!job || job.signal.aborted));
         preview.hidden = !clip;
-        get("clip-billing").hidden = !clip || !!clip.analysis;
+        notes.hidden = !clip || clip.kind === "mix" || !!clip.notesOnly;
+        notes.disabled = blocked || !!job;
+        get("clip-billing").hidden = !clip || !!clip.analysis || !!clip.notesOnly;
         remove.disabled = blocked;
         stop.hidden = !job?.finish;
     }
@@ -157,6 +162,28 @@ export function attachment(editor, update, error, pauseReplay) {
         return {...take, name: "Mix"};
     });
     stop.onclick = () => job?.finish();
+    notes.onclick = async () => {
+        const task = job = new AbortController();
+        const original = label.textContent;
+        label.textContent = "Finding notes…";
+        error("");
+        update();
+        try {
+            const rows = await transcribe(clip.urls[0], editor.analyzeFrames, task.signal);
+            task.signal.throwIfAborted();
+            if (!rows.length) throw Error("No steady pitches found. Try humming one note at a time.");
+            const data = rows.map(row => "[" + row.join(" ") + "]").join("\n ");
+            prompt.value += (prompt.value ? "\n" : "") + "# Melody [start seconds, duration seconds, MIDI pitch, velocity]\n[" + data + "]";
+            clip.notesOnly = true;
+            label.textContent = "Notes in message · audio stays local";
+            prompt.focus();
+        } catch (cause) {
+            label.textContent = original;
+            if (!task.signal.aborted) error(cause.message);
+        } finally {
+            if (task === job) { job = undefined; update(); }
+        }
+    };
     preview.onplay = pauseReplay;
     preview.ondurationchange = () => {
         if (clip && Number.isFinite(preview.duration)) clip.duration = preview.duration;
