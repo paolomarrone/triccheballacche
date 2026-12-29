@@ -11,6 +11,7 @@
 int transport_query(const char *op);
 // score: no arguments; status: time, playing; origin: revision, node, order;
 // excerpt: revision, from, to;
+// events: revision, grouped by node [start, end, period, parameter, ...payload].
 // automation: revision, node, parameter, from, to, bin count;
 // range: revision, from, to, first lane, lane count, bin count.
 void score_view_write(Json *json, const ScoreView *view, unsigned revision, const char *op, const double args[6]);

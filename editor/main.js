@@ -71,7 +71,8 @@ function update() {
         enabled, pending: !!pending, playing, live,
         canCapture: prepared && !pending && !monitorOnly && scoreView?.output >= 0,
         loop, seconds, audio, listening: projection.listening,
-        focus: scoreView?.nodes[projection.focus?.node], bpm: scoreView?.bpm
+        focus: scoreView?.nodes[projection.focus?.node], bpm: scoreView?.bpm,
+        selection: projection.focus, view: scoreView
     };
     const chatPreview = assistant.status(state), historyPreview = past.status(state);
     const preview = chatPreview || historyPreview;
@@ -431,6 +432,11 @@ const editor = {
     get selectedLines() { return code.selectedLines; },
     microphone: () => backend.microphone?.(),
     analyzeFrames: (...args) => backend.analyzeFrames(...args),
+    async events(score) {
+        const result = await request("events", score.revision);
+        if (result.stale || score !== scoreView) return;
+        return {score, rate: result.rate, events: result.events};
+    },
     async transport({source: original, path: file}, source = original) {
         await queue; // Include a loop edit released just before Send.
         if (pending) return {unavailable: "Wait for the pending revision."};

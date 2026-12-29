@@ -31,12 +31,12 @@ static void metadata(Json *json, const ScoreView *view, unsigned revision) {
 		json_string(json, node->bundle);
 		json_print(json, ",\"key\":");
 		json_string(json, node->key);
-		if (node->product) {
+		if (node->nparams || node->product) {
 			json_print(json, ",\"initial\":[");
 			for (int j = 0; j < node->nparams; ++j)
 				json_print(json, "%s%.17g", j ? "," : "", node->parameters[j].value);
 			json_print(json, "]");
-			if (node->site >= 0 && view->origins[node->site].count) {
+			if (node->product && node->site >= 0 && view->origins[node->site].count) {
 				const ScoreFrame *site = view->origins[node->site].frames;
 				json_print(json, ",\"site\":[");
 				json_string(json, site->file);
@@ -270,9 +270,40 @@ static const char *excerpt(Json *json, const ScoreView *view, double from, doubl
 	return NULL;
 }
 
+// Compare the finite event templates, including loops, without expanding playback.
+static void events(Json *json, const ScoreView *view) {
+	size_t remaining = 16384;
+	for (int i = 0; i < view->nnodes; ++i) {
+		if (view->nodes[i].count > remaining) {
+			json_print(json, ",\"truncated\":true");
+			return;
+		}
+		remaining -= view->nodes[i].count;
+	}
+	json_print(json, ",\"rate\":%u,\"events\":[", view->sample_rate);
+	for (int i = 0; i < view->nnodes; ++i) {
+		const ScoreNode *node = view->nodes + i;
+		json_print(json, "%s[", i ? "," : "");
+		for (size_t j = 0; j < node->count; ++j) {
+			const ScoreEvent *e = node->events + j;
+			json_print(json, "%s[%.17g,%.17g,%.17g,%d", j ? "," : "", e->start, e->end, e->period, e->parameter);
+			if (e->parameter == -1)
+				json_print(json, ",%d,%d,%u", e->pitch, e->velocity, e->channel);
+			else if (e->parameter == -2) {
+				for (int k = 0; k < e->midi_size; ++k)
+					json_print(json, ",%u", e->midi[k]);
+			} else
+				json_print(json, ",%.17g,%d", e->value, e->stream);
+			json_print(json, "]");
+		}
+		json_print(json, "]");
+	}
+	json_print(json, "]");
+}
+
 int transport_query(const char *op) {
 	return !strcmp(op, "range") || !strcmp(op, "origin") || !strcmp(op, "automation") || !strcmp(op, "excerpt") ||
-	    !strcmp(op, "capture") || !strcmp(op, "record") || !strcmp(op, "replay");
+	    !strcmp(op, "events") || !strcmp(op, "capture") || !strcmp(op, "record") || !strcmp(op, "replay");
 }
 
 void score_view_write(Json *json, const ScoreView *view, unsigned revision, const char *op, const double args[6]) {
@@ -285,6 +316,8 @@ void score_view_write(Json *json, const ScoreView *view, unsigned revision, cons
 		json_print(json, ",\"stale\":true");
 	} else if (!strcmp(op, "score")) {
 		metadata(json, view, revision);
+	} else if (!strcmp(op, "events")) {
+		events(json, view);
 	} else if (!strcmp(op, "range")) {
 		error = range(json, view, args[1], args[2], args[3], args[4], args[5]);
 	} else if (!strcmp(op, "automation")) {

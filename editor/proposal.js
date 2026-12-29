@@ -1,3 +1,5 @@
+import {eventChanges} from "./event-changes.js";
+
 // All matches refer to the same snapshot. Never guess which repetition to edit.
 export function editScore(source, edits) {
     if (!Array.isArray(edits) || !edits.length || edits.length > 64) throw Error("Expected 1–64 score edits.");
@@ -55,7 +57,7 @@ export function showChanges(text, before, after) {
 }
 
 // Chat edits and past versions share the same audition and transport rollback.
-export function proposal({audition, restore}, finish, error, prefix = "") {
+export function proposal({audition, restore, events}, finish, error, prefix = "") {
     const get = id => document.getElementById(prefix + id);
     const panel = get("proposal"), listen = get("listen"), diff = get("diff"), text = get("changes");
     const keep = get("keep"), discard = get("discard"), note = get("proposal-note"), fix = get("fix");
@@ -75,6 +77,17 @@ export function proposal({audition, restore}, finish, error, prefix = "") {
     function stale() {
         return !!draft && (state.path !== draft.path || state.source !== draft.base);
     }
+    // Only inspect versions already prepared by the user. Live edits may arrive on a later grid.
+    async function inspect(current, side, view) {
+        current[side] = {view, data: events(view).catch(() => undefined)};
+        current.report = undefined;
+        const {original, preview} = current;
+        if (!original || !preview) return;
+        const [before, after] = await Promise.all([original.data, preview.data]);
+        if (current !== draft || current.original !== original || current.preview !== preview) return;
+        current.report = eventChanges(before, after, current.scope);
+        status(state);
+    }
     function status(current, lock = locked) {
         locked = lock;
         state = current;
@@ -82,6 +95,10 @@ export function proposal({audition, restore}, finish, error, prefix = "") {
         const preview = auditioning(draft.source);
         const waiting = locked || !current.enabled || current.pending;
         const changed = stale();
+        if (!prefix && !changed && current.enabled && !current.pending && current.view && current.activePath === draft.path) {
+            const side = current.active === draft.base ? "original" : current.active === draft.source ? "preview" : null;
+            if (side && draft[side]?.view !== current.view) inspect(draft, side, current.view);
+        }
         listen.disabled = waiting || changed || !current.path.trim() || !(preview ? draft.base : draft.source).trim();
         const label = !preview ? "Preview" : draft.source === draft.base && !draft.before.playing ? "Stop" : "Original";
         if (listen.textContent !== label) listen.textContent = label;
@@ -92,7 +109,8 @@ export function proposal({audition, restore}, finish, error, prefix = "") {
         }
         if (discard) discard.disabled = waiting;
         const message = changed ? "The document changed. Discard and ask again." : !current.path.trim() ? "Enter a score path." :
-            current.pending ? "Waiting for the next grid." : "";
+            current.pending ? "Waiting for the next grid." : draft.report ||
+            (draft.preview && !draft.original ? "Play Original to check event changes." : "");
         if (note.textContent !== message) note.textContent = message;
         return preview;
     }
@@ -152,10 +170,11 @@ export function proposal({audition, restore}, finish, error, prefix = "") {
         get pending() { return !!draft; },
         get source() { return draft?.source; },
         get failure() { return draft?.failure; },
+        get report() { return draft?.report; },
         get stale() { return stale(); },
         get comparing() { return !text.hidden; },
-        show({path, source}, next, apply, compare = false) {
-            draft = {path, base: source, source: next, apply};
+        show({path, source}, next, apply, compare = false, scope) {
+            draft = {path, base: source, source: next, apply, scope};
             panel.hidden = false;
             showDiff(compare);
             status(state);

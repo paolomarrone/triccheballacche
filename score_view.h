@@ -24,6 +24,7 @@ typedef struct {
 	ScoreSummary summary;
 	int pitch, velocity; // pitch -1: parameter.
 	int parameter, stream;
+	uint8_t channel, midi[3], midi_size;
 	double value;
 } ScoreEvent;
 

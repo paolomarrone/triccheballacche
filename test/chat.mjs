@@ -363,6 +363,7 @@ try {
             await wait(revision + " > " + initial);
             assert.equal(await evaluate(code), source);
             assert.equal(await evaluate('document.querySelector("#listen").textContent'), "Original");
+            await wait('document.querySelector("#proposal-note").textContent.includes("Changed: Keys")');
             await click("#listen");
             await wait(revision + " > " + (initial + 1));
             await click("#listen");
@@ -678,6 +679,8 @@ try {
             // From rest the two versions may have different tempos. Discard must still stop playback.
             await click("#listen");
             await wait('document.querySelector("#state").textContent.includes("preview")');
+            await wait('document.querySelector("#proposal-note").textContent.includes("Tempo changed")');
+            assert(!await evaluate('document.querySelector("#proposal-note").textContent.includes("outside A–B")'));
             await click("#listen");
             await wait(ready + ' && document.querySelector("#listen").textContent === "Preview"');
             await click("#listen");
@@ -694,6 +697,7 @@ try {
             await ask("question");
             await wait(done);
             assert(last.context.draft && last.context.score === edit);
+            assert.match(last.context.eventChanges, /Changed: Keys/);
             assert(last.tools.some(t => t.function.name === "listen"));
             await click("#keep");
             await wait('document.querySelector("#proposal").hidden');

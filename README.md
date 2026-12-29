@@ -289,6 +289,14 @@ of the loop or current bar. Positions use the ruler's four-beat grid. Notes
 starting together with the same duration are grouped. Models with tool support
 can inspect the loop's scheduled notes, automation, routing and source lines
 once per turn. Dense passages are summarized.
+
+After **Preview**, the proposal lists changed tracks and flags edits outside the
+selected track or A–B range. If the original was unprepared, play **Original**
+once to compare. The editor checks scheduled notes, MIDI, automation and initial
+settings locally. Repeating events are checked once per cycle. Above 16,384
+events the comparison is unavailable. The next message includes the summary.
+Use **Compare…** to check what the changes sound like.
+
 Chat compares edits with the last score in that conversation. The provider also
 receives Janet signatures, plugin names and IDs, available sounds and the input
 parameters of plugins in use or mentioned in the score or request. Large
@@ -559,7 +567,22 @@ make test-mda test-brickworks-ui   # Also requires the production plugin library
 ```
 
 `make check` needs no display or audio device. It runs `test`, `test-js`,
-`test-clap` and `test-examples`, plus `test-lv2`, `test-vst3` and `test-midi` on Linux.
+`test-clap`, `test-examples` and `test-analysis`, plus `test-lv2`, `test-vst3` and `test-midi` on Linux.
+
+Optional checks after `make check` use local recordings or a Chat Completions server.
+
+```sh
+node test/voice.mjs /path/to/vocadito
+node test/voice.mjs /path/to/speech-or-percussion --controls
+node test/agent.mjs http://127.0.0.1:8080/v1 MODEL
+```
+
+The [vocadito](https://zenodo.org/records/5578807) test matches annotator 1
+within 50 ms and half a semitone, ignoring duration. Controls count clips
+with detected notes in a folder of mono PCM16 WAV files. The model test sends
+three requests about `groove.janet` to the specified server and measures
+latency and exact edits. Only the reference edits run locally.
+
 Prebuild the library for both native and Wasm before `test-mda`.
 `make test-mda-build` checks port preparation with LF/CRLF checkouts without Wasm or a browser.
 `make test` uses local fixtures without an audio device or sibling checkout.

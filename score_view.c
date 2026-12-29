@@ -119,6 +119,9 @@ int score_view_init(ScoreView *view, const Score *score) {
 		    .velocity = c->velocity,
 		    .parameter = c->parameter,
 		    .stream = c->stream,
+		    .channel = c->channel,
+		    .midi_size = c->midi_size,
+		    .midi = {c->midi[0], c->midi[1], c->midi[2]},
 		    .value = c->value};
 		++node->count;
 		view->repeating |= c->period > 0;
@@ -186,7 +189,7 @@ int score_view_index(ScoreView *view) {
 			node->by_order[j] = SIZE_MAX;
 		for (size_t j = 0; j < count; ++j) {
 			const ScoreEvent *event = node->events + j;
-			if (event->order >= count ||
+			if (event->order >= count || event->midi_size > sizeof(event->midi) ||
 			    (event->pitch == -1 && (event->parameter < 0 || event->parameter >= node->nparams)))
 				return -1;
 			node->by_order[event->order] = j;

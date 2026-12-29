@@ -1,9 +1,13 @@
 import assert from "node:assert/strict";
-import {createHost, analyzeFrames} from "../web/host.js";
+import {analyze as native} from "./analyze.mjs";
 import {scan, measurements, melody} from "../editor/analysis.js";
 
-const host = await createHost();
-const analyze = (input, output, count) => analyzeFrames(host, input, output, count);
+let analyze = native;
+if (!process.argv.includes("--native")) {
+    const {createHost, analyzeFrames} = await import("../web/host.js");
+    const host = await createHost();
+    analyze = (input, output, count) => analyzeFrames(host, input, output, count);
+}
 const signal = new AbortController().signal;
 const rate = 16000, sine = (freq, t) => Math.sin(2 * Math.PI * freq * t);
 const audio = (seconds, sample) => Float32Array.from({length: seconds * rate}, (_, i) => sample(i / rate));
@@ -62,6 +66,25 @@ assert.deepEqual(notes.map(row => row[2]), [53, 52, 50, 48, 45]);
 close(notes[2][1], .09, .03);
 assert.deepEqual(melody(silence), []);
 assert.deepEqual(melody(random), []);
+
+// 5 Hz vibrato, a repeated attack, then a short slide between two held pitches.
+async function pitches(samples) {
+    return melody(await scan(analyze, samples, 0, 1, 50, signal)).map(row => row[2]);
+}
+const vibrato = audio(1, t => .5 * Math.sin(2 * Math.PI * 220 * t + .8 * sine(5, t)));
+assert.deepEqual(await pitches(vibrato), [57]);
+const repeated = audio(1, t => t > .4 && t < .54 ? 0 : .4 * sine(220, t));
+assert.deepEqual(await pitches(repeated), [57, 57]);
+let slide = 0;
+const glissando = audio(1, t => {
+    const position = Math.min(1, Math.max(0, (t - .45) / .1));
+    slide += 2 * Math.PI * 220 * 2 ** (position / 3) / rate;
+    return .4 * Math.sin(slide);
+});
+assert.deepEqual(await pitches(glissando), [57, 61]);
+assert.deepEqual(await pitches(noise), []);
+assert.deepEqual(await pitches(noise.map((x, i) => x * Math.exp(-(i % 3200) / 160))), []);
+assert.deepEqual(await pitches(vibrato.map((x, i) => x + noise[i] * .1 + .04 * sine(146.83, i / rate))), [57]);
 const rows = overview.rows;
 for (let i = 1; i < phrase.length; ++i) {
     const [end, f] = phrase[i];

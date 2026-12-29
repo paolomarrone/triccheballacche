@@ -36,7 +36,7 @@ PLUGIN_OBJECTS = $(HOST_OBJECTS) $(addprefix build/obj/native/,midi.o plugin.o s
 SCORE_OBJECTS = $(addprefix build/obj/native/,score_janet.o score.o score_view.o score_automation.o record.o session.o sequence.o) $(PLUGIN_OBJECTS)
 VIEW_OBJECTS = $(VIEW_SOURCES:%.c=build/obj/native/%.o)
 NATIVE_PROGRAMS = build/cli$(EXE) build/gui$(EXE) build/tools/perone-host$(EXE) build/tools/plugin-scan$(EXE)
-NATIVE_TESTS = $(addsuffix $(EXE),$(addprefix build/test/,platform dsp daw player routing score_view plugins ui view_json sequence clap lv2 vst3 midi midi_devices perone_midi examples))
+NATIVE_TESTS = $(addsuffix $(EXE),$(addprefix build/test/,platform dsp daw player routing score_view analysis plugins ui view_json sequence clap lv2 vst3 midi midi_devices perone_midi examples))
 FORMAT_SOURCES = $(filter-out perone.h perone_ui.h,$(wildcard *.c *.h host/*.c host/*.h native/*.c native/*.h win32/*.c win32/*.h test/posix/*.c test/posix/*.h test/x11/*.c test/x11/*.h test/win32/*.c test/win32/*.h posix/*.c posix/*.h gtk/*.c x11/*.c x11/*.h tools/*.c test/*.c test/*.cpp test/*.h test/perone/*.c test/clap/*.c test/lv2/*.c test/vst3/*.c web/*.c web/*.h plugins/*/*.h plugins/*/*.cpp plugins/*/test.c))
 
 .PHONY: all cli gui tools clean format format-check
@@ -132,8 +132,9 @@ $(LV2_DEPS)/%.rsp: $(LV2_DEPS)/.ready
 LV2_OBJECTS = $(addprefix build/obj/native/,host/lv2.o host/lv2_info.o host/lv2_state.o native/lv2.o host/lv2_ui.o $(WINDOW_SYSTEM)/info.o tools/plugin-scan.o test/lv2.o)
 $(LV2_OBJECTS) build/test/fixture.lv2/fixture.so: private override CPPFLAGS += @"$(LV2_DEPS)/cflags.rsp"
 $(LV2_OBJECTS) build/test/fixture.lv2/fixture.so: $(LV2_DEPS)/cflags.rsp
-$(filter-out build/test/score_view$(EXE),$(NATIVE_PROGRAMS) $(NATIVE_TESTS)): $(LV2_DEPS)/libs.rsp
-$(filter-out build/test/score_view$(EXE),$(NATIVE_PROGRAMS) $(NATIVE_TESTS)): private LDLIBS += @"$(LV2_DEPS)/libs.rsp"
+PLUGIN_TARGETS = $(filter-out build/test/score_view$(EXE) build/test/analysis$(EXE),$(NATIVE_PROGRAMS) $(NATIVE_TESTS))
+$(PLUGIN_TARGETS): $(LV2_DEPS)/libs.rsp
+$(PLUGIN_TARGETS): private LDLIBS += @"$(LV2_DEPS)/libs.rsp"
 
 build/obj/native/test/%.o: override CFLAGS += -UNDEBUG
 $(addprefix build/obj/native/,score_janet.o script.o trace.o native/files.o native/prepare.o tools/perone-host.o test/dsp.o test/daw.o test/routing.o test/plugins.o test/ui.o test/examples.o): | $(JANET)/Makefile
@@ -157,7 +158,7 @@ build/gui$(EXE) build/test/webview$(EXE): private LDLIBS += $(WEBVIEW_LIBS)
 build/gui$(EXE) build/test/ui$(EXE) build/test/clap$(EXE) build/test/lv2$(EXE) build/test/vst3$(EXE): private LDLIBS += $(WINDOW_LIBS)
 
 build/tools/plugin-scan$(EXE): build/obj/native/tools/plugin-scan.o $(HOST_OBJECTS) $(addprefix build/obj/native/,midi.o plugin.o state.o json_write.o)
-$(filter-out build/tools/plugin-scan$(EXE),$(NATIVE_PROGRAMS)) $(filter-out build/test/score_view$(EXE),$(NATIVE_TESTS)): | build/tools/plugin-scan$(EXE)
+$(filter-out build/tools/plugin-scan$(EXE),$(PLUGIN_TARGETS)): | build/tools/plugin-scan$(EXE)
 
 
 # Only the GUI needs WebUI. Compile its two sources once, without an unused shared library.
@@ -199,6 +200,7 @@ build/test/routing$(EXE): build/obj/native/score.o build/obj/native/record.o bui
 build/test/daw$(EXE) build/test/player$(EXE) build/test/plugins$(EXE) build/test/view_json$(EXE) build/test/sequence$(EXE): $(SCORE_OBJECTS)
 build/test/daw$(EXE): build/obj/native/test/$(PLATFORM)/export.o
 build/test/daw$(EXE) build/test/player$(EXE): build/obj/native/native/export.o build/obj/native/audio.o
+build/test/analysis$(EXE): build/obj/native/analysis.o
 build/test/score_view$(EXE): build/obj/native/score_view.o build/obj/native/score_automation.o
 build/test/view_json$(EXE): $(VIEW_OBJECTS)
 build/test/player$(EXE): $(VIEW_OBJECTS)
@@ -303,7 +305,11 @@ test-js: $(JS_TESTS)
 $(JS_TESTS): test-js-%: test/%.mjs
 	$(NODE) $<
 
-check: test test-js test-clap test-examples
+.PHONY: test-analysis
+test-analysis: build/test/analysis$(EXE)
+	$(NODE) test/analysis.mjs --native
+
+check: test test-js test-clap test-examples test-analysis
 ifeq ($(TARGET_OS),Linux)
 check: test-lv2 test-vst3 test-midi
 endif
@@ -364,8 +370,9 @@ test-brickworks: build/test/dsp$(EXE) build/test/plugins$(EXE)
 	$(if $(BW_SYNTH_BUNDLES),./build/test/plugins$(EXE) --synths $(BW_SYNTH_BUNDLES))
 
 .PHONY: test-examples test-library-build
-test-examples: library build/test/examples$(EXE)
+test-examples: library build/test/examples$(EXE) build/test/view_json$(EXE)
 	$(NODE) test/examples.mjs
+	$(NODE) test/agent.mjs
 
 test-library-build: library cli build/test/dsp$(EXE) | build/test
 	$(NODE) test/library-build.mjs "$(BRICKWORKS)" "$(BRICKWORKS_PERONE)" "$(PERONE_PLATFORM)" "$(MAKE)" "$(LIBRARY_DEPS)"

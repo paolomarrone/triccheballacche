@@ -6,11 +6,11 @@
 
 // Run the same queries as view-json.mjs against the native score projection.
 int main(int argc, char **argv) {
-	assert(argc == 2);
+	assert(argc == 2 || argc == 3);
 	Score session = {.sample_rate = atoi(argv[1])};
 	ScoreView view;
 	Output output;
-	assert(!prepare_score(&session, &output, "test/view-score.janet", NULL, NULL, &view));
+	assert(!prepare_score(&session, &output, argc == 3 ? argv[2] : "test/view-score.janet", NULL, NULL, &view));
 	score_free(&session);
 	char op[32];
 	double args[6];

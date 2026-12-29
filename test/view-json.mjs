@@ -16,7 +16,7 @@ const queries = [["score"], ["range", 7, 0, 7, 0, 8, 100], ["range", 7, 0.2, 0.2
     ["automation", 7, 0, 0, 0, .4, 32], ["automation", 7, 0, 1, NaN, .4, 32], ["automation", 7, 0, 1, 0, .4, 513],
     ["automation", 7, 0, 1, 8, 9, 32], ["automation", 7, 2, 1, 0, 7, 32],
     ["excerpt", 7, .25, .3], ["excerpt", 7, 0, 7], ["excerpt", 6, 0, 7], ["excerpt", 7, .3, .3],
-    ["excerpt", 7, 6.6, 6.7]];
+    ["excerpt", 7, 6.6, 6.7], ["events", 7], ["events", 6]];
 const input = queries.map(q => q.concat(Array(7 - q.length).fill(0)).join(" ")).join("\n");
 for (const rate of [44100, 48000]) {
     const native = spawnSync("./build/test/view_json", [String(rate)], {input, encoding: "utf8"});
@@ -78,6 +78,9 @@ for (const rate of [44100, 48000]) {
             assert.deepEqual(actual[19].curves[1].range, [0, 1]);
             assert(actual[20].stale && actual[21].error);
             assert.deepEqual(actual[22].parts[0].notes.map(n => n[3]), [61], "Use the transport's sample boundaries");
+            assert.equal(actual[23].rate, rate);
+            assert.equal(actual[23].events[0].filter(row => row[3] === -1).length, 1204);
+            assert(actual[24].stale);
         } finally { host._view_free(view); }
     }
 }

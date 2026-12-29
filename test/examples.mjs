@@ -1,23 +1,16 @@
 import assert from "node:assert/strict";
 import {execFileSync} from "node:child_process";
-import {cpSync, mkdirSync, mkdtempSync, readdirSync, renameSync, rmSync, writeFileSync} from "node:fs";
+import {mkdtempSync, readdirSync, renameSync, rmSync, writeFileSync} from "node:fs";
 import {resolve} from "node:path";
+import {exampleProject} from "./example-project.mjs";
 import {examplePaths} from "../editor/library.js";
 
 // Run a copy of the scores without build/ or plugins/ so hardcoded paths fail.
 const config = mkdtempSync(resolve("build/test/examples-"));
-const env = {...process.env, XDG_CONFIG_HOME: config, APPDATA: config};
 const test = resolve("build/test/examples" + (process.platform === "win32" ? ".exe" : ""));
-const run = args => execFileSync(test, args, {cwd: config, env, encoding: "utf8", stdio: ["ignore", "pipe", "inherit"]});
 try {
-    const perone = [env.BRICKWORKS_PERONE || "build/library/brickworks", env.MDA_PERONE || "build/library/mda", "plugins"]
-        .map(path => resolve(path));
-    for (const dir of ["lib", "examples"]) cpSync(dir, resolve(config, dir), {recursive: true});
-    mkdirSync(config + "/triccheballacche");
-    writeFileSync(config + "/triccheballacche/settings.json", JSON.stringify({
-        "plugin-paths": {perone, clap: [], lv2: [], vst3: []}
-    }));
-
+    const project = exampleProject(config);
+    const run = args => execFileSync(test, args, {...project, stdio: ["ignore", "pipe", "inherit"]});
     const {files, plugins} = JSON.parse(run([]));
     const standard = examplePaths({files, plugins});
     const expected = readdirSync("examples").filter(f => f.endsWith(".janet")).map(f => "examples/" + f);
